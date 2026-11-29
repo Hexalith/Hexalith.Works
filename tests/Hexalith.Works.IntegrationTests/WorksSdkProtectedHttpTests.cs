@@ -284,11 +284,12 @@ public sealed class WorksSdkProtectedHttpTests
         {
             using HttpResponseMessage response = await client.SendAsync(Request("/work/events", envelope, channel: true, assertion: null),
                 TestContext.Current.CancellationToken).ConfigureAwait(true);
-            response.StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
+            response.StatusCode.ShouldBe(attempt == 0 ? HttpStatusCode.InternalServerError : HttpStatusCode.ServiceUnavailable);
             store.Count.ShouldBe(0);
             reminders.ReceivedCalls().ShouldBeEmpty();
         }
-        (await markers.TryAcquireAsync(envelope.MessageId, TestContext.Current.CancellationToken)).ShouldBe(EventStoreDomainEventMarkerAcquisitionResult.Acquired);
+        (await markers.TryAcquireContentAsync(envelope.MessageId, EventStorePayloadFingerprint.ComputeDelivery(envelope),
+            TestContext.Current.CancellationToken)).Result.ShouldBe(EventStoreDomainEventMarkerAcquisitionResult.InProgress);
 
         // Positive control on the same host: a matching committed fact is accepted and commits its discovery effect.
         var valid = new WorkItemCreated("wakeup", 1, new TenantId(Tenant), new WorkItemId("wakeup"), new Obligation("synthetic"));
@@ -308,7 +309,8 @@ public sealed class WorksSdkProtectedHttpTests
             .ConfigureAwait(true)).ShouldBeTrue();
         store.Count.ShouldBeGreaterThan(0);
         _ = await reminders.Received(1).ConvergeAsync(new ReminderTarget(Tenant, "work", "wakeup"), Arg.Any<CancellationToken>()).ConfigureAwait(true);
-        (await markers.TryAcquireAsync(validEnvelope.MessageId, TestContext.Current.CancellationToken)).ShouldBe(EventStoreDomainEventMarkerAcquisitionResult.Completed);
+        (await markers.TryAcquireContentAsync(validEnvelope.MessageId, EventStorePayloadFingerprint.ComputeDelivery(validEnvelope),
+            TestContext.Current.CancellationToken)).Result.ShouldBe(EventStoreDomainEventMarkerAcquisitionResult.Completed);
     }
 
     [Fact]

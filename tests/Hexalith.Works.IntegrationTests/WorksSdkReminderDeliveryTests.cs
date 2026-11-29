@@ -37,7 +37,7 @@ public sealed class WorksSdkReminderDeliveryTests
     private const string Item = "suspended-item";
     private static readonly AwaitCondition s_date = AwaitCondition.DateReached(new DateTimeOffset(2035, 1, 1, 0, 0, 0, TimeSpan.Zero));
 
-    /// <summary>Discovery and registrar failures release delivery ownership; only successful redelivery completes deduplication.</summary>
+    /// <summary>Discovery and registrar failures retain the delivery fence until the known failed attempt is released.</summary>
     /// <param name="failure">The publication or reminder boundary that fails on the first delivery.</param>
     [Theory]
     [InlineData("registrar")]
@@ -48,7 +48,8 @@ public sealed class WorksSdkReminderDeliveryTests
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         var store = new InMemoryReadModelStore();
-        var markers = Markers(store);
+        var markerStore = new InMemoryReadModelStore();
+        var markers = Markers(markerStore);
         var source = new ProcessSource(Tenant, "work", Item);
         IReminderRegistrar reminders = Substitute.For<IReminderRegistrar>();
         bool unavailable = true;
@@ -87,17 +88,28 @@ public sealed class WorksSdkReminderDeliveryTests
             (await new ProcessSweepStore(store, Options.Create(new EventStoreProcessOptions()), TimeProvider.System).GetAsync(ct))
                 .PendingPublications.ShouldContainKey(ProcessStateKeys.SourceId(source));
         }
-        (await markers.TryAcquireAsync(envelope.MessageId, ct)).ShouldBe(EventStoreDomainEventMarkerAcquisitionResult.Acquired);
-        await markers.ReleaseAsync(envelope.MessageId, ct);
-
         unavailable = false;
         store.ConcurrentWriteBeforeTrySave = null;
         // Reconstruct the SDK processor, Works handler, Dapr marker adapter and client over retained storage.
         using var restarted = Services(store, reminders);
-        (await Processor(restarted, Markers(store)).ProcessAsync(envelope, ct)).ShouldBe(EventStoreDomainEventProcessingResult.Processed);
+        var restartedMarkers = Markers(markerStore);
+        var restartedProcessor = Processor(restarted, restartedMarkers);
+        (await restartedProcessor.ProcessAsync(envelope, ct)).ShouldBe(EventStoreDomainEventProcessingResult.RetryableInProgress);
+        convergenceCalls.ShouldBe(failure == "registrar" ? 1 : 0);
+
+        // The fixture controls the failed attempt and can release its exact persisted fence before replay.
+        string key = markerStore.SnapshotRawEntries("statestore").Keys.ShouldHaveSingleItem();
+        var retained = markerStore.Snapshot<EventStoreDomainEventMarkerRecord>("statestore", key).ShouldNotBeNull();
+        string fingerprint = EventStorePayloadFingerprint.ComputeDelivery(envelope);
+        retained.State.ShouldBe(EventStoreDomainEventMarkerState.InProgress);
+        retained.Fingerprint.ShouldBe(fingerprint);
+        retained.Fence.ShouldNotBe(Guid.Empty);
+        await restartedMarkers.ReleaseFenceAsync(new(envelope.MessageId, fingerprint, retained.Fence), ct);
+
+        (await restartedProcessor.ProcessAsync(envelope, ct)).ShouldBe(EventStoreDomainEventProcessingResult.Processed);
         (await Checkpoints(store).ContainsCandidateAsync(source, ct)).ShouldBeTrue();
-        (await markers.TryAcquireAsync(envelope.MessageId, ct)).ShouldBe(EventStoreDomainEventMarkerAcquisitionResult.Completed);
-        (await Processor(restarted, Markers(store)).ProcessAsync(envelope, ct)).ShouldBe(EventStoreDomainEventProcessingResult.Duplicate);
+        (await AdmissionAsync(restartedMarkers, envelope, ct)).ShouldBe(EventStoreDomainEventMarkerAcquisitionResult.Completed);
+        (await restartedProcessor.ProcessAsync(envelope, ct)).ShouldBe(EventStoreDomainEventProcessingResult.Duplicate);
         convergenceCalls.ShouldBe(failure == "registrar" ? 2 : 1);
         (await Checkpoints(store).ReadCandidatePageAsync(Tenant, 0, ct)).ShouldNotBeNull().Entries.ShouldBe([source]);
     }
@@ -118,7 +130,7 @@ public sealed class WorksSdkReminderDeliveryTests
 
         (await processor.ProcessAsync(envelope, ct)).ShouldBe(EventStoreDomainEventProcessingResult.Processed);
         (await Checkpoints(store).ContainsCandidateAsync(new(Tenant, "work", Item), ct)).ShouldBeTrue();
-        (await markers.TryAcquireAsync(envelope.MessageId, ct)).ShouldBe(EventStoreDomainEventMarkerAcquisitionResult.Completed);
+        (await AdmissionAsync(markers, envelope, ct)).ShouldBe(EventStoreDomainEventMarkerAcquisitionResult.Completed);
         using var restarted = Services(store, reminders);
         (await Processor(restarted, Markers(store)).ProcessAsync(envelope, ct)).ShouldBe(EventStoreDomainEventProcessingResult.Duplicate);
         _ = await reminders.Received(1).ConvergeAsync(new ReminderTarget(Tenant, "work", Item), Arg.Any<CancellationToken>());
@@ -241,20 +253,20 @@ public sealed class WorksSdkReminderDeliveryTests
             .ProcessAsync(envelope, ct));
 
         var retainedMarkers = Markers(store);
-        (await retainedMarkers.TryAcquireAsync(envelope.MessageId, ct))
+        (await AdmissionAsync(retainedMarkers, envelope, ct))
             .ShouldBe(EventStoreDomainEventMarkerAcquisitionResult.CompletionPending);
         (await Checkpoints(store).ContainsCandidateAsync(new(Tenant, "work", Item), ct)).ShouldBeTrue();
         // A second failed attempt must still refuse acknowledgement without invoking the handler again.
         using var failedRestart = Services(store, reminders);
         await Should.ThrowAsync<IOException>(() => Processor(failedRestart, Markers(store, failCompletion: true))
             .ProcessAsync(envelope, ct));
-        (await retainedMarkers.TryAcquireAsync(envelope.MessageId, ct))
+        (await AdmissionAsync(retainedMarkers, envelope, ct))
             .ShouldBe(EventStoreDomainEventMarkerAcquisitionResult.CompletionPending);
 
         using var restarted = Services(store, reminders);
         (await Processor(restarted, Markers(store)).ProcessAsync(envelope, ct))
             .ShouldBe(EventStoreDomainEventProcessingResult.Duplicate);
-        (await Markers(store).TryAcquireAsync(envelope.MessageId, ct))
+        (await AdmissionAsync(Markers(store), envelope, ct))
             .ShouldBe(EventStoreDomainEventMarkerAcquisitionResult.Completed);
         (await Processor(restarted, Markers(store)).ProcessAsync(envelope, ct))
             .ShouldBe(EventStoreDomainEventProcessingResult.Duplicate);
@@ -358,13 +370,20 @@ public sealed class WorksSdkReminderDeliveryTests
             new Dictionary<string, Type> { [typeof(WorkItemSuspended).FullName!] = typeof(WorkItemSuspended) },
             markers, NullLogger<EventStoreDomainEventProcessor>.Instance);
 
+    private static async Task<EventStoreDomainEventMarkerAcquisitionResult> AdmissionAsync(
+        DaprEventStoreDomainEventMarkerStore markers, EventStoreDomainEventEnvelope envelope, CancellationToken cancellationToken)
+        => (await markers.TryAcquireContentAsync(envelope.MessageId, EventStorePayloadFingerprint.ComputeDelivery(envelope),
+            cancellationToken).ConfigureAwait(false)).Result;
+
     private static DaprEventStoreDomainEventMarkerStore Markers(InMemoryReadModelStore store, bool failCompletion = false)
     {
         var client = Substitute.For<DaprClient>();
-        client.GetStateAsync<EventStoreDomainEventMarkerRecord?>(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<ConsistencyMode?>(),
-            Arg.Any<IReadOnlyDictionary<string, string>>(), Arg.Any<CancellationToken>()).Returns(async call =>
-                (await store.GetAsync<EventStoreDomainEventMarkerRecord>(call.ArgAt<string>(0), call.ArgAt<string>(1),
-                    call.Arg<CancellationToken>()).ConfigureAwait(false)).Value);
+        client.GetMetadataAsync(Arg.Any<CancellationToken>()).Returns(new DaprMetadata(
+            "works-test-subscriber", [], new Dictionary<string, string>(),
+            [new DaprComponentsMetadata("statestore", "state.redis", "v1", ["ETAG"])]));
+        client.TryDeleteStateAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<StateOptions>(),
+            Arg.Any<IReadOnlyDictionary<string, string>>(), Arg.Any<CancellationToken>()).Returns(call =>
+                store.TryEraseAsync(call.ArgAt<string>(0), call.ArgAt<string>(1), call.ArgAt<string>(2), call.Arg<CancellationToken>()));
         client.GetStateAndETagAsync<EventStoreDomainEventMarkerRecord?>(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<ConsistencyMode?>(),
             Arg.Any<IReadOnlyDictionary<string, string>>(), Arg.Any<CancellationToken>()).Returns(async call =>
             {
