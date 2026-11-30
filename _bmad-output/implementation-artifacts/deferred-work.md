@@ -1458,6 +1458,8 @@ archived: 2026-10-23
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-4-12-publish-eventstore-checkpointed-process-and-recovery-runtime.md`
   summary: Monotonic process candidate retention caps the lifetime source count near the supported capacity.
+  status: open
+  blocker: 2026-11-30. The accountable data owner must approve AD-28 retention, legal hold, offboarding and restore proof before retiring process control records. Raising capacity delays exhaustion without retiring sources.
   evidence: Story 4.12 review C12 BH7+AA9 (2026-10-11), medium. `RetainedCandidates` only grows (`ProcessSweepStore.cs:162`) and sources are never retired. Option ceilings (T ≥ 100 ms, Q ≥ (3+5E)T, A ≤ 30 min) cap `SupportedCandidateCount` near 540, so past that lifetime count readiness stays `capacity-exceeded` permanently. This waits on the AD-28 owner retention and offboarding policy and matters for the Story 4.15 handoff.
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-4-12-publish-eventstore-checkpointed-process-and-recovery-runtime.md`
@@ -1480,6 +1482,8 @@ archived: 2026-10-23
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-4-12-publish-eventstore-checkpointed-process-and-recovery-runtime.md`
   summary: Direct runner and disposition invalidation reset an in-progress cycle and abort hosted passes.
+  status: done 2026-11-30
+  resolution: C12 BH4+AA3, [EventStore 027b31317](https://github.com/Hexalith/Hexalith.EventStore/commit/027b3131795f8db1a95524b889c1208f770bbbf5). Direct source changes and audited dispositions preserve the active sweep lease and cursors. Completion requires exact observed transition evidence and fresh disposition coverage.
   evidence: Story 4.12 review C12 BH4+AA3 (2026-10-11), high; decision deferred by the owner. Primary site `src/Hexalith.EventStore.DomainService/ProcessSweepStore.cs:249`; full evidence is in the spec's Review Findings. Deferral reason: Cycle 12 found new gaps in the sweep-record design again; deferred to a dedicated process-runtime hardening story that must land before Story 4.15 adopts the seam (runtime is synthetic-only under AD-28).
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-4-12-publish-eventstore-checkpointed-process-and-recovery-runtime.md`
@@ -1490,34 +1494,50 @@ archived: 2026-10-23
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-4-12-publish-eventstore-checkpointed-process-and-recovery-runtime.md`
   summary: The sweep-record byte ceiling wedges reconciliation.
+  status: open
+  blocker: 2026-11-30. A valid existing 256 KiB sweep can contain only unapplied dispositions. Claiming one adds bytes to the same record before any source mutation can occur. Recovery at the existing ceiling needs an EventStore persistence or claim protocol decision.
   evidence: Story 4.12 review C12 BH9+AA1+EC9 (2026-10-11), high; decision deferred by the owner. Primary site `src/Hexalith.EventStore.DomainService/ProcessReconciler.cs:105`; full evidence is in the spec's Review Findings. Deferral reason: Cycle 12 found new gaps in the sweep-record design again; deferred to a dedicated process-runtime hardening story that must land before Story 4.15 adopts the seam (runtime is synthetic-only under AD-28).
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-4-12-publish-eventstore-checkpointed-process-and-recovery-runtime.md`
   summary: An undrainable pending observation or publication freezes all hosted processing.
+  status: open
+  blocker: 2026-11-30. Persisted observations must match the active sweep cycle. Carrying them further requires a compatible policy for exact transition and disposition coverage, degraded accounting, and rollback readers.
   evidence: Story 4.12 review C12 EC7+EC8 (2026-10-11), high; decision deferred by the owner. Primary site `src/Hexalith.EventStore.DomainService/ProcessSweepStore.cs:117`; full evidence is in the spec's Review Findings. Deferral reason: Cycle 12 found new gaps in the sweep-record design again; deferred to a dedicated process-runtime hardening story that must land before Story 4.15 adopts the seam (runtime is synthetic-only under AD-28).
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-4-12-publish-eventstore-checkpointed-process-and-recovery-runtime.md`
   summary: The process-wide read pools refuse admission without waiting and fail under ordinary concurrency.
+  status: done 2026-11-30
+  resolution: C12 BH12+AA5, [EventStore bed0ecebc](https://github.com/Hexalith/Hexalith.EventStore/commit/bed0ecebcd4b6374e821d83acb4dec7fdb74700a). Adapter and control reads can wait in bounded queues under the operation deadline. Expired or cancelled waiters release their slot, and abandoned providers retain their worker slot until cleanup.
   evidence: Story 4.12 review C12 BH12+AA5 (2026-10-11), high; decision deferred by the owner. Primary site `src/Hexalith.EventStore.DomainService/ProcessReadDeadline.cs:19`; full evidence is in the spec's Review Findings. Deferral reason: Cycle 12 found new gaps in the sweep-record design again; deferred to a dedicated process-runtime hardening story that must land before Story 4.15 adopts the seam (runtime is synthetic-only under AD-28).
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-4-12-publish-eventstore-checkpointed-process-and-recovery-runtime.md`
   summary: Carried: orphaned transition handoff after a failed source CAS.
+  status: done 2026-11-30
+  resolution: C12 BH3+EC5+AA-C1, [EventStore 704fedc99](https://github.com/Hexalith/Hexalith.EventStore/commit/704fedc9908167f5f0eb0e0a3928308ede9ce624). A fresh source lease CAS fences the prior writer and carries the exact pending handoff into fresh observation. Tests cover a late source CAS and a superseding handoff.
   evidence: Story 4.12 review C12 BH3+EC5+AA-C1; cycle 10 E1, cycle 11 B8/E1 (2026-10-11), high; decision deferred by the owner. Primary site `src/Hexalith.EventStore.DomainService/ProcessCheckpointStore.cs:85`; full evidence is in the spec's Review Findings. Deferral reason: Cycle 12 found new gaps in the sweep-record design again; deferred to a dedicated process-runtime hardening story that must land before Story 4.15 adopts the seam (runtime is synthetic-only under AD-28).
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-4-12-publish-eventstore-checkpointed-process-and-recovery-runtime.md`
   summary: Carried: a malformed persisted `CatalogAfterKey` can sort past every source and complete an incomplete catalog scan.
+  status: done 2026-11-30
+  resolution: C12 AA-C2, [EventStore 7ec85d0be](https://github.com/Hexalith/Hexalith.EventStore/commit/7ec85d0be8e7e8bee46a89946d3e840b8fe3e723). The sweep validates the persisted key's canonical source tuple before any catalog call. Null and valid historical cursors retain normal resume behavior.
   evidence: Story 4.12 review C12 AA-C2; cycle 10 B4, cycle 11 B3 (2026-10-11), high; decision deferred by the owner. Primary site `src/Hexalith.EventStore.DomainService/ProcessSweepState.cs:88`; full evidence is in the spec's Review Findings. Deferral reason: Cycle 12 found new gaps in the sweep-record design again; deferred to a dedicated process-runtime hardening story that must land before Story 4.15 adopts the seam (runtime is synthetic-only under AD-28).
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-4-12-publish-eventstore-checkpointed-process-and-recovery-runtime.md`
   summary: Carried: a large durable tail keeps one unreadable candidate chain ahead of later tenants for many passes.
+  status: done 2026-11-30
+  resolution: C12 AA-C3, [EventStore d11c7808e](https://github.com/Hexalith/Hexalith.EventStore/commit/d11c7808e72b9f523bbc9ca76d3ac2bad39d171c). A bounded probe turn gives later tenants an opportunity to advance before replay resumes at the exact persisted position. Tests cover lease takeover, admission refusal, and readable islands with broken links.
   evidence: Story 4.12 review C12 AA-C3; cycle 10 B6, cycle 11 B5 (2026-10-11), high; decision deferred by the owner. Primary site `src/Hexalith.EventStore.DomainService/ProcessReconciler.cs:395`; full evidence is in the spec's Review Findings. Deferral reason: Cycle 12 found new gaps in the sweep-record design again; deferred to a dedicated process-runtime hardening story that must land before Story 4.15 adopts the seam (runtime is synthetic-only under AD-28).
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-4-12-publish-eventstore-checkpointed-process-and-recovery-runtime.md`
   summary: Local read-admission exhaustion counts as a source retry and parks healthy sources.
+  status: done 2026-11-30
+  resolution: C12 EC3, [EventStore 611c4b68a](https://github.com/Hexalith/Hexalith.EventStore/commit/611c4b68ae05920b34d129f3883ff93eaf2a23a3). Local admission refusal keeps durable retry evidence and delays the source without consuming its retry budget. A persisted plan replays with the original effect identity and payload.
   evidence: Story 4.12 review C12 EC3 (2026-10-11), medium; decision deferred by the owner. Primary site `src/Hexalith.EventStore.DomainService/CheckpointedProcessRunner.cs:312`; full evidence is in the spec's Review Findings. Deferral reason: Cycle 12 found new gaps in the sweep-record design again; deferred to a dedicated process-runtime hardening story that must land before Story 4.15 adopts the seam (runtime is synthetic-only under AD-28).
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-4-12-publish-eventstore-checkpointed-process-and-recovery-runtime.md`
   summary: A catalog failure discards the catalog continuation every cycle.
+  status: done 2026-11-30
+  resolution: C12 EC12, [EventStore 66c52ba49](https://github.com/Hexalith/Hexalith.EventStore/commit/66c52ba49025332de8a509a2878ec00aadd64d0c). Catalog faults preserve the latest accepted key across degraded cycles and direct publication resets. A suffix-only cycle stays degraded until a full scan from the head completes.
   evidence: Story 4.12 review C12 EC12 (2026-10-11), medium; decision deferred by the owner. Primary site `src/Hexalith.EventStore.DomainService/ProcessReconciler.cs:226`; full evidence is in the spec's Review Findings. Deferral reason: Cycle 12 found new gaps in the sweep-record design again; deferred to a dedicated process-runtime hardening story that must land before Story 4.15 adopts the seam (runtime is synthetic-only under AD-28).
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-4-12-publish-eventstore-checkpointed-process-and-recovery-runtime.md`
@@ -1596,10 +1616,14 @@ These four items were reconfirmed on the current production code. They do not op
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-4-12-publish-eventstore-checkpointed-process-and-recovery-runtime.md`
   summary: Orphaned transition handoff after a failed source CAS.
+  status: done 2026-11-30
+  resolution: C12 BH3+EC5+AA-C1, [EventStore 704fedc99](https://github.com/Hexalith/Hexalith.EventStore/commit/704fedc9908167f5f0eb0e0a3928308ede9ce624). This repeat observation is resolved by the same fenced handoff repair.
   evidence: 2026-10-12 production re-review, high. `ProcessCheckpointStore.cs:86` still writes the sweep token before the source CAS. Already deferred in cycle 12.
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-4-12-publish-eventstore-checkpointed-process-and-recovery-runtime.md`
   summary: A catalog failure drops its continuation on the next cycle.
+  status: done 2026-11-30
+  resolution: C12 EC12, [EventStore 66c52ba49](https://github.com/Hexalith/Hexalith.EventStore/commit/66c52ba49025332de8a509a2878ec00aadd64d0c). This repeat observation is resolved by the same durable cursor repair.
   evidence: 2026-10-12 production re-review, high. `ProcessReconciler.cs:240` still sets `CatalogComplete`, and cycle reset still clears `CatalogAfterKey`. Already deferred in cycle 12.
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-4-12-publish-eventstore-checkpointed-process-and-recovery-runtime.md`
@@ -2494,6 +2518,8 @@ Resolution for `spec-reduce-works-ci-duration.md` stable-source requalification:
 
 - source_spec: `spec-qualify-unbound-query-caller-identity.md`
   summary: Bind Works queries to gateway caller authority by listing `whats-next` and `get-work-item` under `Authentication:QueryAuthority:RequiredQueries:work` in the Platform composition, and decide whether Works then refuses unbound delegated queries (owner and Platform, confirmed high).
+  status: open
+  blocker: 2026-11-30. Works and Platform owners must decide whether to refuse unbound delegated queries for hosts that have yet to configure caller binding.
   evidence: `UnboundQueryAssertionsLeaveTheCallerNamedByTheEnvelope` shows that an unbound assertion admits a replayed envelope naming another tenant, actor and party. `PublicGatewayBindsWorksQueryAuthorityOnlyWhenTheDomainRequiresIt` shows the gateway binds a Works query, and Works serves the bound delegated caller, once the query type is listed. Platform currently lists only conversation queries (`PlatformRoutingCatalogBootstrap`). Refusing unbound queries in Works breaks any host that has not been configured.
 
 - source_spec: `spec-qualify-unbound-query-caller-identity.md`
@@ -2503,3 +2529,19 @@ Resolution for `spec-reduce-works-ci-duration.md` stable-source requalification:
 - source_spec: `spec-qualify-unbound-query-caller-identity.md`
   summary: Assess replay protection for unbound EventStore workload assertions, which are cached client-credential tokens with no `jti` replay cache (EventStore).
   evidence: The qualification reused one unbound `domain-service:query` assertion string for a second, forged request, and it was accepted. No replay cache was found in the EventStore workload authentication. Binding the query (the first entry) removes the forgery, but an unbound assertion stays replayable for its lifetime.
+
+### DW-87: Process index tails can exceed the durable sweep cursor range
+
+origin: Review of Story 4.12 C12 AA-C3, 2026-11-30
+location: Hexalith.EventStore ProcessCheckpointStore.ReadTailAsync and ProcessSweepState.Validate
+severity: medium
+reason: The index accepts page numbers below 1,000,000, while the sweep refuses active and deferred page numbers at 100,000. Recovery can halt when an admitted tail requires crossing that boundary.
+status: open
+
+### DW-88: The published SDK preparation test can time out while compiling Builds tooling from source
+
+origin: Works full-suite rerun for the Story 4.12 deferred batch, 2026-11-30
+location: tests/Hexalith.Works.IntegrationTests/WorksSdkProofPreparationTests.cs
+severity: medium
+reason: Two full runs hit the outer 285-second deadline in the isolated proof process. The same proof passed alone in 267 seconds and passed in 162 seconds with release-verified tooling from the existing Platform parity setup. Preserve the package, preparation, and tamper assertions when addressing the cold build cost.
+status: open
