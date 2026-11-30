@@ -1,12 +1,12 @@
 # EventStore API Surface Constraints
 
-<!-- EventStore-current-source: cc768bd17988dad90b8b2382fb65f1bf5bf26989 -->
+<!-- EventStore-current-source: 93e9466e80ca3b32db8d1a81e478cf827be1418b -->
 
 Current source characterization follows the EventStore revision in the marker above and its consumed checkout.
 The architecture lane verifies this binding. Published package producers and historical proof revisions below retain their separate scope.
 
-Current Release selects EventStore `5.6.0`. Its NuGet metadata names producer
-`295b5a6ba584167f21cfef40787477b8814e32da`. The reviewed Debug source
+Current Release selects EventStore `5.8.0`. Its NuGet metadata names producer
+`b100b81c756c257dd3b58fe21a465890323d1680`. The reviewed Debug source
 is the committed checkout in the marker above. The source verifier and the Release build exercise these inputs separately.
 This source/package pairing records supported build inputs and does not claim
 producer equivalence or extend historical archive/signature verification.

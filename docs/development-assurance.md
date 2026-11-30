@@ -14,14 +14,11 @@ stage the reviewed root gitlinks before running the gate; this supports verifica
 The script never stages files itself. The separate Architecture marker guard characterizes committed
 revisions. A local build with an overlay qualifies the observed overlay, rather than pristine source alone.
 
-Works uses EventStore source `f84fad626865c5ba1fafeb85bfef6fcba83b7c06` in Debug.
-Release selects `5.6.0`, whose NuGet producer is `295b5a6ba584167f21cfef40787477b8814e32da`.
-The Debug source includes later EventStore changes. The Release package still comes from the recorded producer.
-
-For PolymorphicSerializations, Debug uses `693237318be0c52e22fd5c77569b195327495b9a`.
-The Works Release catalog selects `2.0.2`, whose NuGet producer is
-`94ae242d609d0126735a8ab387960ec41265a4f7`. The later source revision is the published `v2.0.3` tag;
-those commits changed CI configuration and documentation. The library sources at those revisions are identical.
+The source manifest records the current Debug and Release pair for each dependency.
+The [EventStore API surface constraints](eventstore-api-surface-constraints.md) identify
+the selected EventStore source and the published package producer. For
+PolymorphicSerializations, the source revision and the NuGet producer both match
+the published `v2.0.4` tag.
 
 The full local source gate and canonical Platform
 parity retain their independent requirements. Historical package authentication

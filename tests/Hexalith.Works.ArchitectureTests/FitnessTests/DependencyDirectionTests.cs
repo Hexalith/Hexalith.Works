@@ -522,7 +522,12 @@ public sealed class DependencyDirectionTests
         string root = RepositoryRoot.Locate();
         string VersionIn(string file) => System.Xml.Linq.XDocument.Load(Path.Combine(root, file))
             .Descendants("HexalithEventStoreVersion").ShouldHaveSingleItem().Value;
-        string candidate = VersionIn(Path.Combine(RepositoryRoot.DependencyRoot("Hexalith.Builds"), "Props", "Directory.Packages.props"));
+        string buildsCatalog = Path.Combine(RepositoryRoot.DependencyRoot("Hexalith.Builds"), "Props", "Directory.Packages.props");
+        string candidate = System.Xml.Linq.XDocument.Load(buildsCatalog).Root!
+            .Elements("PropertyGroup")
+            .SelectMany(group => group.Elements("HexalithEventStoreVersion"))
+            .Last()
+            .Value;
         candidate.ShouldNotBeNullOrWhiteSpace();
         VersionIn("Directory.Build.props").ShouldBe(candidate);
         VersionIn("Directory.Packages.props").ShouldBe(candidate);
