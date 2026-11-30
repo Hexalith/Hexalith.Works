@@ -143,4 +143,87 @@ public sealed class WorksSdkProofRedisOwnershipTests
             if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
         }
     }
+
+    /// <summary>Unreachable host bindings are replaced once, after cleanup and before configuration.</summary>
+    [Theory]
+    [InlineData("replacement-ready")]
+    [InlineData("replacement-unavailable")]
+    [InlineData("caller-cancelled")]
+    public async Task PublishedPortReplacementRequiresHostReadinessAndExactCleanup(string scenario)
+    {
+        using var caller = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        List<string> names = [];
+        List<string> removed = [];
+        List<string> probed = [];
+        string? owned = null;
+        Task<string> DockerAsync(string[] arguments, CancellationToken _)
+        {
+            switch (arguments[0])
+            {
+                case "run":
+                    owned.ShouldBeNull();
+                    owned = arguments[Array.IndexOf(arguments, "--name") + 1];
+                    arguments[Array.IndexOf(arguments, "--label") + 1].ShouldBe("hexalith.works.sdk-fixture=" + owned);
+                    names.Add(owned);
+                    return Task.FromResult("owned-id");
+                case "port":
+                    return Task.FromResult("127.0.0.1:" + (47320 + names.Count));
+                case "exec":
+                    arguments.ShouldBe(["exec", owned!, "redis-cli", "PING"]);
+                    return Task.FromResult("PONG");
+                case "ps":
+                    arguments.ShouldContain("label=hexalith.works.sdk-fixture=" + owned);
+                    return Task.FromResult(owned!);
+                case "rm":
+                    arguments.ShouldBe(["rm", "-f", owned!]);
+                    removed.Add(owned!);
+                    owned = null;
+                    return Task.FromResult(string.Empty);
+                default:
+                    throw new InvalidOperationException("Unexpected Docker command.");
+            }
+        }
+
+        Task<bool> WaitForPublishedPortAsync(string binding, TimeSpan? window, CancellationToken token)
+        {
+            probed.Add(binding);
+            window.ShouldBe(probed.Count == 1 ? TimeSpan.FromSeconds(10) : null);
+            if (scenario == "caller-cancelled")
+            {
+                caller.Cancel();
+                token.ThrowIfCancellationRequested();
+            }
+
+            return Task.FromResult(probed.Count == 2 && scenario == "replacement-ready");
+        }
+
+        Task<WorksSdkProofRedis> StartAsync() =>
+            WorksSdkProofRedis.StartAsync(caller.Token, dockerCommand: DockerAsync, waitForPublishedPort: WaitForPublishedPortAsync);
+
+        if (scenario == "replacement-ready")
+        {
+            WorksSdkProofRedis fixture = await StartAsync().ConfigureAwait(true);
+            await using var cleanup = fixture.ConfigureAwait(true);
+            fixture.RedisEndpoint.ShouldBe("127.0.0.1:47322");
+            string configuration = await File.ReadAllTextAsync(fixture.ComponentPath, TestContext.Current.CancellationToken).ConfigureAwait(true);
+            configuration.ShouldContain(fixture.RedisEndpoint);
+        }
+        else if (scenario == "caller-cancelled")
+        {
+            OperationCanceledException failure = await Should.ThrowAsync<OperationCanceledException>(StartAsync).ConfigureAwait(true);
+            failure.CancellationToken.ShouldBe(caller.Token);
+        }
+        else
+        {
+            await Should.ThrowAsync<InvalidOperationException>(StartAsync).ConfigureAwait(true);
+        }
+
+        int attempts = scenario == "caller-cancelled" ? 1 : 2;
+        names.Count.ShouldBe(attempts);
+        names.Distinct(StringComparer.Ordinal).Count().ShouldBe(attempts);
+        probed.ShouldBe(attempts == 1 ? ["127.0.0.1:47321"] : ["127.0.0.1:47321", "127.0.0.1:47322"]);
+        removed.ShouldBe(names);
+        names.ShouldAllBe(name => !Directory.Exists(Path.Combine(Path.GetTempPath(), name)));
+    }
+
 }

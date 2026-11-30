@@ -27,107 +27,147 @@ internal sealed class WorksSdkProofRedis(string name, string directory, Func<str
     internal string? CertificateDirectory => SchedulerVolumeName is null ? null : Path.Combine(directory, "certificates");
 
     internal static async Task<WorksSdkProofRedis> StartAsync(CancellationToken cancellationToken, bool activateSdkWriter = false,
-        Func<string[], CancellationToken, Task<string>>? dockerCommand = null)
+        Func<string[], CancellationToken, Task<string>>? dockerCommand = null,
+        Func<string, TimeSpan?, CancellationToken, Task<bool>>? waitForPublishedPort = null)
     {
-        string name = "works-sdk415-" + Guid.NewGuid().ToString("N");
-        string directory = Path.Combine(Path.GetTempPath(), name);
-        if (OperatingSystem.IsWindows()) Directory.CreateDirectory(directory);
-        else Directory.CreateDirectory(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        var fixture = new WorksSdkProofRedis(name, directory, dockerCommand ?? DockerAsync);
-        try
+        if (dockerCommand is null) waitForPublishedPort ??= WaitForPublishedPortAsync;
+
+        using var readiness = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        readiness.CancelAfter(TimeSpan.FromSeconds(60));
+        for (int attempt = 0; attempt < 2; attempt++)
         {
-            // Mark the unique labelled creation attempt before Docker starts: cancellation can arrive
-            // after the daemon created its container but before the client acknowledges success.
-            fixture._redisStarted = true;
-            _ = await fixture._docker(["run", "--rm", "-d", "--name", name, "--label", "hexalith.works.sdk-fixture=" + name,
-                "-p", "127.0.0.1::6379", "redis:7.4-alpine"], cancellationToken).ConfigureAwait(false);
-            string binding = (await fixture._docker(["port", name, "6379/tcp"], cancellationToken).ConfigureAwait(false)).Trim();
-            fixture.RedisEndpoint = binding;
-            using (var readiness = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+            cancellationToken.ThrowIfCancellationRequested();
+            readiness.Token.ThrowIfCancellationRequested();
+            string name = "works-sdk415-" + Guid.NewGuid().ToString("N");
+            string directory = Path.Combine(Path.GetTempPath(), name);
+            if (OperatingSystem.IsWindows()) Directory.CreateDirectory(directory);
+            else Directory.CreateDirectory(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            var fixture = new WorksSdkProofRedis(name, directory, dockerCommand ?? DockerAsync);
+            try
             {
-                readiness.CancelAfter(TimeSpan.FromSeconds(60));
-                while (true)
+                // Give the initial published port time to become reachable. If forwarding
+                // stays broken, replace the owned container within the same readiness budget.
+                TimeSpan? replacementWindow = attempt == 0 ? TimeSpan.FromSeconds(10) : null;
+                if (await fixture.TryStartRedisAsync(waitForPublishedPort, replacementWindow, readiness.Token).ConfigureAwait(false))
                 {
-                    try
-                    {
-                        string pong = await fixture._docker(["exec", name, "redis-cli", "PING"], readiness.Token).ConfigureAwait(false);
-                        if (pong.Trim() != "PONG") throw new InvalidOperationException("Synthetic Redis did not acknowledge PING.");
-                        break;
-                    }
-                    catch (InvalidOperationException exception) when (exception.Message.Contains("Connection refused", StringComparison.OrdinalIgnoreCase))
-                    {
-                        await Task.Delay(100, readiness.Token).ConfigureAwait(false);
-                    }
+                    cancellationToken.ThrowIfCancellationRequested();
+                    await fixture.ConfigureAsync(activateSdkWriter, cancellationToken).ConfigureAwait(false);
+                    return fixture;
+                }
+            }
+            catch (Exception startupFailure)
+            {
+                try { await fixture.DisposeAsync().ConfigureAwait(false); }
+                catch (Exception cleanupFailure)
+                {
+                    throw new AggregateException("Synthetic fixture startup and owned-resource cleanup both failed.", startupFailure, cleanupFailure);
                 }
 
-                // docker exec reaches Redis inside the container; the published host port can still lag behind it.
-                // Every consumer connects through that host binding, so it must answer before the fixture is ready.
-                // A substituted Docker command (ownership tests) publishes no real port and skips this probe.
-                while (dockerCommand is null)
+                if (startupFailure is OperationCanceledException) cancellationToken.ThrowIfCancellationRequested();
+                throw;
+            }
+
+            await fixture.DisposeAsync().ConfigureAwait(false);
+        }
+
+        throw new InvalidOperationException("Synthetic Redis did not answer PING on either published host port.");
+    }
+
+    private async Task<bool> TryStartRedisAsync(Func<string, TimeSpan?, CancellationToken, Task<bool>>? waitForPublishedPort,
+        TimeSpan? replacementWindow, CancellationToken cancellationToken)
+    {
+        // Docker can create the container before the client acknowledges success.
+        _redisStarted = true;
+        _ = await _docker(["run", "--rm", "-d", "--name", name, "--label", "hexalith.works.sdk-fixture=" + name,
+            "-p", "127.0.0.1::6379", "redis:7.4-alpine"], cancellationToken).ConfigureAwait(false);
+        RedisEndpoint = (await _docker(["port", name, "6379/tcp"], cancellationToken).ConfigureAwait(false)).Trim();
+        while (true)
+        {
+            try
+            {
+                string pong = await _docker(["exec", name, "redis-cli", "PING"], cancellationToken).ConfigureAwait(false);
+                if (pong.Trim() != "PONG") throw new InvalidOperationException("Synthetic Redis did not acknowledge PING.");
+                break;
+            }
+            catch (InvalidOperationException exception) when (exception.Message.Contains("Connection refused", StringComparison.OrdinalIgnoreCase))
+            {
+                await Task.Delay(100, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        return waitForPublishedPort is null
+            || await waitForPublishedPort(RedisEndpoint, replacementWindow, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<bool> WaitForPublishedPortAsync(string binding, TimeSpan? replacementWindow, CancellationToken cancellationToken)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        if (replacementWindow is TimeSpan window) deadline.CancelAfter(window);
+        try
+        {
+            while (true)
+            {
+                deadline.Token.ThrowIfCancellationRequested();
+                try
                 {
-                    try
-                    {
-                        using ConnectionMultiplexer probe = await ConnectionMultiplexer.ConnectAsync(binding + ",connectTimeout=2000")
-                            .WaitAsync(readiness.Token).ConfigureAwait(false);
-                        _ = await probe.GetDatabase().PingAsync().WaitAsync(readiness.Token).ConfigureAwait(false);
-                        break;
-                    }
-                    catch (RedisConnectionException)
-                    {
-                        await Task.Delay(100, readiness.Token).ConfigureAwait(false);
-                    }
+                    using ConnectionMultiplexer probe = await ConnectionMultiplexer.ConnectAsync(binding + ",connectTimeout=2000,connectRetry=0")
+                        .ConfigureAwait(false);
+                    _ = await probe.GetDatabase().PingAsync().WaitAsync(deadline.Token).ConfigureAwait(false);
+                    return true;
+                }
+                catch (Exception exception) when (exception is RedisConnectionException or RedisTimeoutException)
+                {
+                    await Task.Delay(100, deadline.Token).ConfigureAwait(false);
                 }
             }
-            if (activateSdkWriter)
-            {
-                fixture.SchedulerVolumeName = "works-sdk416-" + name["works-sdk415-".Length..];
-                fixture._volumeCreated = true;
-                _ = await fixture._docker(["volume", "create", "--label", "hexalith.works.sdk-fixture=" + name,
-                    fixture.SchedulerVolumeName], cancellationToken).ConfigureAwait(false);
-                // Explicit synthetic admission, before the real readiness gate runs. This store belongs only
-                // to this disposable proof; no existing or production fleet is admitted by this marker.
-                string activation = System.Text.Json.JsonSerializer.Serialize(new
-                {
-                    schemaVersion = 1, writerProtocolVersion = 2,
-                    cutoverCommit = "story416-disposable-synthetic", activatedAt = DateTimeOffset.UtcNow,
-                });
-                _ = await fixture._docker(["exec", name, "redis-cli", "HSET", "eventstore||projection-delivery-writer-protocol",
-                    "data", activation, "version", "1"], cancellationToken).ConfigureAwait(false);
-            }
-            string yaml = """
-                apiVersion: dapr.io/v1alpha1
-                kind: Component
-                metadata:
-                  name: statestore
-                spec:
-                  type: state.redis
-                  version: v1
-                  metadata:
-                    - name: redisHost
-                      value: "BINDING"
-                    - name: redisPassword
-                      value: ""
-                    - name: actorStateStore
-                      value: "true"
-                scopes:
-                  - eventstore
-                  - works
-                  - eventstore-admin
-                  - eventstore-operations
-                """;
-            await File.WriteAllTextAsync(fixture.ComponentPath, yaml.Replace("BINDING", binding, StringComparison.Ordinal), cancellationToken).ConfigureAwait(false);
-            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(fixture.ComponentPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-            return fixture;
         }
-        catch (Exception startupFailure)
+        catch (OperationCanceledException) when (replacementWindow is not null && !cancellationToken.IsCancellationRequested && deadline.IsCancellationRequested)
         {
-            try { await fixture.DisposeAsync().ConfigureAwait(false); }
-            catch (Exception cleanupFailure)
-            {
-                throw new AggregateException("Synthetic fixture startup and owned-resource cleanup both failed.", startupFailure, cleanupFailure);
-            }
-            throw;
+            return false;
         }
+    }
+
+    private async Task ConfigureAsync(bool activateSdkWriter, CancellationToken cancellationToken)
+    {
+        if (activateSdkWriter)
+        {
+            SchedulerVolumeName = "works-sdk416-" + name["works-sdk415-".Length..];
+            _volumeCreated = true;
+            _ = await _docker(["volume", "create", "--label", "hexalith.works.sdk-fixture=" + name,
+                SchedulerVolumeName], cancellationToken).ConfigureAwait(false);
+            // Explicit synthetic admission, before the real readiness gate runs. This store belongs only
+            // to this disposable proof; no existing or production fleet is admitted by this marker.
+            string activation = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                schemaVersion = 1, writerProtocolVersion = 2,
+                cutoverCommit = "story416-disposable-synthetic", activatedAt = DateTimeOffset.UtcNow,
+            });
+            _ = await _docker(["exec", name, "redis-cli", "HSET", "eventstore||projection-delivery-writer-protocol",
+                "data", activation, "version", "1"], cancellationToken).ConfigureAwait(false);
+        }
+        string yaml = """
+            apiVersion: dapr.io/v1alpha1
+            kind: Component
+            metadata:
+              name: statestore
+            spec:
+              type: state.redis
+              version: v1
+              metadata:
+                - name: redisHost
+                  value: "BINDING"
+                - name: redisPassword
+                  value: ""
+                - name: actorStateStore
+                  value: "true"
+            scopes:
+              - eventstore
+              - works
+              - eventstore-admin
+              - eventstore-operations
+            """;
+        await File.WriteAllTextAsync(ComponentPath, yaml.Replace("BINDING", RedisEndpoint, StringComparison.Ordinal), cancellationToken).ConfigureAwait(false);
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(ComponentPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
     }
 
     internal async Task CaptureAuthorityAsync(string signingKey, string digestKey, CancellationToken cancellationToken)

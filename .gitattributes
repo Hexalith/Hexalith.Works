@@ -102,6 +102,7 @@ tests/Hexalith.Works.IntegrationTests/WorksSdkReminderRecoveryPolicyTests.cs whi
 tests/Hexalith.Works.IntegrationTests/WorksDelayedReminderItemRead.cs whitespace=cr-at-eol
 tests/Hexalith.Works.IntegrationTests/WorksRedisCaptureAcquisitionTests.cs whitespace=cr-at-eol
 tests/Hexalith.Works.IntegrationTests/WorksSdkProofRedis.cs whitespace=cr-at-eol
+tests/Hexalith.Works.IntegrationTests/WorksSdkProofRedisOwnershipTests.cs whitespace=cr-at-eol
 
 # Preserve authored CRLF in the source verifier and runtime adapter changes.
 scripts/tests/test_source_debug_verification.py whitespace=cr-at-eol
