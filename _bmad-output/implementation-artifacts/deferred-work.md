@@ -1274,6 +1274,8 @@ archived: 2026-10-23
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-4-11-publish-eventstore-typed-reminder-reconciliation.md`
   summary: Prove that only the Dapr Scheduler can reach the typed-reminder callback under the production mTLS/ACL profile.
+  status: open
+  blocker: 2026-11-30. The proof requires the production Platform ACL profile and its approved network-policy inputs. The Development preview refuses production admission.
   evidence: Unverified high finding from the production-code review. `ReminderCallbackTokenFilter` authenticates the local sidecar with `APP_API_TOKEN`, but the reviewed diff does not establish whether a different Dapr workload can service-invoke the actor reminder callback and receive the target sidecar's automatically injected app-channel token. Settle with a Story 4.16 cross-application negative test under the production ACL profile; if it reaches the callback, add a Scheduler-only admission control before production opens.
 
 ## Deferred from: code review of spec-4-11-publish-eventstore-typed-reminder-reconciliation.md (2026-09-30, iteration 1)
@@ -1542,30 +1544,44 @@ archived: 2026-10-23
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-4-12-publish-eventstore-checkpointed-process-and-recovery-runtime.md`
   summary: A missing or erased source stream parks the source permanently as `source-read`.
+  status: open
+  blocker: 2026-11-30. The gateway reports the same missing-stream outcome for absence and deletion during a read. Treating it as empty risks false healthy coverage after partial restore. Audited revalidation can resume a restored stream. Retiring a source requires the AD-28 owner retention, erasure, offboarding and restore decision.
   evidence: Story 4.12 review C12 EC1 (2026-10-11), medium; decision deferred by the owner. Primary site `src/Hexalith.EventStore.DomainService/CheckpointedProcessRunner.cs:86`; full evidence is in the spec's Review Findings. Deferral reason: Cycle 12 found new gaps in the sweep-record design again; deferred to a dedicated process-runtime hardening story that must land before Story 4.15 adopts the seam (runtime is synthetic-only under AD-28).
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-4-12-publish-eventstore-checkpointed-process-and-recovery-runtime.md`
   summary: Maximum-size domain events can never be processed.
+  status: done 2026-11-30
+  resolution: C12 AA4 raises the configurable full serialized envelope ceiling to 2 MiB. A valid 1 MiB raw event advances a reopened durable checkpoint. The default 64 KiB limit and independent page budgets remain in force. [ab0d3df53](https://github.com/Hexalith/Hexalith.EventStore/commit/ab0d3df5320ec7b83b883e8688dc30c75c359dbd).
   evidence: Story 4.12 review C12 AA4 (2026-10-11), medium; decision deferred by the owner. Primary site `src/Hexalith.EventStore.DomainService/CheckpointedProcessRunner.cs:277`; full evidence is in the spec's Review Findings. Deferral reason: Cycle 12 found new gaps in the sweep-record design again; deferred to a dedicated process-runtime hardening story that must land before Story 4.15 adopts the seam (runtime is synthetic-only under AD-28).
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-4-12-publish-eventstore-checkpointed-process-and-recovery-runtime.md`
   summary: A backlog drains at four envelopes per source per pass, while the guide says eight.
+  status: done 2026-11-30
+  resolution: C12 BH5 documents the actual default of four from the command byte budgets, the configurable envelope count and the earlier time-quantum yield. [e97136d66](https://github.com/Hexalith/Hexalith.EventStore/commit/e97136d66984bed987693e93a7fcc7c876611663).
   evidence: Story 4.12 review C12 BH5 (2026-10-11), medium; decision deferred by the owner. Primary site `src/Hexalith.EventStore.DomainService/CheckpointedProcessRunner.cs:75`; full evidence is in the spec's Review Findings. Deferral reason: Cycle 12 found new gaps in the sweep-record design again; deferred to a dedicated process-runtime hardening story that must land before Story 4.15 adopts the seam (runtime is synthetic-only under AD-28).
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-4-12-publish-eventstore-checkpointed-process-and-recovery-runtime.md`
   summary: The process runtime has no logging or metrics.
+  status: done 2026-11-30
+  resolution: C12 BH15+AA8 adds bounded OpenTelemetry pass and failure counters and structured warnings. A follow-up isolates listener failures during registration and disposal. [90815d731](https://github.com/Hexalith/Hexalith.EventStore/commit/90815d7319aa15a468cbe82184ba7012ae40d7ba), [abfe41462](https://github.com/Hexalith/Hexalith.EventStore/commit/abfe414622d7657ff3209fbcb74d82ee4ada7529).
   evidence: Story 4.12 review C12 BH15+AA8 (2026-10-11), medium; decision deferred by the owner. Primary site `src/Hexalith.EventStore.DomainService/ProcessReconciler.cs:721`; full evidence is in the spec's Review Findings. Deferral reason: Cycle 12 found new gaps in the sweep-record design again; deferred to a dedicated process-runtime hardening story that must land before Story 4.15 adopts the seam (runtime is synthetic-only under AD-28).
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-4-12-publish-eventstore-checkpointed-process-and-recovery-runtime.md`
   summary: Carried: a full pending-observation map stalls both scans while only one marker is retried per pass.
+  status: open
+  blocker: 2026-11-30. C12 AA-C4 shares the cycle and persistence decision from C12 EC7+EC8 and BH9+AA1+EC9. Extra attempts help transient faults but cannot restore progress when markers remain unwritable. A durable repair must preserve exact transition and disposition coverage across rollback.
   evidence: Story 4.12 review C12 AA-C4; cycle 10 B7, cycle 11 B6 (2026-10-11), medium; decision deferred by the owner. Primary site `src/Hexalith.EventStore.DomainService/ProcessReconciler.cs:105`; full evidence is in the spec's Review Findings. Deferral reason: Cycle 12 found new gaps in the sweep-record design again; deferred to a dedicated process-runtime hardening story that must land before Story 4.15 adopts the seam (runtime is synthetic-only under AD-28).
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-4-12-publish-eventstore-checkpointed-process-and-recovery-runtime.md`
   summary: Carried: a restored missing page cannot clear its unknown-page flag after a complete membership recheck.
+  status: done 2026-11-30
+  resolution: C12 AA-C5 proves restored candidate and tenant chains from the root and releases unknown-page evidence with the observed sweep ETag. Detached pages cannot advance the bound. Ambiguous legacy cursors and longer rechecks with no continuation space still require repair evidence. [bec7277e0](https://github.com/Hexalith/Hexalith.EventStore/commit/bec7277e0e44e061acdbe5c4ede8cec77d666c08).
   evidence: Story 4.12 review C12 AA-C5; cycle 10 B8, cycle 11 B7 (2026-10-11), medium; decision deferred by the owner. Primary site `src/Hexalith.EventStore.DomainService/ProcessCheckpointStore.cs:357`; full evidence is in the spec's Review Findings. Deferral reason: Cycle 12 found new gaps in the sweep-record design again; deferred to a dedicated process-runtime hardening story that must land before Story 4.15 adopts the seam (runtime is synthetic-only under AD-28).
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-4-12-publish-eventstore-checkpointed-process-and-recovery-runtime.md`
   summary: Carried: admitted command bytes can exceed the trusted-effects endpoint's 1 MiB request cap after base64 encoding.
+  status: done 2026-11-30
+  resolution: C12 AA-C6 refuses plans that cannot fit even with minimum delegation fields, then checks the exact UTF-8 request before transport. Size refusals quarantine without hot retries and preserve retained plans. The exact 1 MiB limit passes and one byte over is refused. [5735dc649](https://github.com/Hexalith/Hexalith.EventStore/commit/5735dc649fbd8a900cdec09ef34f0f44bc5c3a44).
   evidence: Story 4.12 review C12 AA-C6; cycle 10 B2, cycle 11 B1 (2026-10-11), medium; decision deferred by the owner. Primary site `src/Hexalith.EventStore.DomainService/EventStoreProcessOptions.cs:76`; full evidence is in the spec's Review Findings. Deferral reason: Cycle 12 found new gaps in the sweep-record design again; deferred to a dedicated process-runtime hardening story that must land before Story 4.15 adopts the seam (runtime is synthetic-only under AD-28).
 
 ## Deferred from: code review of spec-4-12-publish-eventstore-checkpointed-process-and-recovery-runtime.md (2026-10-11, C12 chunk 2)
@@ -1596,6 +1612,8 @@ archived: 2026-10-23
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-4-12-publish-eventstore-checkpointed-process-and-recovery-runtime.md`
   summary: Track the process-runtime hardening dependency explicitly before Story 4.15 consumes the checkpointed process seam.
+  status: done 2026-11-30
+  resolution: The pre-adoption tracking request is obsolete. The sprint tracker records both stories as done and the implemented synthetic-only admission guard still holds the AD-28 production gate. The open runtime policy findings retain their own entries. This entry did not count toward the batch.
   evidence: Story 4.12 test-patch review B2 (2026-10-12), medium. The spec defers several high-impact runtime findings to a hardening story before Story 4.15, but `sprint-status.yaml` has no hardening story or dependency. An explicit tracking gate would keep the handoff from proceeding on the synthetic-only implementation.
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-4-12-publish-eventstore-checkpointed-process-and-recovery-runtime.md`
@@ -1628,10 +1646,14 @@ These four items were reconfirmed on the current production code. They do not op
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-4-12-publish-eventstore-checkpointed-process-and-recovery-runtime.md`
   summary: One pending observation is drained per pass.
+  status: open
+  blocker: 2026-11-30. This repeats C12 AA-C4. Both records remain open pending the same durable sweep policy.
   evidence: 2026-10-12 production re-review, medium. `ProcessReconciler.cs:93` still finishes at most one observation per pass. Already deferred in cycle 12.
 
 - source_spec: `_bmad-output/implementation-artifacts/spec-4-12-publish-eventstore-checkpointed-process-and-recovery-runtime.md`
   summary: Serialized event bytes and the default four-envelope request disagree with the guide's eight-envelope wording.
+  status: done 2026-11-30
+  resolution: This repeats C12 AA4 and BH5 and counts only through those two entries. [ab0d3df53](https://github.com/Hexalith/Hexalith.EventStore/commit/ab0d3df5320ec7b83b883e8688dc30c75c359dbd), [e97136d66](https://github.com/Hexalith/Hexalith.EventStore/commit/e97136d66984bed987693e93a7fcc7c876611663).
   evidence: 2026-10-12 production re-review, medium. `CheckpointedProcessRunner.cs:75` and `:277`. Already deferred in cycle 12.
 
 
@@ -1682,6 +1704,8 @@ These four items were reconfirmed on the current production code. They do not op
 
 - source_spec: `/home/administrator/projects/hexalith/works/_bmad-output/implementation-artifacts/spec-4-15-adopt-sdk-reminder-process-and-command-seams-in-works.md`
   summary: Pre-existing SDK ProcessReadDeadline can exceed its deadline while synchronously invoking a provider cancellation callback (medium).
+  status: done 2026-11-30
+  resolution: Already resolved upstream as BH5-6. Cancellation uses CancelAsync and the worker slot stays occupied through actual provider and callback cleanup. The upstream commit adds blocking callback regression tests. [d86643a0d](https://github.com/Hexalith/Hexalith.EventStore/commit/d86643a0d6e436f15c97562b280f23cf0dfc0ab5).
   evidence: Iteration 5 BH5-6; the timeout catch still calls work.Cancel synchronously, exactly as in SDK baseline 6394d0500e6e277b8975cb397c9f0389f9a16929. Add a deterministic callback-blocking race regression, then make cancellation nonblocking while retaining source/slot lifetime through actual completion.
 - source_spec: `/home/administrator/projects/hexalith/works/_bmad-output/implementation-artifacts/spec-4-15-adopt-sdk-reminder-process-and-command-seams-in-works.md`
   summary: Pre-existing shared control-index read validation accepts persisted registries exceeding writer tenant, receipt or byte bounds (medium).
@@ -2536,7 +2560,8 @@ origin: Review of Story 4.12 C12 AA-C3, 2026-11-30
 location: Hexalith.EventStore ProcessCheckpointStore.ReadTailAsync and ProcessSweepState.Validate
 severity: medium
 reason: The index accepts page numbers below 1,000,000, while the sweep refuses active and deferred page numbers at 100,000. Recovery can halt when an admitted tail requires crossing that boundary.
-status: open
+status: done 2026-11-30
+resolution: Tenant and candidate indexes and active, deferred and repair positions share the exclusive 1,000,000 page limit. Persisted passes resume across 100,000 and record unresolved evidence at the last legal page. Older SDKs refuse cursors of 100,000 or greater. [3fed27dcb](https://github.com/Hexalith/Hexalith.EventStore/commit/3fed27dcb4be0ce36afc9818d579d6fa546e2086).
 
 ### DW-88: The published SDK preparation test can time out while compiling Builds tooling from source
 
@@ -2544,4 +2569,5 @@ origin: Works full-suite rerun for the Story 4.12 deferred batch, 2026-11-30
 location: tests/Hexalith.Works.IntegrationTests/WorksSdkProofPreparationTests.cs
 severity: medium
 reason: Two full runs hit the outer 285-second deadline in the isolated proof process. The same proof passed alone in 267 seconds and passed in 162 seconds with release-verified tooling from the existing Platform parity setup. Preserve the package, preparation, and tamper assertions when addressing the cold build cost.
-status: open
+status: done 2026-11-30
+resolution: The isolated proof prepares verified published Builds tooling when the caller has none and verifies the consumer DLL against the selected bytes. It retains package, preparation and tamper assertions and the 285-second deadline. The focused run passed in 128.4 seconds with no preset tool root or GitHub credentials. [ed4d02d40](https://github.com/Hexalith/Hexalith.Works/commit/ed4d02d4021bd9ab24bd77d2d88cb2209600e47b).
