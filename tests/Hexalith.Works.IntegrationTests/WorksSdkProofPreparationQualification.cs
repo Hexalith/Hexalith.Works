@@ -21,6 +21,10 @@ public static class WorksSdkProofPreparationQualification
         ArgumentNullException.ThrowIfNull(proof);
         ArgumentNullException.ThrowIfNull(runId);
         string launcherProof = proof;
+        string? publishedToolRoot = Environment.GetEnvironmentVariable("HexalithBuildsPublishedToolRoot");
+        ArgumentException.ThrowIfNullOrEmpty(publishedToolRoot);
+        const string toolingAssembly = "Hexalith.Builds.Tooling.dll";
+        string toolDigest = Digest(Path.Combine(publishedToolRoot, toolingAssembly));
         string scratch = Directory.CreateTempSubdirectory("works-proof-prepare-").FullName;
         try
         {
@@ -29,6 +33,7 @@ public static class WorksSdkProofPreparationQualification
             proof = Path.Combine(consumerOutput, "bin/Hexalith.Works.IntegrationTests/release/Hexalith.Works.IntegrationTests.dll");
             string project = Path.Combine(works, "src/Hexalith.Works/Hexalith.Works.csproj");
             string consumer = Path.GetDirectoryName(proof)!;
+            Digest(Path.Combine(consumer, toolingAssembly)).ShouldBe(toolDigest);
             string targets = Path.Combine(works, "tests/Hexalith.Works.IntegrationTests/WorksPlatformProofRuntime.targets");
             using var assets = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(consumerOutput, "obj/Hexalith.Works.IntegrationTests/project.assets.json")));
             using var dependencies = JsonDocument.Parse(File.ReadAllBytes(Path.ChangeExtension(proof, ".deps.json")));
@@ -42,7 +47,6 @@ public static class WorksSdkProofPreparationQualification
                     .ShouldBe(dependency.Attribute("AssemblyVersion")!.Value);
             }
             string manifest = Path.Combine(scratch, "proof.json");
-            string Digest(string path) => Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));
             File.WriteAllText(manifest, JsonSerializer.Serialize(new
             {
                 schema = "hexalith.works-proof-runtime.v1", targetsPath = targets, targetsSha256 = Digest(targets),
@@ -68,8 +72,9 @@ public static class WorksSdkProofPreparationQualification
                 ["PathMap"] = output + "=/_/hexalith-works-platform-build",
                 ["MSBuildWarningsAsErrors"] = "MSB3277", ["TreatWarningsAsErrors"] = "true",
                 ["NuGetAudit"] = "true", ["NuGetAuditMode"] = "all", ["NuGetAuditLevel"] = "low",
+                ["HexalithBuildsPublishedToolRoot"] = publishedToolRoot,
             };
-            foreach (string key in new[] { "Version", "MinVerVersionOverride", "HexalithBuildsPublishedToolRoot", "HexalithBuildsRoot", "PlatformWorksRuntimeRoot" })
+            foreach (string key in new[] { "Version", "MinVerVersionOverride", "HexalithBuildsRoot", "PlatformWorksRuntimeRoot" })
                 if (Environment.GetEnvironmentVariable(key) is { Length: > 0 } value) launch.BuildEnvironment[key] = value;
             context.Configure(launch);
             selected.WithDebugSupport(_ => Task.FromResult(launch), "project");
@@ -124,6 +129,9 @@ public static class WorksSdkProofPreparationQualification
         }
         finally { Directory.Delete(scratch, recursive: true); }
     }
+
+    private static string Digest(string path) => Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));
+
     private static async Task BuildConsumerAsync(string works, string output, CancellationToken cancellationToken)
     {
         var start = new ProcessStartInfo("dotnet")
