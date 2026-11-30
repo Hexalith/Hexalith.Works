@@ -21,6 +21,7 @@ using Shouldly;
 namespace Hexalith.Works.IntegrationTests;
 
 /// <summary>Qualifies bounded SDK process recovery policy with real Works translation and durable state.</summary>
+[Collection("SDK discovery admission")]
 public sealed class WorksSdkProcessRecoveryPolicyTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;

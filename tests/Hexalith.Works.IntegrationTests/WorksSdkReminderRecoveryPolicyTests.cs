@@ -35,6 +35,7 @@ using Shouldly;
 namespace Hexalith.Works.IntegrationTests;
 
 /// <summary>Qualifies the SDK replacement for legacy startup-only reminder recovery and its operator evidence.</summary>
+[Collection("SDK discovery admission")]
 public sealed class WorksSdkReminderRecoveryPolicyTests
 {
     private const string Tenant = "tenant-reminder-policy";
