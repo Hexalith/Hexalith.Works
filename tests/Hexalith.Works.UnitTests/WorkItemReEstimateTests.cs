@@ -423,6 +423,25 @@ public sealed class WorkItemReEstimateTests
         }
     }
 
+    [Theory]
+    [InlineData(-1, "hour")]
+    [InlineData(12, "day")]
+    public void ReEstimate_over_limit_note_rejection_precedes_other_payload_refusals(int estimated, string unit)
+    {
+        WorkItemState state = EstimatedInProgress();
+        var command = new ReEstimate(Tenant, Item, estimated, new Unit(unit));
+        WorkItemAggregate.Handle(command, state).Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemReEstimateRejected>()
+            .Reason.ShouldNotBe(WorkItemActNotePolicy.TooLongReason);
+
+        DomainResult result = WorkItemAggregate.Handle(
+            command with { Note = new string('x', WorkItemActNotePolicy.MaxLength + 1) },
+            state);
+
+        result.IsRejection.ShouldBeTrue();
+        result.Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemReEstimateRejected>()
+            .Reason.ShouldBe(WorkItemActNotePolicy.TooLongReason);
+    }
+
     [Fact]
     public void ReEstimate_over_limit_note_at_max_sequence_rejects_without_consuming_ordinals_or_throwing()
     {

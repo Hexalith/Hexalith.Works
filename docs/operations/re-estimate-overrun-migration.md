@@ -73,9 +73,13 @@ records:
    against those same heads. Record that the serving baseline is legacy. Keep command ingress
    and ordinary projection delivery paused through cutover.
 3. Capture the numeric effort, status, and sequences of the serving roll-ups and the results and
-   ordering of uncached `GetWorkItemQueryHandler` and `WhatsNextQueryHandler` reads. Use these
-   results for the comparison in Step 5. Capture legacy results through the serving legacy
-   reader when applicable. Retain a matched pre-change backup at the production fence for rollback.
+   ordering of uncached `GetWorkItemQueryHandler` and `WhatsNextQueryHandler` reads. For SDK queries,
+   use an authenticated, non-delegated workload in `Works:Query:PermittedCoordinatorWorkloads`
+   with no original actor ID. `WorksQueryPolicy` grants this workload `AllWork`, which allows detail
+   reads for items outside the claimable queue, including in-progress and terminal items. Use the
+   same authority for Step 6. Capture legacy results through the serving legacy reader when
+   applicable. Use the results in Step 5 and retain a matched pre-change backup at the production
+   fence for rollback.
 
 ## Step 2: Detect Clamped Snapshots and Stale Read Models
 
@@ -102,11 +106,18 @@ Compare snapshots and read models at their respective stream positions.
      parent totals affected by clamped child effort.
 3. **Possible missed completion.** Identify the earliest historical `ReEstimated` that a clamping
    release could have applied with a new estimate below the raw cumulative `Done` immediately
-   before it. For each affected stream whose raw head is active and has `Remaining == 0`,
-   check for `ProgressReported` after that earliest clamping point or after any known clamped
-   snapshot sequence. Check the full history so a later snapshot cannot hide a progress report.
-   List matching items for owner review, recording identifiers, the clamping, snapshot and
-   progress sequences, status, and numeric effort. Leave the recorded status in place.
+   before it. For each affected stream that still has an active raw head, replay the full history.
+   Use the earliest of that clamping point and any known clamped snapshot sequence as the
+   cutoff. After each `ProgressReported` past the cutoff, check whether the raw fold is
+   `InProgress` with `Remaining == 0`. Flag the report if the same command outcome lacks
+   `WorkItemCompleted`. A later snapshot can include the report and a later upward `ReEstimated`
+   can make remaining effort positive again. Record matching items for owner review with their
+   identifiers, clamping, snapshot and progress sequences, status, and numeric effort. Leave the
+   recorded status in place. Migration never emits `WorkItemCompleted`. While a flagged item stays
+   `InProgress` with `Remaining == 0`, its next accepted positive `ReportProgress` emits
+   `ProgressReported` followed by `WorkItemCompleted`. The owner resolves the item after cutover:
+   complete it with an explicit `CompleteWorkItem`, raise the estimate with `ReEstimate` if work
+   remains, or let the next progress report complete it.
 
 Apply these field rules when checking either the serving or staged data against the raw fold:
 
@@ -149,7 +160,15 @@ Use authorized EventStore operator tooling to send individual phase requests to 
 comparison in Step 5. A rebuild operation that also commits cannot provide that checkpoint.
 Keep writes paused and retain the downstream caches through staging.
 
-1. **Inventory capture (`Begin` / `Accumulate` / `Finalize`, or partitioned capture):**
+1. **Register the ordinary writer before capture.** Obtain the tenant's `SharedProjectionScope`
+   from `WorkItemSharedProjectionRebuildHandler.CreateScope(tenantId)`. Its `RequiredWriters`
+   contains `works-runtime-v3-writer`. While ordinary delivery is paused, call
+   `SharedProjectionEpochCoordinator.RegisterWriterAsync(scope, handler.OrdinaryWriterId)` from
+   the prepared fleet's authorized operator tooling. Registration initializes epoch state for a
+   legacy tenant and is idempotent for an SDK tenant with the same writer. Confirm the coordinator
+   returns its lease and the scope has no pending delivery or active rebuild before beginning
+   capture. Keep legacy reads on the serving legacy route.
+2. **Inventory capture (`Begin` / `Accumulate` / `Finalize`, or partitioned capture):**
    - For single-pass tenant rebuilds, submit `Begin` with the authoritative inventory fingerprint
      and source high-watermarks, then `Accumulate` every work item from sequence `1` in canonical
      envelope order.
@@ -158,12 +177,12 @@ Keep writes paused and retain the downstream caches through staging.
      inventory fingerprint. Then send each owner's bounded history pages through
      `AccumulatePart` and seal that owner's part count and history fingerprint with
      `AccumulateComplete`.
-   - Send `Finalize` with the expected aggregate count and inventory fingerprint. For a legacy
-     tenant with no prior epoch state, this same SDK rebuild path initializes its epoch. Check
-     the new epoch state before staging.
+   - Send `Finalize` with the expected aggregate count and the rolling `InventoryFingerprint`
+     from the final accumulation response. Retain the `CaptureInventoryFingerprint` sealed at
+     `Begin` for Step 5.
    - Ensure parents and descendants are both included in the authoritative tenant inventory so
      roll-up edges (`Parent` / `ChildSpawned`) materialize completely.
-2. **Complete staged key set:** `Finalize` produces the full generation plan covering:
+3. **Complete staged key set.** `Finalize` produces the full generation plan covering:
    - Per-item roll-ups: `works-runtime-v3:rollup:{id}`
    - Sharded what's-next queue index: root manifest `works-runtime-v3:queue` plus shard documents
      `works-runtime-v3:queue:shards:v{version}:{bucket}:{page}`
@@ -173,7 +192,7 @@ Keep writes paused and retain the downstream caches through staging.
    - Paged retained source history: root manifest `works-runtime-v3:history:{id}` plus pages
      `works-runtime-v3:history:{id}:page:{ordinal}`
    - Per-item parking records: `works-runtime-v3:parking:{id}`
-3. **`Stage`:** Execute `DomainSharedProjectionRebuildAction.Stage` to write every rebuilt document
+4. **`Stage`.** Execute `DomainSharedProjectionRebuildAction.Stage` to write every rebuilt document
    into the new inactive generation (`IsBuilding = true`) without modifying the currently served
    active generation or legacy rollback documents.
 
@@ -182,13 +201,19 @@ If any stream fails validation, issue **`Abort`** to discard the staged generati
 ## Step 5: Compare Serving and Staged Generations at Quiescence
 
 Before `Commit`, confirm the source heads still match the capture in Step 1, no writes are in
-flight, and `PendingDeliveryCount == 0`. Use `Inspect` to confirm this operation is `Prepared`
-and check the sealed inventory and stage fingerprint. Confirm the operation ID in
-`SharedProjectionEpochStatus` and use its staged `Epoch` with the SDK's
-`SharedProjectionEpochCoordinator.ReadGenerationAsync<TValue>` for the scope and each logical
-key. Compare those inactive generation documents with the serving results captured at the same
-heads. Existing SDK reads may be marked stale during the rebuild, and legacy tenants retain
-their prior serving route until cutover.
+flight, and `PendingDeliveryCount == 0`. Send `Inspect` with the same rebuild identity and
+`CaptureInventoryFingerprint` sealed at `Begin`. Require `Status == Completed` and
+`Phase == Prepared`, and confirm `AcceptedAggregateCount` and `InventoryFingerprint` match
+the values sealed at `Finalize`. Require a non-empty `BatchFingerprint` that matches the
+`SharedProjectionEpochStatus.StageFingerprint` for the same operation ID. Confirm that
+`IsBuilding` is true and the staged `Epoch` differs from `ActiveGeneration`.
+
+Use the scope from Step 4, including `RequiredWriters = ["works-runtime-v3-writer"]`, and read
+each logical key with `SharedProjectionEpochCoordinator.ReadGenerationAsync<WorksRuntimeDocument>`
+at the staged `Epoch`. Unwrap the returned entry's `Value` with `WorksRuntimeDocument.As<TValue>()`
+using the type for that key, such as `WorkItemRollUp` for a roll-up. Compare the staged documents
+with the serving results captured at the same heads. Existing SDK reads may be marked stale
+during the rebuild, and legacy tenants retain their prior serving route until cutover.
 
 1. **Raw stream and staged roll-ups.** For affected and sampled items across all statuses, apply
    the Step 2 field rules to the staged `works-runtime-v3:rollup:{id}` documents. Check
@@ -236,13 +261,15 @@ responses from the previous generation before committing.
    invalidation after `Commit` ensures caches repopulate exclusively from the newly activated
    generation.
 4. **Verify serialized query handlers (`get-work-item` and `whats-next`):**
-   - Invoke `GetWorkItemQueryHandler` (`get-work-item`) for verified overrun, unestimated, and
-     terminal items. Confirm the serialized `WorkItemView` matches the raw-stream fold on
+   - Use the authenticated coordinator workload with `AllWork` from Step 1 to invoke
+     `GetWorkItemQueryHandler` (`get-work-item`) for verified overrun, unestimated, and terminal
+     items. Confirm the serialized `WorkItemView` matches the raw-stream fold on
      `Estimated`, `Done`, `Remaining`, `Unit`, and `Status`, and reports the verified
      `LatestAcceptedSourceSequence` from Step 5. Check that `QueryResult.Metadata` reports
      `Lifecycle == ProjectionLifecycleState.Current`, `IsDegraded == false`, and
      `WarningCodes == null`.
-   - Invoke `WhatsNextQueryHandler` (`whats-next`) and confirm active `InProgress` overrun items do
+   - Invoke `WhatsNextQueryHandler` (`whats-next`) under the same query scope as the serving
+     capture and confirm active `InProgress` overrun items do
      not appear in the claimable pool, eligible items and parents of overrun children report exact
      `OwnRemaining`, `RolledRemaining`, `Status`, and ordering, and `QueryResult.Metadata` reports
      `Lifecycle == ProjectionLifecycleState.Current`, `IsDegraded == false`, and

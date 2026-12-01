@@ -126,7 +126,7 @@ public sealed class WorkItemReEstimateRescheduleContractFlowTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task HistoricalOverLimitActNotesDecodeAndReplayVerbatimAcrossAggregateAndProjections(bool camelCase)
+    public async Task HistoricalOverLimitActNotesDecodeAndReplayVerbatimAcrossAggregateAndProjectionsAsync(bool camelCase)
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string longProgressNote = " " + new string('p', WorkItemActNotePolicy.MaxLength + 250) + " ";
@@ -243,7 +243,7 @@ public sealed class WorkItemReEstimateRescheduleContractFlowTests
     }
 
     [Fact]
-    public async Task Pre_change_migration_fixture_contrasts_clamped_snapshot_against_raw_replay_and_overrun_snapshot_rehydration()
+    public async Task PreChangeMigrationFixtureContrastsClampedSnapshotAgainstRawReplayAndOverrunSnapshotRehydrationAsync()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string fixturePath = Path.Combine(AppContext.BaseDirectory, "MigrationFixtures", "ReEstimateOverrunPreChangeStream.v1.json");
@@ -306,6 +306,10 @@ public sealed class WorkItemReEstimateRescheduleContractFlowTests
 
         // Replaying the event actually emitted from the clamped snapshot recovers all effort, but no completion.
         WorkItemState recoveredState = DomainStateReplay.Rehydrate<WorkItemState>(rawCurrentState).ShouldNotBeNull();
+        recoveredState.InitialEffort.ShouldBe(new WorkItemEffort(10m, Hour, 7m));
+        recoveredState.Remaining.ShouldBe(3m);
+        recoveredState.Status.ShouldBe(WorkItemStatus.InProgress);
+        recoveredState.Sequence.ShouldBe(6);
         recoveredState.Apply(clampedProgress);
         recoveredState.InitialEffort.ShouldBe(new WorkItemEffort(10m, Hour, 10m));
         recoveredState.Remaining.ShouldBe(0m);

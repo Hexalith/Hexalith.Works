@@ -5,8 +5,10 @@ using Hexalith.Works.Contracts.ValueObjects;
 namespace Hexalith.Works.Contracts.Events.Rejections;
 
 /// <summary>
-/// Raised when a lifecycle command is refused because the transition is illegal from the work item's
-/// current status — the command produced no state change. Like other rejection events this carries
+/// Raised when a lifecycle command is refused from the work item's current status or when its payload
+/// fails a lifecycle admission rule: an invalid, regressing, or mismatched expiry schedule or witness,
+/// missing await conditions, or a reschedule act note exceeding
+/// <see cref="WorkItemActNotePolicy.MaxLength"/>. This rejection carries
 /// context (the <see cref="FromStatus"/> and the <see cref="AttemptedAct"/>). EventStore persists it
 /// and assigns its envelope <c>SequenceNumber</c>; the frozen Works payload carries no <c>Sequence</c>
 /// because the refusal does not change aggregate state. This is distinct from the state-changing

@@ -2603,3 +2603,11 @@ location: src/Hexalith.Works.Contracts/Commands/ReportProgress.cs, ReEstimate.cs
 severity: low
 reason: The three command records have no XML documentation, so callers learn the `WorkItemActNotePolicy.MaxLength` limit only from a rejection. Pre-existing: these records were undocumented before Story 5.3; caller-facing schemas arrive with McpCli enrollment.
 status: open
+
+### DW-93: Destructured log placeholders evade the forbidden payload placeholder guard
+
+origin: Code review of Story 5.3 (`spec-5-3-preserve-re-estimate-overrun-and-enforce-bounded-act-notes.md`), 2026-12-01
+location: tests/Hexalith.Works.ArchitectureTests/FitnessTests/RuntimeAdapterGovernanceTests.cs:705-720
+severity: low
+reason: `forbiddenLogPlaceholders` matches the substrings `"{Command"`, `"{Payload"`, and similar case-insensitively, so destructured placeholders such as `{@Command}` or `{$Payload}` pass the guard. A destructured command would log its `Note`, and the note-name regex does not flag `Command`. Pre-existing: the forbidden-placeholder list predates Story 5.3; reuse the `_logPlaceholder` parser for the forbidden names.
+status: open

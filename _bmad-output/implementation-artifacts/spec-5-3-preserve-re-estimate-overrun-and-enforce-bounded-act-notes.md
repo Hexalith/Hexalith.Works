@@ -109,6 +109,39 @@ Code review of commit `2604069` (2026-12-01; Blind Hunter, Edge Case Hunter, Ver
 - `low` What's Next unit test feeds `ProgressReported` to a `Queued` item — no named harm; projections must fold arbitrary delivery deterministically.
 - `low` What's Next does not report `Estimated`/`Done` as the spec AC states — `WhatsNextItem` has no such fields and progressed items cannot re-enter the pool; fixing the wording edits the spec.
 
+### Review Findings (code review, 2026-12-01 18:45)
+
+- [x] [Review][Patch] Over-limit note precedence over other payload refusals is unpinned: the lifecycle matrix promises `TooLongReason` unconditionally, yet every test pairs the over-limit note with an otherwise valid payload. Add rows for `ReportProgress` (`DoneDelta = 0`, unestimated item, mismatched non-null unit) and `ReEstimate` (`Estimated = -1`, mismatched non-null unit) asserting `TooLongReason` [tests/Hexalith.Works.UnitTests/WorkItemProgressTests.cs:415, tests/Hexalith.Works.UnitTests/WorkItemReEstimateTests.cs:415]
+- [x] [Review][Patch] Raw-stream rehydration through `DomainStateReplay` is never asserted to equal `Done=7, Remaining=3` before `clampedProgress` is applied (I/O row "Pre-change snapshot vs replay"); completion at sequence 8 only proves `Done >= 7` [tests/Hexalith.Works.IntegrationTests/WorkItemReEstimateRescheduleContractFlowTests.cs:308]
+- [x] [Review][Patch] `WorkItemTransitionRejected` summary now enumerates refusal causes (status, reschedule note) but omits the reschedule expiry-witness refusal it also carries [src/Hexalith.Works.Contracts/Events/Rejections/WorkItemTransitionRejected.cs:8-9]
+- [x] [Review][Patch] Catalog-sample note check uses exact property `Note` while the golden and inventory guards use `Contains("Note", OrdinalIgnoreCase)`, so a future `ActNote` sample escapes the shared-policy check [tests/Hexalith.Works.IntegrationTests/SchemaEvolution/SchemaEvolutionGoldenCorpusTests.cs:35-37]
+- [x] [Review][Patch] Note-bearing command inventory filters on `type.IsPublic`, which excludes nested public command types; use `type.IsPublic || type.IsNestedPublic` [tests/Hexalith.Works.ArchitectureTests/FitnessTests/RuntimeAdapterGovernanceTests.cs:782]
+- [x] [Review][Patch] Runbook "Possible missed completion" records items for owner review but does not tell the owner that the next positive `ReportProgress` on an `InProgress`, `Remaining == 0` item completes it, nor how to resolve a flagged item [docs/operations/re-estimate-overrun-migration.md:107-116]
+- [x] [Review][Defer] Destructured `{@Command}` / `{@Payload}` log placeholders evade the case-insensitive `"{Command"` / `"{Payload"` substring guard and would leak notes without matching the note-name regex [tests/Hexalith.Works.ArchitectureTests/FitnessTests/RuntimeAdapterGovernanceTests.cs:705-720] — deferred: pre-existing `forbiddenLogPlaceholders` guard not introduced by this story (DW-93).
+
+All six patches were applied. The Debug builds of the unit, architecture, and integration test projects passed with 0 errors; the integration project kept its 17 existing Aspire `CS0618` warnings. Unit 766/766, architecture 438/438, focused integration 79/79 (five classes), and `OverLimitActNotesReturnBoundedRejectionsWithoutExposingNotesAsync` 1/1 passed with zero skips.
+
+**Rejected:**
+
+- `low` Over-limit `RescheduleWorkItem` refusal carries no reason (edge-case-hunter, blind-hunter) — the frozen spec mandates `WorkItemTransitionRejected(from, outcome.AttemptedAct)` and forbids new rejection types; the fix edits the spec.
+- `low` Note-name regex false positives on mid-segment `{IsNotEligible}`, `{CannotEdit}`, `{Denoted}` — the guard is deliberately conservative and fails loudly; catching lowercase compounds such as `{progressnotevalue}` (required by an earlier round) makes substring false positives inherent, and a boundary-aware matcher exceeds a direct correction.
+- `low` Golden-corpus note check is root-only and `GetString()` throws on a non-string `Note`-named property — `Golden/` and `EventPersisterGolden/` bytes are frozen and contain only root-level string notes.
+- `low` Protected HTTP log capture uses `ToString()` for structured values — the host logs only bounded metadata (guarded), records render their properties, and serializing arbitrary captured objects adds branches.
+- `false` `CreateEventEnvelope` builds an invalid 27-character ULID when `sequence >= 100` — every call site uses sequences 1–6.
+- `false` `ThrowIfNull(Unit/Schedule)` moved below the lifecycle and note checks — required by the spec ("Decide before note and payload validation") and patched deliberately in an earlier round.
+- `low` Limit is enforced only inside the aggregate; no ingress size cap — already deferred as DW-90.
+- `false` `TooLongReason` hard-codes "1000 characters" / "characters" vs "UTF-16 code units" — pinned by a literal-equality test and previously triaged; a `const` cannot interpolate `MaxLength`.
+- `false` "No state mutation" assertions are vacuous (blind-hunter, acceptance-auditor) — `WorkItemState` is mutable through `Apply`, so `state.Sequence.ShouldBe(sequenceBefore)` catches a handler that applies events to the supplied state.
+- `false` Log-placeholder guard skips `Hexalith.Works.Server`, `Projections`, and `Reactor` — no `ILogger` or `LoggerMessage` usage exists outside the runnable host, and kernel purity forbids logging there.
+- `false` Name-based inventory and `ShouldContain(nameof(...))` are weak — previously triaged; the same test dispatches every inventoried command at 1,000 and 1,001 characters.
+- `false` `CommandGolden` fixtures are not checked for notes — the only fixture is `LinkConversation.v1.json`, which has no note.
+- `false` Runbook says cumulative `Done` is "preserved verbatim" — the sentence describes `ReEstimate`, which does preserve `Done`; it makes no claim about `Report` capping.
+- `low` Runbook depends on unshipped tooling and does not name a target release — tooling is deferred as DW-91, and the clamping and fixing releases are already named.
+- `false` Fixture provenance is misleading ("re-scoped downward before Story 5.3") — that string is the sample `Note` value of a `ReEstimated` event, not a provenance claim; the hand-authored snapshot shape matches v1.0.2 `WorkItemState`.
+- `low` No persisted-path test for a `Queued`/`Assigned` overrun item or a stale clamped read model — overrun requires progress, which requires `InProgress`, and the runbook rebuilds into a fresh generation, so a stale read model is never folded into staged data.
+- `low` `CHANGELOG.md` and breaking-change marker missing — previously triaged; release notes derive from the Conventional Commit, and `2604069` is already on `origin/main`.
+- `low` Code map's literal `"{Note"` entry was implemented as a regex guard instead — the regex is a strict superset; no harm.
+
 ## Implementation Notes
 
 - Added `WorkItemActNotePolicy` in `Hexalith.Works.Contracts.ValueObjects` (`MaxLength = 1_000`, `TooLongReason`, `IsValid`, `TryValidate`, no trimming) and enforced it in `WorkItemAggregate.Handle` for `ReportProgress`, `ReEstimate`, and `RescheduleWorkItem` immediately after `WorkItemLifecycle.Decide`, reusing existing v1 rejection events (`WorkItemProgressRejected`, `WorkItemReEstimateRejected`, `WorkItemTransitionRejected`) with zero catalog expansion (40 types unchanged) and zero golden changes.

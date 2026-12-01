@@ -5,9 +5,9 @@ using Hexalith.Works.Contracts.ValueObjects;
 namespace Hexalith.Works.Contracts.Events.Rejections;
 
 /// <summary>
-/// Raised when a re-estimate is refused by re-estimate-specific invariants (a negative Estimated, or a
-/// Unit that differs from the established effort Unit). Status-based failures (terminal status or the
-/// pre-creation Unknown sentinel) reuse <c>WorkItemTransitionRejected</c> instead. EventStore persists
+/// Raised when a re-estimate is refused because the estimate is negative, the unit differs from the
+/// established effort unit, or the act note exceeds <see cref="WorkItemActNotePolicy.MaxLength"/>.
+/// Status-based refusals use <see cref="WorkItemTransitionRejected"/>. EventStore persists
 /// the rejection and assigns its envelope <c>SequenceNumber</c>; the frozen Works payload carries no
 /// <c>Sequence</c> because the refusal does not change aggregate state.
 /// </summary>

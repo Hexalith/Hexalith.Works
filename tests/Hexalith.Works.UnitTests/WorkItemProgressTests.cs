@@ -385,12 +385,18 @@ public sealed class WorkItemProgressTests
     }
 
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    public void ReportProgress_rejects_over_limit_note_without_mutation_ordinals_or_echo(bool whitespacePadded, bool whitespaceOnly)
+    [InlineData(false, false, true)]
+    [InlineData(true, false, true)]
+    [InlineData(false, true, true)]
+    [InlineData(false, false, false)]
+    public void ReportProgressRejectsOverLimitNoteWithoutMutationOrdinalsOrEcho(
+        bool whitespacePadded, bool whitespaceOnly, bool validUnit)
     {
-        WorkItemState state = EstimatedInProgress(sequence: long.MaxValue);
+        const long sequence = long.MaxValue - 2;
+        WorkItemState state = EstimatedInProgress(done: 7m, sequence: sequence);
+        var completingCommand = new ReportProgress(Tenant, Item, 1m, Hour);
+        WorkItemAggregate.Handle(completingCommand, state).Events.Last().ShouldBeOfType<WorkItemCompleted>();
+
         const string sentinel = "PROGRESS-SECRET-NOTE";
         string overLimitNote = whitespaceOnly
             ? new string(' ', WorkItemActNotePolicy.MaxLength + 1)
@@ -399,7 +405,8 @@ public sealed class WorkItemProgressTests
                 : sentinel + new string('p', WorkItemActNotePolicy.MaxLength + 1 - sentinel.Length);
         overLimitNote.Length.ShouldBe(WorkItemActNotePolicy.MaxLength + 1);
 
-        DomainResult result = WorkItemAggregate.Handle(new ReportProgress(Tenant, Item, 1m, null!, overLimitNote), state);
+        var overLimitCommand = completingCommand with { Note = overLimitNote, Unit = validUnit ? Hour : null! };
+        DomainResult result = WorkItemAggregate.Handle(overLimitCommand, state);
 
         result.IsRejection.ShouldBeTrue();
         WorkItemProgressRejected rejection = result.Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemProgressRejected>();
@@ -408,8 +415,8 @@ public sealed class WorkItemProgressTests
         rejection.Reason.ShouldBe(WorkItemActNotePolicy.TooLongReason);
         result.Events.OfType<ProgressReported>().ShouldBeEmpty();
         result.Events.OfType<WorkItemCompleted>().ShouldBeEmpty();
-        state.Sequence.ShouldBe(long.MaxValue);
-        state.InitialEffort.ShouldBe(new WorkItemEffort(8m, Hour, 0m));
+        state.Sequence.ShouldBe(sequence);
+        state.InitialEffort.ShouldBe(new WorkItemEffort(8m, Hour, 7m));
         state.Status.ShouldBe(WorkItemStatus.InProgress);
         if (!whitespaceOnly)
         {
@@ -419,6 +426,27 @@ public sealed class WorkItemProgressTests
 
         Should.Throw<ArgumentNullException>(() => WorkItemAggregate.Handle(new ReportProgress(Tenant, Item, 1m, null!), state))
             .ParamName.ShouldBe("command.Unit");
+    }
+
+    [Theory]
+    [InlineData(0, true, "hour")]
+    [InlineData(-1, true, "hour")]
+    [InlineData(1, false, "hour")]
+    [InlineData(1, true, "day")]
+    public void ReportProgress_over_limit_note_rejection_precedes_other_payload_refusals(int doneDelta, bool estimated, string unit)
+    {
+        WorkItemState state = estimated ? EstimatedInProgress() : UnestimatedInProgress();
+        var command = new ReportProgress(Tenant, Item, doneDelta, new Unit(unit));
+        WorkItemAggregate.Handle(command, state).Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemProgressRejected>()
+            .Reason.ShouldNotBe(WorkItemActNotePolicy.TooLongReason);
+
+        DomainResult result = WorkItemAggregate.Handle(
+            command with { Note = new string('x', WorkItemActNotePolicy.MaxLength + 1) },
+            state);
+
+        result.IsRejection.ShouldBeTrue();
+        result.Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemProgressRejected>()
+            .Reason.ShouldBe(WorkItemActNotePolicy.TooLongReason);
     }
 
     [Theory]

@@ -1,4 +1,5 @@
 using System.IO;
+using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -33,8 +34,9 @@ public sealed class SchemaEvolutionGoldenCorpusTests
     public void CatalogSamplesAndFrozenActNotesSatisfyTheSharedPolicy()
     {
         var noteSamples = WorkItemV1Catalog.All
-            .Select(payload => (Payload: payload, Note: payload.GetType().GetProperty(nameof(ProgressReported.Note))))
-            .Where(sample => sample.Note is not null)
+            .SelectMany(payload => payload.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                .Where(property => property.Name.Contains("Note", StringComparison.OrdinalIgnoreCase))
+                .Select(note => (Payload: payload, Note: note)))
             .ToArray();
 
         noteSamples.Select(sample => sample.Payload.GetType()).ShouldBe(
@@ -45,21 +47,19 @@ public sealed class SchemaEvolutionGoldenCorpusTests
         foreach (var (payload, note) in noteSamples)
         {
             string contractName = payload.GetType().Name;
-            WorkItemActNotePolicy.IsValid((string?)note!.GetValue(payload)).ShouldBeTrue(
+            WorkItemActNotePolicy.IsValid((string?)note.GetValue(payload)).ShouldBeTrue(
                 $"The {contractName} catalog sample must satisfy the shared act-note policy.");
+        }
 
-            if (payload is IEventPayload)
-            {
-                string fileName = $"{contractName}.v1.json";
-                using JsonDocument readerGolden = JsonDocument.Parse(ReadGolden(fileName));
-                using JsonDocument writerGolden = JsonDocument.Parse(
-                    File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "SchemaEvolution", "EventPersisterGolden", fileName)));
+        foreach (IEventPayload payload in WorkItemV1Catalog.All.OfType<IEventPayload>())
+        {
+            string fileName = $"{payload.GetType().Name}.v1.json";
+            using JsonDocument readerGolden = JsonDocument.Parse(ReadGolden(fileName));
+            using JsonDocument writerGolden = JsonDocument.Parse(
+                File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "SchemaEvolution", "EventPersisterGolden", fileName)));
 
-                WorkItemActNotePolicy.IsValid(readerGolden.RootElement.GetProperty("note").GetString()).ShouldBeTrue(
-                    $"The {fileName} Web reader fixture must satisfy the shared act-note policy.");
-                WorkItemActNotePolicy.IsValid(writerGolden.RootElement.GetProperty("Note").GetString()).ShouldBeTrue(
-                    $"The {fileName} EventPersister writer fixture must satisfy the shared act-note policy.");
-            }
+            AssertBoundedNoteProperties(readerGolden.RootElement, $"Golden/{fileName}");
+            AssertBoundedNoteProperties(writerGolden.RootElement, $"EventPersisterGolden/{fileName}");
         }
     }
 
@@ -474,6 +474,16 @@ public sealed class SchemaEvolutionGoldenCorpusTests
 
         // Normalize line endings before any comparison (golden files may be checked in CRLF or LF).
         return File.ReadAllText(path).Replace("\r\n", "\n", StringComparison.Ordinal);
+    }
+
+    private static void AssertBoundedNoteProperties(JsonElement payload, string fixture)
+    {
+        foreach (JsonProperty property in payload.EnumerateObject()
+            .Where(property => property.Name.Contains("Note", StringComparison.OrdinalIgnoreCase)))
+        {
+            WorkItemActNotePolicy.IsValid(property.Value.GetString()).ShouldBeTrue(
+                $"The {fixture} field '{property.Name}' must satisfy the shared act-note policy.");
+        }
     }
 
     /// <summary>

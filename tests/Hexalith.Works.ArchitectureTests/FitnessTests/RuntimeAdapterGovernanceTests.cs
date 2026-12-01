@@ -29,11 +29,13 @@ public sealed class RuntimeAdapterGovernanceTests
 
     // Paired braces escape a literal brace. An odd run can still enclose a placeholder.
     private static readonly Regex _logPlaceholder = new(
-        @"(?<!\{)(?:\{\{)*(?<placeholder>\{[@$]?(?<name>[A-Za-z_]\w*)(?:,[ \t]*-?\d+)?(?::[^{}\r\n]*)?\})(?:\}\})*(?!\})");
+        @"(?<!\{)(?:\{\{)*(?<placeholder>\{[@$]?(?<name>[A-Za-z_]\w*(?:[.-]\w+)*)(?:,[ \t]*-?\d+)?(?::[^{}\r\n]*)?\})(?:\}\})*(?!\})");
 
-    // Match note names and common compounds while keeping the incidental spelling in NotEligible out.
+    // Match note names within each segment, including compounds such as ProgressNoteValue.
+    // NotEligible and NotEnabled are boolean metadata whose spelling also contains "note".
     private static readonly Regex _notePlaceholderName = new(
-        @"(?i:notes?$|^act_?note|_notes?_)|^note|(?:Note|NOTE)s?(?=[A-Z_\d])", RegexOptions.CultureInvariant);
+        @"(?:^|[._-])(?!not(?:eligible|enabled)(?:[._-]|$))[^._-]*note",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     [Fact]
     public void P0_RunnableHostIsTheOnlyWorksProjectReferencingEventStoreRuntimeAndDapr()
@@ -746,7 +748,17 @@ public sealed class RuntimeAdapterGovernanceTests
     [InlineData("{notecontent}", true)]
     [InlineData("{actnotevalue}", true)]
     [InlineData("{act_note_text}", true)]
+    [InlineData("{Notetext}", true)]
+    [InlineData("{progressnotevalue}", true)]
+    [InlineData("{myNotetext}", true)]
+    [InlineData("{command.Note}", true)]
+    [InlineData("{act-note}", true)]
+    [InlineData("{@command.Act-Note,-12:format}", true)]
     [InlineData("{NotEligible}", false)]
+    [InlineData("{noteligible}", false)]
+    [InlineData("{notenabled}", false)]
+    [InlineData("{status.NotEnabled}", false)]
+    [InlineData("{noteligible.Note}", true)]
     [InlineData("new { Notes = value }", false)]
     [InlineData("""{"Note":"value"}""", false)]
     [InlineData("{{Note}}", false)]
@@ -767,7 +779,7 @@ public sealed class RuntimeAdapterGovernanceTests
 
         Type[] allCommands = [.. typeof(AssignWorkItem).Assembly.GetTypes()
             .Where(type => !type.IsAbstract
-                && type.IsPublic
+                && (type.IsPublic || type.IsNestedPublic)
                 && typeof(Polymorphic).IsAssignableFrom(type)
                 && (string.Equals(type.Namespace, commandsNamespace, StringComparison.Ordinal)
                     || (type.Namespace?.StartsWith(commandsNamespace + ".", StringComparison.Ordinal) ?? false)))];

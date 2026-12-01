@@ -1,6 +1,6 @@
 # Story 5.3: Preserve Re-Estimate Overrun and Enforce Bounded Act Notes
 
-Status: review
+Status: done
 
 As a Hexalith maintainer,
 I want re-estimation to preserve audited progress and all act notes to follow one bounded policy,
@@ -48,9 +48,32 @@ Integrate after Story 5.2. Story 5.4 gates changed durable evidence. Covers PRD 
 - [x] Inventory command contracts with a Note at the implementation revision. The current commands are `ReportProgress`, `ReEstimate` and `RescheduleWorkItem`. Share admission checks across their validation and handling paths. Exercise null, empty, 1,000 and 1,001 characters, including whitespace. Accepted notes retain their exact text. Refusals carry a bounded reason and exclude the input from diagnostics.
 - [x] Provide a representative pre-change replay fixture. Record how to find affected snapshots, rebuild from the original stream when Done was lost, invalidate caches and rebuild the selected projections. Compare the served and rebuilt result at quiescence before switching the deployed readers and writers.
 
+### Review Findings
+
+- [x] [Review][Patch] Runbook Step 4.1 fails on legacy tenants without prior epoch initialization / writer registration (`RegisterWriterAsync` required before `Begin`) [docs/operations/re-estimate-overrun-migration.md:161-164]
+- [x] [Review][Patch] Runbook Step 2.3 misses streams whose missed completion was followed by an upward `ReEstimated` [docs/operations/re-estimate-overrun-migration.md:103-109]
+- [x] [Review][Patch] Runbook Step 5 gives wrong `ReadGenerationAsync<TValue>` type (`WorksRuntimeDocument` wrapper required) and omits `Inspect` (`CaptureInventoryFingerprint`/`BatchFingerprint`) and `SharedProjectionScope.RequiredWriters` requirements [docs/operations/re-estimate-overrun-migration.md:184-194]
+- [x] [Review][Patch] Runbook Steps 1.3 and 6.4 omit the `AllWork` query-authority prerequisite for `GetWorkItemQueryHandler` [docs/operations/re-estimate-overrun-migration.md:75-78,238-249]
+- [x] [Review][Patch] `_notePlaceholderName` regex misses lowercase/PascalCase compound note placeholders (`{Notetext}`, `{progressnotevalue}`, `{myNotetext}`) and false-positives on `{noteligible}`/`{notenabled}` [tests/Hexalith.Works.ArchitectureTests/FitnessTests/RuntimeAdapterGovernanceTests.cs:35-36,740-760]
+- [x] [Review][Patch] `_logPlaceholder` regex misses dotted or hyphenated structured log placeholders (`{command.Note}`, `{act-note}`) [tests/Hexalith.Works.ArchitectureTests/FitnessTests/RuntimeAdapterGovernanceTests.cs:31-32]
+- [x] [Review][Patch] `WorkItemProgressTests` has a vacuous `WorkItemCompleted` assertion (`DoneDelta = 1m` against `8m/0m`) and omits a valid-`Unit` over-limit note row [tests/Hexalith.Works.UnitTests/WorkItemProgressTests.cs:388-422]
+- [x] [Review][Patch] Golden-corpus note policy test inspects only exact property `"Note"` instead of matching `Contains("Note", OrdinalIgnoreCase)` [tests/Hexalith.Works.IntegrationTests/SchemaEvolution/SchemaEvolutionGoldenCorpusTests.cs:35-38]
+- [x] [Review][Patch] `WorkItemReEstimateRejected` and `WorkItemTransitionRejected` XML summaries omit over-limit act notes [src/Hexalith.Works.Contracts/Events/Rejections/WorkItemReEstimateRejected.cs:8-9]
+- [x] [Review][Patch] Newly added `async Task` integration test methods omit `Async` suffix and mix `snake_case` with `PascalCase` [tests/Hexalith.Works.IntegrationTests/WorkItemReEstimateRescheduleContractFlowTests.cs:129,246]
+
+**Rejected:**
+
+- `low` `WorksSdkProtectedHttpTests.cs:77-143` (`ProblemDetails`, `BeginScope`, `IncludePostCommandState`, accepted note) — `src/Hexalith.Works` does not emit `ProblemDetails` (EventStore Gateway owns `DomainRejectionProblemDetails`) and has zero `BeginScope` calls; adding scope-stack tracking to `WorksReminderRecoveryLogCapture` and snapshot-profile wiring for `IncludePostCommandState` adds test-harness complexity for low everyday impact.
+- `low` `WorkItemSharedProjectionRebuildHandlerTests.cs:1207-1302` (camelCase, `FoldCatchUpAsync`, `eligibleAssignedItem` detail query, persisted documents) — `WorkItemProjectionEventDecoder` uses case-insensitive `JsonSerializerDefaults.Web`, camelCase historical long-note replay is already tested in `WorkItemReEstimateRescheduleContractFlowTests`, and `WorkItemRollUp`/`WhatsNextItem` structurally have no `Note` property; adding a second catch-up harness adds complexity for low risk.
+- `low` `RuntimeAdapterGovernanceTests.cs:763-868` (nested value-object note fields, `WorkItemEventStoreAggregate.ProcessAsync`) — `ArchitectureTests` is intentionally kernel-pure (`ProcessAsync` is covered in `IntegrationTests`), no command carries a nested note object, and recursive reflection with cycle detection exceeds a direct fix.
+- `false` `WorkItemAggregate.cs:307,371,414` (null-guard ordering) — evaluating `WorkItemLifecycle.Decide` before note and payload validation on `ReportProgress`, `ReEstimate`, and `RescheduleWorkItem` is explicitly required by the frozen Story 5.3 spec and already documented in `docs/lifecycle-transition-matrix.md`; the other four handlers are pre-existing and out of scope.
+- `spec-edit` `spec-5-3-preserve-re-estimate-overrun-and-enforce-bounded-act-notes.md:5,8,54,59-60,183` — rejected because the fix edits the spec under review.
+
 ## Compatibility and verification
 
 The November re-estimation fix already preserves Done in the aggregate and roll-up test. Its presence alone does not qualify a snapshot migration or note enforcement. Read existing event payloads, including historical long notes. Introducing the future correction, reopen or handoff commands is outside this story.
+
+The ten follow-up review patches passed the Debug source solution build and all selected tests. The build reported 17 existing Aspire obsolescence warnings. Unit tests (760), architecture tests (438), property tests (3), and focused integration tests (84) passed with zero skips.
 
 ## Source and test entry points
 
