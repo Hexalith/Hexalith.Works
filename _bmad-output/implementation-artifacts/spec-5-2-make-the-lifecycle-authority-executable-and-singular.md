@@ -72,6 +72,38 @@ context:
 - Given `Hexalith.Works.UnitTests`, `Hexalith.Works.ArchitectureTests`, and `Hexalith.Works.PropertyTests` (`-c Debug`, `TreatWarningsAsErrors=true`), when run, then all pass with 0 warnings/skips (recording any pre-existing checkout-vs-gitlink baseline issue separately).
 - Given Story 5.2 integration suites (`AwaitConditionSerializationContractFlowTests`, `WorkItemLifecycleContractFlowTests`, `WorkItemProgressContractFlowTests`, `WorkItemReEstimateRescheduleContractFlowTests`, `SchemaEvolutionGoldenCorpusTests`), when run (`-c Debug`), then all pass with 0 skips and unchanged golden parity.
 
+### Review Findings
+
+Code review of commit `75de15e` (2026-12-01; layers: blind-hunter, edge-case-hunter, verification-gap, acceptance-auditor). 25 findings: 0 decision-needed, 3 patch, 0 defer, 21 rejected.
+
+- [x] [Review][Patch] Suspend-path `ChildSpawned.SuspendParentUntilChildCompletes` is never asserted after being re-derived from `outcome.Target` (medium; verification-gap) [tests/Hexalith.Works.UnitTests/WorkItemSpawnChildTests.cs:93]
+- [x] [Review][Patch] Matrix doc omits that the expiry-witness guard precedes the status decision, so a witness-less `ExpireWorkItem` on an item with an established expiry rejects `ExpireWorkItem` even from `Expired` (low; blind-hunter+edge-case-hunter) [docs/lifecycle-transition-matrix.md:52]
+- [x] [Review][Patch] Matrix doc does not record that `HandleDelegatedCascadeExpiry` status rejections now write `Expire` (formerly `ExpireWorkItem`), and calls the still-emitted witness label `ExpireWorkItem` a historical alias (low; acceptance-auditor) [docs/lifecycle-transition-matrix.md:56-59]
+
+Rejected:
+
+- `false` — Parity test never seeds `Expiry`/existing link: witness paths are covered by `WorkItemExpiryWitnessTests`, same-link/conflict by `WorkItemLinkConversationTests`; the parity test targets `Decide` cells.
+- `low` — Resume consumed-key/mismatch rules exist only in prose: AC4 is cell-level; behavior is pinned in `WorkItemSuspendResumeTests`; adding tables plus parser checks exceeds a direct correction.
+- `low` — Conversation-link Outcome cells use `Contains`: rows 2-3 are handler rules outside `WorkItemLifecycle`; tightening needs new parser logic.
+- `low` — `Success event` column compared to a test-local dictionary: the policy carries no event knowledge, so a test oracle is the only available comparator.
+- `false` — `ApplyStatusEffect` duplicates `WorkItemState.Apply`: AC2 permits explicit verification; drift fails the policy parity test, which replays handler output through `WorkItemState.Apply` while the handler runs `VerifyEmittedTarget`.
+- `false` — Same duplication claim (acceptance-auditor): same refutation.
+- `false` — `VerifyEmittedTarget` throws in production: it guards an unreachable invariant and fails loudly; `DomainResult.Success` needs the array regardless.
+- `reject` — `TryResolveAttemptedAct` has no production caller and speculative aliases: the spec mandates an additive internal resolver with these aliases; the fix would edit the spec.
+- `reject` — Resolver unusable by consumers (acceptance-auditor): same spec mandate.
+- `low` — Witness label `nameof(ExpireWorkItem)` hard-coded in handlers: the spec sanctions it and `WorkItemLifecycleTests` pins it; a constant adds surface with no named harm.
+- `low` — Same hard-coded witness label (acceptance-auditor): same reasoning.
+- `false` — `Decide` ignores irrelevant flags: every caller passes only its own act's flag; no misuse exists.
+- `reject` — Handlers derive intent from `outcome.Target`: the spec mandates consuming `Target`; the observable risk is the verification-gap patch.
+- `low` — Mutation tests embed whitespace-padded rows: reformatting fails loudly ("snippet not found"); the fix is a rewrite.
+- `low` — Parser fragile to `###`, escaped pipes, English phrases: the doc uses none; failures are fail-closed.
+- `low` — Duplicated tests and hard-coded counts: cosmetic.
+- `low` — No fitness test banning local status logic: the remaining local checks are witness, identity, and content validation, not status tables; a new analyzer test exceeds a direct fix.
+- `low` — Tables before the first `##` heading are ignored: the doc has none; the fix adds a guard.
+- `low` — `ExpectedCommandNameByAct[act]` throws `KeyNotFoundException`: the test still fails loudly; only diagnostic quality is affected.
+- `low` — Parity test uses the policy as its oracle and skips event types: the policy is pinned by the doc comparator; event types are asserted in per-command tests.
+- `low` — Spec, sprint, and story statuses disagree: step 6 of this review syncs them.
+
 ## Implementation Notes
 
 All 16 handlers in `WorkItemAggregate` now delegate status legality and durable `AttemptedAct` labels to `WorkItemLifecycle`, consume `LifecycleOutcome.Target` for target-dependent branches (`ReportProgress`, `SpawnChild`, `RejectWorkItem`), and verify every emitted batch through `WorkItemLifecycle.VerifyEmittedTarget`. `LifecycleTransitionMatrixParser` mechanically compares all 8 Markdown tables in `docs/lifecycle-transition-matrix.md` against `WorkItemLifecycle`. Initial verification passed: 672/672 unit tests, 400/400 architecture tests, 3/3 property tests, and 46/46 focused integration tests (0 skips, 0 new warnings).

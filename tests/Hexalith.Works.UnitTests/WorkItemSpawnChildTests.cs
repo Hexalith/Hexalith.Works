@@ -92,6 +92,7 @@ public sealed class WorkItemSpawnChildTests
         ChildSpawned spawned = result.Events[0].ShouldBeOfType<ChildSpawned>();
         WorkItemSuspended suspended = result.Events[1].ShouldBeOfType<WorkItemSuspended>();
 
+        spawned.SuspendParentUntilChildCompletes.ShouldBeTrue();
         spawned.Sequence.ShouldBe(state.Sequence + 1);
         suspended.Sequence.ShouldBe(spawned.Sequence + 1);
         suspended.AwaitConditions.ShouldBe([new AwaitCondition(Child)]);

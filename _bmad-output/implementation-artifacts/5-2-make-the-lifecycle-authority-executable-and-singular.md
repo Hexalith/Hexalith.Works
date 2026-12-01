@@ -1,6 +1,6 @@
 # Story 5.2: Make the Lifecycle Authority Executable and Singular
 
-Status: backlog
+Status: done
 
 As a Hexalith maintainer,
 I want every Work Item act governed by one executable lifecycle authority,

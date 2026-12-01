@@ -54,9 +54,11 @@ state — "not created") is **rejected** except `CreateWorkItem`, which transiti
 An illegal transition emits no success event and produces **no state change**; the handler returns a
 `WorkItemTransitionRejected` rejection event (carrying `FromStatus` + `AttemptedAct`) to the caller.
 This is distinct from the terminal `Rejected` **status**, which is reached only by
-`RejectWorkItem(Requeue: false)`. Historical `AttemptedAct` command-name aliases (such as
-`AssignWorkItem` or `ExpireWorkItem`) remain readable via `WorkItemLifecycle.TryResolveAttemptedAct`
-without rewriting historical events.
+`RejectWorkItem(Requeue: false)`. Command-name `AttemptedAct` values (such as `AssignWorkItem` or
+`ExpireWorkItem`) remain readable via `WorkItemLifecycle.TryResolveAttemptedAct` without rewriting
+historical events. `ExpireWorkItem` is not only historical: both expiry handlers still emit it for
+expiry-witness rejections. Before Story 5.2, `HandleDelegatedCascadeExpiry` also wrote it for status
+rejections; those now carry the policy label `Expire`, and both values resolve to the same act.
 
 ## Creation, spawn, and conversation-link status legality
 
@@ -297,6 +299,13 @@ Reading: every **non-terminal** status accepts both cancel and expire (→ the m
 status). Every **terminal** status is *unaffected* — cancel/expire is `R`, except the status's own
 idempotent duplicate, which is `NoOp`. Cancelling an already-`Expired` item (or vice-versa) is `R`,
 not a re-terminalization.
+
+`Handle(ExpireWorkItem)` checks the expiry witness before this status decision. A witness that does
+not match the established expiry (or is invalid for the item), or a missing witness when the item has
+an established expiry, rejects with `AttemptedAct` `ExpireWorkItem` in any status, including
+`Expired`. A reminder retry that carries the matching witness reaches the status decision above, so it
+is still the `Expired` NoOp. `HandleDelegatedCascadeExpiry` rejects any supplied witness the same way
+before the status decision.
 
 ## Idempotent no-op list
 
