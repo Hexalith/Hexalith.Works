@@ -66,6 +66,108 @@ public sealed class WorkItemProgressTests
     }
 
     [Theory]
+    [InlineData(10, true, 10)]
+    [InlineData(4, false, 7)]
+    [InlineData(4, true, 7)]
+    public void CompletingProgressPreservesRawDeltaAndSaturatesOnReplay(int estimated, bool useMaximumDelta, int expectedDone)
+    {
+        WorkItemState state = EstimatedInProgress(estimated, done: 7m);
+        decimal delta = useMaximumDelta ? decimal.MaxValue : 1m;
+
+        DomainResult result = WorkItemAggregate.Handle(new ReportProgress(Tenant, Item, delta, Hour), state);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Events.Count.ShouldBe(2);
+        ProgressReported reported = result.Events[0].ShouldBeOfType<ProgressReported>();
+        reported.DoneDelta.ShouldBe(delta);
+        reported.Sequence.ShouldBe(4);
+        WorkItemCompleted completed = result.Events[1].ShouldBeOfType<WorkItemCompleted>();
+        completed.Sequence.ShouldBe(5);
+
+        state.Apply(reported);
+        state.Apply(completed);
+        state.InitialEffort.ShouldBe(new WorkItemEffort(estimated, Hour, expectedDone));
+        state.Remaining.ShouldBe(0m);
+        state.Status.ShouldBe(WorkItemStatus.Completed);
+        state.Sequence.ShouldBe(5);
+    }
+
+    [Fact]
+    public void ProgressBelowRemainingUsesLastOrdinalAndPreservesExactDoneAtMaximumEstimate()
+    {
+        WorkItemState state = EstimatedInProgress(decimal.MaxValue, done: 7m, sequence: long.MaxValue - 1);
+        decimal delta = decimal.MaxValue - 8m;
+
+        DomainResult result = WorkItemAggregate.Handle(new ReportProgress(Tenant, Item, delta, Hour), state);
+
+        result.IsSuccess.ShouldBeTrue();
+        ProgressReported reported = result.Events.ShouldHaveSingleItem().ShouldBeOfType<ProgressReported>();
+        reported.DoneDelta.ShouldBe(delta);
+        reported.Sequence.ShouldBe(long.MaxValue);
+
+        state.Apply(reported);
+        state.InitialEffort.ShouldBe(new WorkItemEffort(decimal.MaxValue, Hour, decimal.MaxValue - 1m));
+        state.Remaining.ShouldBe(1m);
+        state.Status.ShouldBe(WorkItemStatus.InProgress);
+        state.Sequence.ShouldBe(long.MaxValue);
+    }
+
+    [Fact]
+    public void CompletingProgressUsesBothRemainingOrdinals()
+    {
+        WorkItemState state = EstimatedInProgress(sequence: long.MaxValue - 2);
+
+        DomainResult result = WorkItemAggregate.Handle(new ReportProgress(Tenant, Item, 8m, Hour), state);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Events.Count.ShouldBe(2);
+        ProgressReported reported = result.Events[0].ShouldBeOfType<ProgressReported>();
+        reported.Sequence.ShouldBe(long.MaxValue - 1);
+        WorkItemCompleted completed = result.Events[1].ShouldBeOfType<WorkItemCompleted>();
+        completed.Sequence.ShouldBe(long.MaxValue);
+
+        state.Apply(reported);
+        state.Apply(completed);
+        state.Status.ShouldBe(WorkItemStatus.Completed);
+        state.Sequence.ShouldBe(long.MaxValue);
+    }
+
+    [Theory]
+    [InlineData(long.MaxValue, 1)]
+    [InlineData(long.MaxValue - 1, 8)]
+    [InlineData(long.MaxValue, 8)]
+    public void ProgressWithInsufficientOrdinalsThrowsWithoutChangingState(long sequence, int delta)
+    {
+        WorkItemState state = EstimatedInProgress(sequence: sequence);
+
+        OverflowException error = Should.Throw<OverflowException>(() => WorkItemAggregate.Handle(new ReportProgress(Tenant, Item, delta, Hour), state));
+
+        error.Message.ShouldBe("Work item event ordinals are exhausted.");
+
+        state.Sequence.ShouldBe(sequence);
+        state.Status.ShouldBe(WorkItemStatus.InProgress);
+        state.InitialEffort.ShouldBe(new WorkItemEffort(8m, Hour));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OverrunProgressWithOneOrdinalRemainingThrowsWithoutChangingState(bool useMaximumDelta)
+    {
+        const long sequence = long.MaxValue - 1;
+        WorkItemState state = EstimatedInProgress(estimated: 4m, done: 7m, sequence: sequence);
+        decimal delta = useMaximumDelta ? decimal.MaxValue : 1m;
+
+        OverflowException error = Should.Throw<OverflowException>(() => WorkItemAggregate.Handle(new ReportProgress(Tenant, Item, delta, Hour), state));
+
+        error.Message.ShouldBe("Work item event ordinals are exhausted.");
+        state.Sequence.ShouldBe(sequence);
+        state.Status.ShouldBe(WorkItemStatus.InProgress);
+        state.InitialEffort.ShouldBe(new WorkItemEffort(4m, Hour, 7m));
+        state.Remaining.ShouldBe(0m);
+    }
+
+    [Theory]
     [InlineData(-1)]
     [InlineData(0)]
     public void ReportProgress_with_non_positive_delta_returns_progress_rejection_and_leaves_state_unchanged(int delta)
@@ -265,12 +367,12 @@ public sealed class WorkItemProgressTests
         state.Sequence.ShouldBe(sequenceAfterCompletion);
     }
 
-    private static WorkItemState EstimatedInProgress(decimal estimated = 8m, decimal done = 0m)
+    private static WorkItemState EstimatedInProgress(decimal estimated = 8m, decimal done = 0m, long sequence = 3)
     {
         var state = new WorkItemState();
         state.Apply(new WorkItemCreated(Item.Value, 1, Tenant, Item, new Obligation("Report progress"), new WorkItemEffort(estimated, Hour, done)));
         state.Apply(new WorkItemAssigned(Item.Value, 2, Tenant, Item, WorkItemStateBuilder.DefaultBinding()));
-        state.Apply(new WorkItemClaimed(Item.Value, 3, Tenant, Item, WorkItemStateBuilder.DefaultBinding()));
+        state.Apply(new WorkItemClaimed(Item.Value, sequence, Tenant, Item, WorkItemStateBuilder.DefaultBinding()));
         return state;
     }
 

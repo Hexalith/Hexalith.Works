@@ -1,0 +1,137 @@
+---
+title: 'Story 5.1: Make Progress and Event Ordinals Overflow-Safe'
+type: 'bugfix'
+created: '2026-12-01'
+status: 'done'
+baseline_commit: '58f8ae78757bd709d804981c6d73590da400a350'
+route: 'dispatch'
+review_loop_iteration: 0
+context:
+  - '{project-root}/_bmad-output/implementation-artifacts/epic-5-context.md'
+---
+
+<frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">
+
+## Intent
+
+**Problem:** `WorkItemAggregate` uses unchecked `long` addition for Works payload ordinals (`NextSequence` and `sequence + 1` on two-event paths), so `long.MaxValue` and `long.MaxValue - 1` silently wrap to `long.MinValue` or construct a first event before failing. Progress saturation, overrun replay, restart recovery on zero-Remaining active items, and dispatch-boundary exhaustion also lack full boundary test coverage.
+
+**Approach:** Preflight whole-result ordinal headroom (`s <= long.MaxValue - n`, `s = state?.Sequence ?? 0`) in `WorkItemAggregate` before constructing any success event across all 16 handlers, while preserving `WorkItemEffort.Report` compare-before-add saturation and overrun semantics. Add focused unit and in-process EventStore dispatch/persistence boundary tests.
+
+## Boundaries & Constraints
+
+**Always:**
+- Preserve `WorkItemEffort.Report`: `doneDelta >= Remaining` saturates to `Math.Max(Done, Estimated)` without overflowing addition, preserves `Done > Estimated`, and records `ProgressReported.DoneDelta` verbatim.
+- Compute the full success event count (`n = 1` or `2`) and preflight `s <= long.MaxValue - n` before constructing the first event in every handler.
+- Throw `System.OverflowException` with a static, non-confidential message (no tenant data, IDs, obligations, notes, or payloads) when headroom is exhausted, returning no `DomainResult`.
+- Allocate zero Works ordinals on domain rejections and `NoOp` paths so they still succeed at `Sequence == long.MaxValue`.
+- Keep all wire contracts, discriminators, `WorkItemState`, and `WorkItemEventStoreAggregate` delegation unchanged.
+
+**Never:**
+- Alter `WorkItemEffort.cs` arithmetic or replay for accepted histories below numeric limits.
+- Modify `references/Hexalith.EventStore` or couple Works payload ordinals to EventStore envelope `SequenceNumber` after rejections.
+- Pull Story 5.2, 5.3, 5.4, or 5.5 scope into this change.
+
+## I/O & Edge-Case Matrix
+
+| Scenario | Input / State | Expected Output / Behavior | Error Handling |
+|----------|--------------|---------------------------|----------------|
+| Saturating progress | `InProgress`, `Est=10`, `Done=7`, `ReportProgress(decimal.MaxValue)` | `[ProgressReported(decimal.MaxValue, s+1), WorkItemCompleted(s+2)]`; replay: `Done=10`, `Rem=0`, `Completed` | N/A |
+| Sub-Remaining progress | `InProgress`, `Est=decimal.MaxValue`, `Done=7`, `ReportProgress(decimal.MaxValue - 8)` | `[ProgressReported(s+1)]`; exact `Done=decimal.MaxValue - 1`, `Rem=1`, stays `InProgress` | N/A |
+| Overrun progress | `InProgress`, `Est=4`, `Done=7`, `ReportProgress(1)` or `decimal.MaxValue` | `[ProgressReported(delta, s+1), WorkItemCompleted(s+2)]`; replay: `Done=7`, `Rem=0`, `Completed` | N/A |
+| Restart on zero-Remaining | Replay `Created(8)` → `Assigned` → `Claimed` → `ProgressReported(7)` → `ReEstimated(4)` | Restores `InProgress`, `Unit`, `Est=4`, `Done=7`, `Rem=0`; no lifecycle event emitted | N/A |
+| 1-event fit | Any 1-event command (incl. non-completing `ReportProgress`, non-suspending `SpawnChild`) at `s = long.MaxValue - 1` | 1 event with `Sequence = long.MaxValue` | N/A |
+| 1-event exhaustion | Any 1-event command at `s = long.MaxValue` | No event constructed, returned, appended, or published | Throws `System.OverflowException` |
+| 2-event fit | Completing `ReportProgress` or suspending `SpawnChild` at `s = long.MaxValue - 2` | 2 events with `Sequence = long.MaxValue - 1` and `long.MaxValue` | N/A |
+| 2-event exhaustion | Completing `ReportProgress` or suspending `SpawnChild` at `s = long.MaxValue - 1` or `long.MaxValue` | Atomic failure before constructing either event; no partial result, append, or publish | Throws `System.OverflowException` |
+| Rejection / NoOp at limit | Rejected command or `NoOp` at `s = long.MaxValue` | `DomainResult.Rejection` or `DomainResult.NoOp`; 0 ordinals consumed | No exception |
+
+</frozen-after-approval>
+
+## Code Map
+
+- `src/Hexalith.Works.Server/Aggregates/WorkItemAggregate.cs` -- Only production edit. Replace `NextSequence(WorkItemState?)` (L526–527) with `NextSequence(WorkItemState? state, int eventCount = 1)` checking `current <= long.MaxValue - eventCount` and `checked(current + 1)`. In `Handle(SpawnChild)` (L130–157) and `Handle(ReportProgress)` (L311–331), determine `eventCount` (calling `effort.Report(command.DoneDelta)` first in `ReportProgress`) before calling `NextSequence`, and use `checked(sequence + 1)` for the 2nd event.
+- `src/Hexalith.Works.Contracts/ValueObjects/WorkItemEffort.cs` -- Already overflow-safe (`L22`, `L31–32`); do not change.
+- `src/Hexalith.Works/WorkItemEventStoreAggregate.cs` -- Thin adapter; do not change. `EventStoreAggregate.ProcessAsync` wraps `OverflowException` in `TargetInvocationException`; `WorkItemEventStoreAggregate.Handle` throws `OverflowException` directly; `AggregateActor.ProcessCommandAsync` routes it to `HandleInfrastructureFailureAsync` (`Accepted=false`, `EventCount=0`, zero appends/publishes).
+- `src/Hexalith.Works.Contracts/State/WorkItemState.cs` -- `Apply` sets `Sequence = e.Sequence` verbatim; reuse to seed high-sequence states in tests. Do not change.
+- `tests/Hexalith.Works.UnitTests/WorkItemEffortTests.cs` -- Existing effort tests; extend boundary coverage.
+- `tests/Hexalith.Works.UnitTests/WorkItemProgressTests.cs` -- Existing progress tests; extend `decimal.MaxValue`, overrun, and ordinal boundary coverage.
+- `tests/Hexalith.Works.UnitTests/WorkItemSpawnChildTests.cs` -- Existing spawn tests; extend 1-event and 2-event ordinal boundary coverage.
+- `tests/Hexalith.Works.UnitTests/WorkItemOrdinalOverflowTests.cs` -- New file (1 type/file) covering all other single-event handlers plus rejection/`NoOp` zero-ordinal paths at `long.MaxValue`.
+- `tests/Hexalith.Works.IntegrationTests/WorkItemProgressContractFlowTests.cs` -- Existing round-trip replay tests; extend with restart recovery and overrun replay.
+- `tests/Hexalith.Works.IntegrationTests/WorkItemOrdinalOverflowDispatchTests.cs` -- New file reusing `WorkItemClaimPersistenceConflictTests` / `EnvelopeCanonicalSequencingTests` (`AggregateActor`, `InMemoryStateManager`, `EventPersister`, `FakeEventPublisher`) to verify dispatch/persistence failure before append/publish.
+
+## Tasks & Acceptance
+
+**Execution:**
+- [x] `src/Hexalith.Works.Server/Aggregates/WorkItemAggregate.cs` -- Add `NextSequence(state, eventCount)` preflight, reorder `SpawnChild` and `ReportProgress` ahead of event construction, and use `checked` increments -- Prevents wrap and partial-event construction (AD-17).
+- [x] `tests/Hexalith.Works.UnitTests/WorkItemEffortTests.cs` -- Add `Done > Estimated` small-delta, `Estimated=decimal.MaxValue`, `Done=decimal.MaxValue`, and `Remaining == 0` tests -- Guards `WorkItemEffort.Report`.
+- [x] `tests/Hexalith.Works.UnitTests/WorkItemProgressTests.cs` -- Add `decimal.MaxValue`, overrun completion replay, and 1-event/2-event ordinal boundary tests -- Proves FR-7/FR-8 and AD-17 on `ReportProgress`.
+- [x] `tests/Hexalith.Works.UnitTests/WorkItemSpawnChildTests.cs` -- Add 1-event (`max-1`/`max`) and 2-event suspending (`max-2`/`max-1`) ordinal tests -- Proves spawn-with-suspension preflight.
+- [x] `tests/Hexalith.Works.UnitTests/WorkItemOrdinalOverflowTests.cs` -- Test all remaining single-event handlers at `max-1`/`max` and rejection/`NoOp` at `max` -- Covers every `NextSequence` call site.
+- [x] `tests/Hexalith.Works.IntegrationTests/WorkItemProgressContractFlowTests.cs` -- Add restart-recovery test for `InProgress` with `Remaining == 0` after downward `ReEstimate`, plus overrun and `decimal.MaxValue` replay -- Proves durable replay parity.
+- [x] `tests/Hexalith.Works.IntegrationTests/WorkItemOrdinalOverflowDispatchTests.cs` -- Add `WorkItemEventStoreAggregate.ProcessAsync` and `AggregateActor` dispatch tests for 1-event and both 2-event exhaustions -- Proves `OverflowException` faults before append/publish with unchanged committed state.
+
+**Acceptance Criteria:**
+- Given an in-process `AggregateActor` hosting a Work Item seeded at `Sequence = long.MaxValue` (1-event command) or `long.MaxValue - 1` (completing `ReportProgress` or suspending `SpawnChild`), when dispatched, then `WorkItemEventStoreAggregate.ProcessAsync` surfaces `OverflowException` (via `TargetInvocationException`), the actor returns `Accepted=false` with `EventCount=0`, zero new events are persisted or published, and stream replay retains the prior state.
+- Given all Works test projects built under `TreatWarningsAsErrors=true` (`-c Debug`), when executed, then all existing and new tests pass with zero warnings or skips.
+
+## Implementation Notes
+
+The shared ordinal check runs only on success paths. Progress and child spawning determine the batch size before the first event constructor. The dispatch regression seeds the Works payload ordinal independently of the three EventStore envelope positions and verifies that the committed stream and replay state survive exhaustion.
+
+## Spec Change Log
+
+2026-12-01 — Completed all implementation tasks. The broad Debug acceptance criterion remains open on baseline integration failures, warnings, and explicit test exclusions. Story status remains `in-progress`.
+2026-12-01 — Completed 3-layer review (`blind-hunter`, `edge-case-hunter`, `verification-gap`), triaged 11 findings (8 rejected, 1 deferred to `deferred-work.md`, 2 test-strengthening patches applied and verified: 644/644 unit tests including 109/109 Story 5.1 focused unit tests, 3/3 property tests, 12/12 Story 5.1 focused integration tests). Halted at `in-review` to escalate pre-existing broad Debug verification blockers (workspace submodule/gitlink drift, `Hexalith.Commons.UniqueIds` duplicate assembly on solution build, and baseline integration failures/warnings).
+2026-12-01 — Human approved Option 1b: accepted focused verification with documented pre-existing baseline blockers; marked spec `done` and synced `sprint-status.yaml` to `review` without committing.
+
+## Review Triage Log
+
+| Layer | Location | Verdict | Route | Evidence |
+| --- | --- | --- | --- | --- |
+| `edge-case-hunter` | `src/Hexalith.Works.Server/Aggregates/WorkItemAggregate.cs:529-538` | `false` | reject | `NextSequence` is `private static`, and all 16 call sites pass only `1` or `2`; `eventCount <= 0` is unreachable. |
+| `blind-hunter` | `src/Hexalith.Works.Server/Aggregates/WorkItemAggregate.cs:529-538` | `false` | reject | All 16 private call sites pass `1` or `2`, and `WorkItemAggregate` is the sole writer advancing `WorkItemState.Sequence` monotonically from `0` by `+1`; neither `eventCount <= 0` nor negative `state.Sequence` is reachable. |
+| `blind-hunter` | `tests/Hexalith.Works.IntegrationTests/WorkItemOrdinalOverflowDispatchTests.cs:49-142` | `low` | patch | `CreateActor` discards `InMemoryCommandStatusStore` and `FakeDeadLetterPublisher`, leaving `result.FailureReason`, recorded `CommandStatus`, and dead-letter publication unasserted. Trivial test-only strengthening in the new file. |
+| `blind-hunter` | `tests/Hexalith.Works.IntegrationTests/WorkItemOrdinalOverflowDispatchTests.cs:44-152` | `low` | reject | 1-event dispatch exhaustion is covered via `CancelWorkItem`, and 1-event/2-event fit and exhaustion for `ReportProgress` and `SpawnChild` are verified in unit tests; adding extra actor permutations adds complexity without an uncovered defect. |
+| `blind-hunter` | `tests/Hexalith.Works.UnitTests/WorkItemOrdinalOverflowTests.cs:24-59,112-118` | `false` | reject | `WorkItemState.Apply` assigns `Sequence = e.Sequence` without arithmetic on every event overload (`long.MaxValue` folding is already exercised in progress, spawn, and `AtSequence`), and `AtSequence` setting `InitialEffort` does not alter `CreateWorkItem` or `ReEstimate` ordinal preflight. |
+| `blind-hunter` | `tests/Hexalith.Works.UnitTests/WorkItemOrdinalOverflowTests.cs:24-138` | `false` | reject | `RejectWorkItem(Requeue: true)` and witnessed `ExpireWorkItem` share the single tested `NextSequence(state)` call site in their handlers, and all rejection paths return before calling `NextSequence`. |
+| `blind-hunter` | `tests/Hexalith.Works.UnitTests/WorkItemProgressTests.cs:135-150` | `low` | patch | `ProgressWithInsufficientOrdinalsThrowsWithoutChangingState` omits an already-overrun item (`Est=4, Done=7, Rem=0`) with `delta=1m` and `delta=decimal.MaxValue` at `long.MaxValue - 1`. Direct test addition guards the overrun/saturation + 2-event exhaustion interaction. |
+| `blind-hunter` | `tests/Hexalith.Works.IntegrationTests/WorkItemProgressContractFlowTests.cs:123-178` | `false` | reject | Restart recovery verifies `Status`, `InitialEffort`, `Remaining`, and `Sequence`; `decimal.MaxValue` JSON round-trip is covered on `ProgressReported.DoneDelta`; upward `ReEstimate` is covered in `WorkItemEffortTests`; `WorkItemState.IsCompletedByRemaining` is an unchanged pre-existing property with zero production callers excluded from Story 5.1. |
+| `blind-hunter` | `tests/Hexalith.Works.UnitTests/WorkItemEffortTests.cs:53-95` | `low` | reject | At `doneDelta == Remaining` (`decimal.MaxValue - 7m`), both branches of `WorkItemEffort.Report` yield `decimal.MaxValue` without overflow, and zero-`Remaining` saturation is already tested at `decimal.MaxValue`. |
+| `blind-hunter` | `src/Hexalith.Works.Projections/Strategies/WorkItemRollUpProjection.cs:403-411` | `medium` | defer | Verified pre-existing overflow risk: `RemainingBuckets.Add` performs `_byUnit.GetValueOrDefault(unit) + value`, which throws `OverflowException` if active items in the same unit sum past `decimal.MaxValue`. Pre-existing and outside Story 5.1 scope. |
+| `blind-hunter` | `tests/Hexalith.Works.IntegrationTests/WorkItemProgressContractFlowTests.cs` and 3 unit test files | `false` | reject | `references/Hexalith.AI.Tools/hexalith-llm-instructions.md:286` requires `PascalCase` test method names; the new tests follow the standard without renaming legacy `snake_case` tests. |
+
+## Verification
+
+**Commands:**
+- `dotnet build Hexalith.Works.slnx -c Debug` -- expected: exit 0, zero warnings/errors.
+- `dotnet test --project tests/Hexalith.Works.UnitTests/Hexalith.Works.UnitTests.csproj -c Debug` -- expected: all pass, 0 skipped.
+- `dotnet test --project tests/Hexalith.Works.IntegrationTests/Hexalith.Works.IntegrationTests.csproj -c Debug` -- expected: all pass, 0 skipped.
+- `dotnet test --project tests/Hexalith.Works.ArchitectureTests/Hexalith.Works.ArchitectureTests.csproj -c Debug` -- expected: all pass, 0 skipped.
+- `dotnet test --project tests/Hexalith.Works.PropertyTests/Hexalith.Works.PropertyTests.csproj -c Debug` -- expected: all pass, 0 skipped.
+
+**Matrix audit**
+
+Post-review-patch focused runs passed all 109 unit cases (644/644 full `Hexalith.Works.UnitTests`, 0 warnings, 0 skips), 3/3 `Hexalith.Works.PropertyTests`, and all 12 Story 5.1 integration cases (`WorkItemOrdinalOverflowDispatchTests` + `WorkItemProgressContractFlowTests`, 0 skips). Each matrix row has passing coverage. [Pinned focused integration log](../../.artifacts/story-5-1-verification/pinned-IntegrationTests-story-5-1.log)
+
+| Matrix row | Passing coverage |
+| --- | --- |
+| Saturating progress | `CompletingProgressPreservesRawDeltaAndSaturatesOnReplay` and `CompletingProgressRoundTripsRawDeltaAndPreservesEffort` |
+| Sub-Remaining progress | `ProgressBelowRemainingUsesLastOrdinalAndPreservesExactDoneAtMaximumEstimate` |
+| Overrun progress | Both delta cases in `CompletingProgressPreservesRawDeltaAndSaturatesOnReplay` and `CompletingProgressRoundTripsRawDeltaAndPreservesEffort` |
+| Restart on zero-Remaining | `RestartReplaysDownwardEstimateWithZeroRemainingAndKeepsItemInProgress` |
+| 1-event fit | `SingleEventHandlersUseLastOrdinalAndThrowWhenExhausted`, `ProgressBelowRemainingUsesLastOrdinalAndPreservesExactDoneAtMaximumEstimate`, and `SpawnWithoutSuspensionUsesLastOrdinal` |
+| 1-event exhaustion | `SingleEventHandlersUseLastOrdinalAndThrowWhenExhausted`, `ProgressWithInsufficientOrdinalsThrowsWithoutChangingState`, `SpawnWithInsufficientOrdinalsThrowsWithoutChangingParent`, and the `CancelWorkItem` dispatch case |
+| 2-event fit | `CompletingProgressUsesBothRemainingOrdinals` and `SpawnWithSuspensionUsesBothRemainingOrdinals` |
+| 2-event exhaustion | Progress and spawn exhaustion theories plus both dispatch thresholds for each command |
+| Rejection and NoOp at limit | `RejectionsConsumeNoOrdinalAtTheLimit` and the duplicate terminal, resume, and conversation link cases |
+
+**Debug results**
+
+- `run-with-temp dotnet build Hexalith.Works.slnx -c Debug` exited 1 in the working checkout. The first run reported `NETSDK1004` for the missing Commons.UniqueIds assets file. The retry after focused restore reported `CS1704` and `MSB3243` for duplicate Commons.UniqueIds package and project assemblies.
+- The documented `python3 scripts/verify-source-debug.py --artifacts-path .artifacts/source-debug` passed in a disposable copy using the Git-pinned dependencies. The solution build reported 17 `CS0618` warnings for existing Aspire `AddProject` calls and zero errors. [Pinned build log](../../.artifacts/story-5-1-verification/command-79.log)
+- The ordinary Debug project commands passed 642 unit tests and 3 property tests with zero skips. Architecture passed 385 and failed one checkout-versus-gitlink assertion in the working checkout. All 386 passed with zero skips using the pinned checkout and the standard build layout. [Pinned architecture log](../../.artifacts/story-5-1-verification/pinned-ArchitectureTests-normal-layout.log)
+- The ordinary integration command exited 2 with 1,595 passed, 3 failed, and 24 explicit cases excluded by the default runner. The pinned full xUnit run exited 1 with the same counts. [Pinned full integration log](../../.artifacts/story-5-1-verification/pinned-IntegrationTests.log)
+- A clean pinned baseline rerun of the two failing methods reproduced all three failures. `ProjectionKeepsRetryAndPlanFactsWithoutPrivateSourcePayloadOrCursors` reported a diagnostic read `InvalidOperationException`. Both rows of `AuthorizedProcessDispositionAuditsBeforeImmediateOrDeferredRevalidation` observed `.Applied == false`. The baseline integration build reproduced all 17 warnings. [Baseline test log](../../.artifacts/story-5-1-verification/baseline-IntegrationTests-failure-control.log) · [Baseline build log](../../.artifacts/story-5-1-verification/baseline-IntegrationTests-build.log)
+- `run-with-temp aspire start --non-interactive --isolated --apphost references/Hexalith.Platform/apphost.cs` exited 2 before resource readiness. The host exited 134 because the executing Builds Tooling identity differed from the owned producer.

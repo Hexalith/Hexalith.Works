@@ -127,7 +127,8 @@ public static class WorkItemAggregate
             return DomainResult.Rejection([treeValidation.Rejection!]);
         }
 
-        long sequence = NextSequence(state);
+        int eventCount = command.SuspendParentUntilChildCompletes ? 2 : 1;
+        long sequence = NextSequence(state, eventCount);
         var spawned = new ChildSpawned(
             command.WorkItemId.Value,
             sequence,
@@ -150,7 +151,7 @@ public static class WorkItemAggregate
             spawned,
             new WorkItemSuspended(
                 command.WorkItemId.Value,
-                sequence + 1,
+                checked(sequence + 1),
                 command.TenantId,
                 command.WorkItemId,
                 [new AwaitCondition(command.ChildWorkItemId)]),
@@ -308,7 +309,10 @@ public static class WorkItemAggregate
             return RejectProgress(command.TenantId, command.WorkItemId, "Progress unit must match the established effort unit.");
         }
 
-        long progressSequence = NextSequence(state);
+        WorkItemEffort updatedEffort = effort.Report(command.DoneDelta);
+        bool completes = updatedEffort.Remaining == 0;
+        int eventCount = completes ? 2 : 1;
+        long progressSequence = NextSequence(state, eventCount);
         var progressReported = new ProgressReported(
             command.WorkItemId.Value,
             progressSequence,
@@ -318,12 +322,11 @@ public static class WorkItemAggregate
             command.Unit,
             command.Note);
 
-        WorkItemEffort updatedEffort = effort.Report(command.DoneDelta);
-        if (updatedEffort.Remaining == 0)
+        if (completes)
         {
             return DomainResult.Success([
                 progressReported,
-                new WorkItemCompleted(command.WorkItemId.Value, progressSequence + 1, command.TenantId, command.WorkItemId),
+                new WorkItemCompleted(command.WorkItemId.Value, checked(progressSequence + 1), command.TenantId, command.WorkItemId),
             ]);
         }
 
@@ -523,8 +526,16 @@ public static class WorkItemAggregate
     // Monotonic state-changing payload ordinal assignment. Rejections leave WorkItemState.Sequence
     // unchanged even though EventStore persists them at their own envelope SequenceNumber, so a
     // rejection-only state still assigns WorkItemCreated payload Sequence 1.
-    private static long NextSequence(WorkItemState? state)
-        => (state?.Sequence ?? 0) + 1;
+    private static long NextSequence(WorkItemState? state, int eventCount = 1)
+    {
+        long current = state?.Sequence ?? 0;
+        if (current > long.MaxValue - eventCount)
+        {
+            throw new OverflowException("Work item event ordinals are exhausted.");
+        }
+
+        return checked(current + 1);
+    }
 
     private static bool IsLive(WorkItemStatus status)
         => status is WorkItemStatus.Created

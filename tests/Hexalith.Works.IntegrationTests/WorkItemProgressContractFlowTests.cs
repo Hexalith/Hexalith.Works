@@ -120,6 +120,82 @@ public sealed class WorkItemProgressContractFlowTests
         replay.Sequence.ShouldBe(write.Sequence);
     }
 
+    [Fact]
+    public void RestartReplaysDownwardEstimateWithZeroRemainingAndKeepsItemInProgress()
+    {
+        List<IEventPayload> history = ProgressHistory(estimated: 8m);
+        WorkItemState write = Replay(history);
+
+        var result = WorkItemAggregate.Handle(new ReEstimate(Tenant, Item, 4m, Hour), write);
+
+        result.IsSuccess.ShouldBeTrue();
+        ReEstimated reEstimated = result.Events.ShouldHaveSingleItem().ShouldBeOfType<ReEstimated>();
+        reEstimated.Sequence.ShouldBe(5);
+        history.Add(RoundTrip(reEstimated));
+
+        WorkItemState restarted = Replay(history);
+        restarted.Status.ShouldBe(WorkItemStatus.InProgress);
+        restarted.InitialEffort.ShouldBe(new WorkItemEffort(4m, Hour, 7m));
+        restarted.Remaining.ShouldBe(0m);
+        restarted.Sequence.ShouldBe(5);
+    }
+
+    [Theory]
+    [InlineData(false, true, 10)]
+    [InlineData(true, false, 7)]
+    [InlineData(true, true, 7)]
+    public void CompletingProgressRoundTripsRawDeltaAndPreservesEffort(
+        bool alreadyOverrun,
+        bool useMaximumDelta,
+        int expectedDone)
+    {
+        List<IEventPayload> history = ProgressHistory(estimated: 10m);
+        if (alreadyOverrun)
+        {
+            history.Add(RoundTrip(new ReEstimated(Item.Value, 5, Tenant, Item, 4m, Hour)));
+        }
+
+        WorkItemState write = Replay(history);
+        decimal delta = useMaximumDelta ? decimal.MaxValue : 1m;
+
+        var result = WorkItemAggregate.Handle(new ReportProgress(Tenant, Item, delta, Hour), write);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Events.Count.ShouldBe(2);
+        ProgressReported reported = RoundTrip(result.Events[0].ShouldBeOfType<ProgressReported>());
+        WorkItemCompleted completed = RoundTrip(result.Events[1].ShouldBeOfType<WorkItemCompleted>());
+        reported.DoneDelta.ShouldBe(delta);
+        reported.Sequence.ShouldBe(write.Sequence + 1);
+        completed.Sequence.ShouldBe(write.Sequence + 2);
+        history.Add(reported);
+        history.Add(completed);
+
+        WorkItemState restarted = Replay(history);
+        restarted.InitialEffort.ShouldBe(new WorkItemEffort(alreadyOverrun ? 4m : 10m, Hour, expectedDone));
+        restarted.Remaining.ShouldBe(0m);
+        restarted.Status.ShouldBe(WorkItemStatus.Completed);
+        restarted.Sequence.ShouldBe(completed.Sequence);
+    }
+
+    private static List<IEventPayload> ProgressHistory(decimal estimated)
+        => [
+            RoundTrip(new WorkItemCreated(Item.Value, 1, Tenant, Item, new Obligation("Serialize progress"), new WorkItemEffort(estimated, Hour))),
+            RoundTrip(new WorkItemAssigned(Item.Value, 2, Tenant, Item, Binding)),
+            RoundTrip(new WorkItemClaimed(Item.Value, 3, Tenant, Item, Binding)),
+            RoundTrip(new ProgressReported(Item.Value, 4, Tenant, Item, 7m, Hour)),
+        ];
+
+    private static WorkItemState Replay(IEnumerable<IEventPayload> history)
+    {
+        var state = new WorkItemState();
+        foreach (IEventPayload payload in history)
+        {
+            Apply(state, payload);
+        }
+
+        return state;
+    }
+
     private static void Persist<T>(T e, WorkItemState write, WorkItemState replay)
         where T : class, IEventPayload
     {
@@ -153,6 +229,7 @@ public sealed class WorkItemProgressContractFlowTests
             case WorkItemAssigned x: state.Apply(x); break;
             case WorkItemClaimed x: state.Apply(x); break;
             case ProgressReported x: state.Apply(x); break;
+            case ReEstimated x: state.Apply(x); break;
             case WorkItemCompleted x: state.Apply(x); break;
             default: throw new ArgumentOutOfRangeException(nameof(e), e.GetType().Name, "Unhandled progress event.");
         }

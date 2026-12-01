@@ -106,6 +106,63 @@ public sealed class WorkItemSpawnChildTests
     }
 
     [Fact]
+    public void SpawnWithoutSuspensionUsesLastOrdinal()
+    {
+        WorkItemState state = InProgressAt(long.MaxValue - 1);
+
+        DomainResult result = WorkItemAggregate.Handle(SpawnCommand(), state);
+
+        result.IsSuccess.ShouldBeTrue();
+        ChildSpawned spawned = result.Events.ShouldHaveSingleItem().ShouldBeOfType<ChildSpawned>();
+        spawned.Sequence.ShouldBe(long.MaxValue);
+        state.Apply(spawned);
+        state.Status.ShouldBe(WorkItemStatus.InProgress);
+        state.SpawnedChildWorkItemIds.ShouldBe([Child]);
+        state.Sequence.ShouldBe(long.MaxValue);
+    }
+
+    [Fact]
+    public void SpawnWithSuspensionUsesBothRemainingOrdinals()
+    {
+        WorkItemState state = InProgressAt(long.MaxValue - 2);
+
+        DomainResult result = WorkItemAggregate.Handle(SpawnCommand(suspendParentUntilChildCompletes: true), state);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Events.Count.ShouldBe(2);
+        ChildSpawned spawned = result.Events[0].ShouldBeOfType<ChildSpawned>();
+        spawned.Sequence.ShouldBe(long.MaxValue - 1);
+        WorkItemSuspended suspended = result.Events[1].ShouldBeOfType<WorkItemSuspended>();
+        suspended.Sequence.ShouldBe(long.MaxValue);
+
+        state.Apply(spawned);
+        state.Apply(suspended);
+        state.Status.ShouldBe(WorkItemStatus.Suspended);
+        state.SpawnedChildWorkItemIds.ShouldBe([Child]);
+        state.AwaitConditions.ShouldBe([new AwaitCondition(Child)]);
+        state.Sequence.ShouldBe(long.MaxValue);
+    }
+
+    [Theory]
+    [InlineData(long.MaxValue, false)]
+    [InlineData(long.MaxValue - 1, true)]
+    [InlineData(long.MaxValue, true)]
+    public void SpawnWithInsufficientOrdinalsThrowsWithoutChangingParent(long sequence, bool suspendParent)
+    {
+        WorkItemState state = InProgressAt(sequence);
+
+        OverflowException error = Should.Throw<OverflowException>(() => WorkItemAggregate.Handle(
+            SpawnCommand(suspendParentUntilChildCompletes: suspendParent), state));
+
+        error.Message.ShouldBe("Work item event ordinals are exhausted.");
+
+        state.Sequence.ShouldBe(sequence);
+        state.Status.ShouldBe(WorkItemStatus.InProgress);
+        state.SpawnedChildWorkItemIds.ShouldBeEmpty();
+        state.AwaitConditions.ShouldBeEmpty();
+    }
+
+    [Fact]
     public void ReportProgress_after_spawn_suspension_returns_transition_rejection()
     {
         WorkItemState state = WorkItemStateBuilder.InStatus(WorkItemStatus.InProgress, Tenant, Parent, Binding);
@@ -347,6 +404,13 @@ public sealed class WorkItemSpawnChildTests
             SpawnCommand(proposedParentDepth: 32, maxDepth: 32),
             typeof(WorkItemTreeDepthExceeded),
         ];
+    }
+
+    private static WorkItemState InProgressAt(long sequence)
+    {
+        WorkItemState state = WorkItemStateBuilder.InStatus(WorkItemStatus.Assigned, Tenant, Parent, Binding);
+        state.Apply(new WorkItemClaimed(Parent.Value, sequence, Tenant, Parent, Binding));
+        return state;
     }
 
     private static SpawnChild SpawnCommand(

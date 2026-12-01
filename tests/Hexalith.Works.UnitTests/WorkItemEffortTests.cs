@@ -51,6 +51,50 @@ public sealed class WorkItemEffortTests
     }
 
     [Fact]
+    public void ReportBelowRemainingAddsExactlyWithMaximumEstimate()
+    {
+        var effort = new WorkItemEffort(decimal.MaxValue, new Unit("hour"), 7m);
+
+        WorkItemEffort reported = effort.Report(decimal.MaxValue - 8m);
+
+        reported.Estimated.ShouldBe(decimal.MaxValue);
+        reported.Done.ShouldBe(decimal.MaxValue - 1m);
+        reported.Remaining.ShouldBe(1m);
+        reported.Unit.ShouldBe(effort.Unit);
+    }
+
+    [Fact]
+    public void ReportSaturatesAtMaximumEstimateWhenDeltaExceedsRemaining()
+    {
+        var effort = new WorkItemEffort(decimal.MaxValue, new Unit("hour"), 7m);
+
+        WorkItemEffort reported = effort.Report(decimal.MaxValue);
+
+        reported.Done.ShouldBe(decimal.MaxValue);
+        reported.Remaining.ShouldBe(0m);
+    }
+
+    [Fact]
+    public void ReportSmallDeltaPreservesExistingOverrun()
+    {
+        var effort = new WorkItemEffort(4m, new Unit("hour"), 7m);
+
+        effort.Report(1m).ShouldBe(effort);
+    }
+
+    [Fact]
+    public void ReportAtZeroRemainingPreservesDoneAtMaximumValue()
+    {
+        var overrun = new WorkItemEffort(4m, new Unit("hour"), decimal.MaxValue);
+        var exactlyDone = new WorkItemEffort(decimal.MaxValue, overrun.Unit, decimal.MaxValue);
+
+        overrun.Remaining.ShouldBe(0m);
+        overrun.Report(1m).ShouldBe(overrun);
+        exactlyDone.Remaining.ShouldBe(0m);
+        exactlyDone.Report(decimal.MaxValue).ShouldBe(exactlyDone);
+    }
+
+    [Fact]
     public void WorkItemEffort_rejects_null_unit()
         => Should.Throw<ArgumentNullException>(() => new WorkItemEffort(8m, null!));
 
