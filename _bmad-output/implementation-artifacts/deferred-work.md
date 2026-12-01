@@ -2615,3 +2615,8 @@ status: open
 - source_spec: `_bmad-output/implementation-artifacts/spec-5-5-enforce-the-obligation-bound-without-rewriting-history.md`
   summary: Enforce a host/Platform ingress raw-payload size cap for commands carrying whitespace-padded Obligations.
   evidence: `WorkItemObligationPolicy` intentionally ignores surrounding whitespace when checking the 4,000-character trimmed bound while storing accepted text verbatim; without an ingress/request body cap at the host/Platform boundary (same layer as DW-90), megabytes of surrounding whitespace could bloat persisted events and state.
+
+## Deferred from: code review of spec-5-5-enforce-the-obligation-bound-without-rewriting-history.md (2026-12-01)
+
+- `src/Hexalith.Works.Contracts/ValueObjects/WorkItemObligationPolicy.cs:34-45` (`medium`): Non-blank obligations padded with megabytes of surrounding whitespace pass the trimmed-length check and persist verbatim; enforcing a raw request-body size cap belongs at the host/Platform ingress boundary alongside `DW-90` (already noted in the Story 5.5 entry immediately above).
+- `.gitattributes` (`low`): Newly authored CRLF files (`WorkItemObligationPolicy.cs`, `WorkItemObligationPolicyTests.cs`, `OversizedObligationPreChangeStream.v1.json`) trigger `git diff --check` CR-at-EOL warnings because `.gitattributes` registers individual files rather than glob rules; pre-existing repository-wide debt tracked in `sprint-status.yaml` (`epic-1-retro-item-11`).

@@ -2,7 +2,7 @@
 title: 'Story 5.5: Enforce the Obligation Bound Without Rewriting History'
 type: 'feature'
 created: '2026-12-01'
-status: 'done'
+status: 'in-progress'
 baseline_commit: 'dfedf27cec95650fee0b981d32e1ac896868b069'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -75,6 +75,26 @@ context:
 - Given every `Hexalith.Works.Contracts` command with an `Obligation` property, when reflected by `RuntimeAdapterGovernanceTests`, then the set equals `{CreateWorkItem, SpawnChild}` and both admit padded 4,000-trimmed-char inputs verbatim and reject 4,001-trimmed-char inputs without echoing.
 - Given every catalog sample and frozen golden payload carrying an `Obligation`, when checked in `SchemaEvolutionGoldenCorpusTests`, then all satisfy `WorkItemObligationPolicy` and existing golden bytes remain unchanged (catalog stays at 40).
 - Given protected HTTP `/process` requests for `CreateWorkItem` and `SpawnChild` carrying over-limit Obligation sentinels, when handled, then bounded `WorkItemTransitionRejected` responses return with no success events and neither response bodies nor captured logs contain the sentinels.
+
+### Review Findings
+
+- [ ] [Review][Patch] Removed `"{Obligation"` guard regresses detection of space-bearing and non-word MEL log placeholders such as `"{Obligation }"`, `"{Obligation Text}"`, `"{Child Obligation}"`, and `"{Obligation/Raw}"` (`blind-hunter+edge-case-hunter`, `medium`) [tests/Hexalith.Works.ArchitectureTests/FitnessTests/RuntimeAdapterGovernanceTests.cs:31-43,710-808]
+- [ ] [Review][Patch] Historical oversized obligation replay test passes live `WorkItemState` (`SnapshotState: state`) instead of a serialized `JsonElement`, bypassing `RehydrateFromJsonObject<WorkItemState>` and omitting `DomainStateReplay.Rehydrate<WorkItemState>` `Obligation.Description` assertion (`blind-hunter+verification-gap`, `medium`) [tests/Hexalith.Works.IntegrationTests/WorkItemCreateContractFlowTests.cs:441-483]
+- [ ] [Review][Patch] Missing shared projection rebuild and query confidentiality integration test for historical >4,000-character obligations through `WorkItemSharedProjectionRebuildHandler`, `GetWorkItemQueryHandler`, and non-empty `WhatsNextQueryHandler` (`blind-hunter`, `medium`) [tests/Hexalith.Works.IntegrationTests/WorkItemSharedProjectionRebuildHandlerTests.cs:1205-1302]
+- [ ] [Review][Patch] Weak and incomplete protected `/process` HTTP assertions (identity-mismatch error checks only `StatusCode != OK` without status/body/log proof, omits accepted padded `SpawnChild` and malformed JSON with obligation sentinel, redundant sentinel check in loop) (`blind-hunter`, `medium`) [tests/Hexalith.Works.IntegrationTests/WorksSdkProtectedHttpTests.cs:146-278]
+- [ ] [Review][Patch] Malformed entry appended to `deferred-work.md` uses legacy `- source_spec:` bullets instead of structured `### DW-94:` heading and `origin`/`location`/`severity`/`reason`/`status: open` fields (`blind-hunter`, `medium`) [_bmad-output/implementation-artifacts/deferred-work.md:2614-2617]
+- [ ] [Review][Patch] Missing `EventPersister`/`EventStreamReader`/`AggregateReconstruction` canonical-sequencing and non-persistence integration row for over-limit obligation rejections (`blind-hunter`, `medium`) [tests/Hexalith.Works.IntegrationTests/EnvelopeCanonicalSequencingTests.cs:47-135]
+- [ ] [Review][Patch] Null `string? Obligation` catalog sample throws misleading `InvalidOperationException` about property type instead of failing `WorkItemObligationPolicy.IsValid` (`edge-case-hunter`, `low`) [tests/Hexalith.Works.IntegrationTests/SchemaEvolution/SchemaEvolutionGoldenCorpusTests.cs:87-92]
+- [ ] [Review][Patch] Incomplete decoder and projection assertions in historical oversized obligation replay test (short-name-only `WorkItemProjectionEventDecoder.Decode`, missing child roll-up node/topology checks, and no eligible item folded into `WhatsNextQueueProjection`) (`blind-hunter`, `low`) [tests/Hexalith.Works.IntegrationTests/WorkItemCreateContractFlowTests.cs:385-440]
+- [ ] [Review][Patch] Public command contracts `CreateWorkItem` and `SpawnChild` omit XML documentation of `WorkItemObligationPolicy` (1–4,000 trimmed UTF-16 bound, verbatim storage, blank vs. over-limit rejections) (`blind-hunter`, `low`) [src/Hexalith.Works.Contracts/Commands/CreateWorkItem.cs:6-16; src/Hexalith.Works.Contracts/Commands/SpawnChild.cs:6-17]
+- [ ] [Review][Patch] Missing unit-test assertions for blank-obligation vs. cross-tenant `Parent` precedence on Create, `null`-state over-limit Create, terminal status and `state.Apply(rejection)` on ineligible-status over-limit Create/SpawnChild, and state/sequence invariance on overlong whitespace-only rejections (`blind-hunter`, `low`) [tests/Hexalith.Works.UnitTests/WorkItemCreateTests.cs:451-626; tests/Hexalith.Works.UnitTests/WorkItemSpawnChildTests.cs:321-485]
+- [x] [Review][Defer] Unbounded surrounding whitespace on non-blank obligations passes trimmed length check and persists verbatim [src/Hexalith.Works.Contracts/ValueObjects/WorkItemObligationPolicy.cs:34-45] — deferred: pre-existing host/Platform ingress raw-payload cap boundary outside Story 5.5's pure domain policy (paired with DW-90; malformed ledger entry repaired by patch above)
+- [x] [Review][Defer] Newly authored CRLF files trigger `git diff --check` CR-at-EOL warnings due to missing `.gitattributes` entries [.gitattributes] — deferred: pre-existing repository-wide `.gitattributes` policy debt tracked in `sprint-status.yaml` (`epic-1-retro-item-11`)
+
+#### Rejected
+
+- (`blind-hunter`, `low`) Status and Review Triage Log line-reference drift in `spec-5-5-enforce-the-obligation-bound-without-rewriting-history.md` vs. `sprint-status.yaml` — rejected per review triage rule prohibiting edits to the spec under review as a finding fix.
+- (`blind-hunter`, `low`) Top-level-only reflection/golden JSON scans (`RuntimeAdapterGovernanceTests.cs`, `SchemaEvolutionGoldenCorpusTests.cs`) and `CommandGolden` omission — rejected as `low` because no nested or collection `Obligation` contract exists in `Hexalith.Works.Contracts` (`CommandGolden` holds only `LinkConversation.v1.json`), adding recursive type-graph traversal introduces non-trivial guard complexity for an unlikely everyday scenario, and `null`-state `CreateWorkItem` coverage is handled directly in `WorkItemCreateTests`.
 
 ## Implementation Notes
 
