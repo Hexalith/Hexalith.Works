@@ -211,7 +211,24 @@ internal static class WorksFleetQuiescence
     internal static string Sign(WorksFleetOwner owner, WorksStoppedFleetDocument document)
         => Convert.ToHexStringLower(HMACSHA256.HashData(Convert.FromBase64String(owner.SigningKey), JsonSerializer.SerializeToUtf8Bytes(document with { Signature = "" })));
 
-    internal static void ValidateDocument(WorksFleetOwner owner, WorksStoppedFleetDocument document, RouteCatalogActivationState state)
+    internal static RouteCatalogDispatchFence? MatchSignedFence(WorksStoppedFleetDocument document,
+        RouteCatalogDispatchFence fence, bool allowSealedReconciliation = false)
+    {
+        if (document.Fences.Contains(fence)) return fence;
+        // EventStore 5.8.0 reconciles an unsealed shared active-generation fence in two CAS steps:
+        // first sealing SharedAdmissionSealed monotonically (false -> true), then re-verifying the
+        // owner proof before removal. Standalone (null) and already-sealed (true) fences never
+        // transition; no new, replaced, or unsealed fence can ever match the immutable roster.
+        if (allowSealedReconciliation && fence.SharedAdmissionSealed == true)
+        {
+            var unsealed = fence with { SharedAdmissionSealed = false };
+            if (document.Fences.Contains(unsealed)) return unsealed;
+        }
+        return null;
+    }
+
+    internal static void ValidateDocument(WorksFleetOwner owner, WorksStoppedFleetDocument document,
+        RouteCatalogActivationState state, bool allowSealedReconciliation = false)
     {
         var scope = document.Scope;
         if (!Guid.TryParseExact(document.Retirement, "N", out _) || document.Owner != owner.OwnerId
@@ -222,17 +239,21 @@ internal static class WorksFleetQuiescence
             || !state.Committed.RequiredHosts.Select(host => host.HostId).Order(StringComparer.Ordinal).SequenceEqual(scope.Hosts, StringComparer.Ordinal)
             || document.Fences.Select(fence => fence.LeaseId).Distinct(StringComparer.Ordinal).Count() != document.Fences.Length
             || document.Fences.Any(fence => fence.RootDigest != scope.Root || fence.Epoch != scope.Epoch || !scope.Hosts.Contains(fence.HostId, StringComparer.Ordinal))
-            // The original signed roster is immutable. Legitimate earlier reconciliations may
-            // remove members; a new or replaced fence can never join that remaining subset.
-            || state.Leases.Any(fence => !document.Fences.Contains(fence)))
+            || state.Leases.Select(fence => fence.LeaseId).Distinct(StringComparer.Ordinal).Count() != state.Leases.Count
+            // The original signed roster is immutable. Legitimate reconciliations may monotonically
+            // seal an unsealed shared generation fence (false -> true) or remove members; a new,
+            // replaced, unsealed, or duplicate fence can never join that remaining subset.
+            || state.Leases.Any(fence => MatchSignedFence(document, fence, allowSealedReconciliation) is null))
             throw new RouteCatalogUnavailableException("The stopped-fleet proof does not bind this exact retained authority and remaining fence subset.");
     }
 
-    internal static string FenceProof(WorksFleetOwner owner, WorksStoppedFleetDocument document, RouteCatalogDispatchFence fence)
+    internal static string FenceProof(WorksFleetOwner owner, WorksStoppedFleetDocument document,
+        RouteCatalogDispatchFence fence, bool allowSealedReconciliation = false)
     {
-        if (!document.Fences.Contains(fence)) throw new RouteCatalogUnavailableException("The fence is not in the stopped owner's original roster.");
+        var original = MatchSignedFence(document, fence, allowSealedReconciliation)
+            ?? throw new RouteCatalogUnavailableException("The fence is not in the stopped owner's original roster.");
         return Convert.ToHexStringLower(HMACSHA256.HashData(Convert.FromBase64String(owner.SigningKey),
-            JsonSerializer.SerializeToUtf8Bytes(new { document.Retirement, document.Signature, Fence = fence })));
+            JsonSerializer.SerializeToUtf8Bytes(new { document.Retirement, document.Signature, Fence = original })));
     }
 
     internal static async Task<ConnectionMultiplexer> ConnectAsync(WorksFleetOwner owner, CancellationToken token)

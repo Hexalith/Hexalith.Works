@@ -30,7 +30,7 @@ internal sealed class WorksStoppedFleetMaintenanceService(IConfiguration configu
                         // Validate the COMPLETE remaining subset before removing even the first member.
                         foreach (var fence in verified.State.Leases)
                             await authority.ReconcileAsync(new RouteCatalogQuiescenceRequest(fence.LeaseId, fence.RootDigest, fence.Epoch,
-                                WorksFleetQuiescence.FenceProof(verified.Owner, verified.Document, fence)), stoppingToken).ConfigureAwait(false);
+                                WorksFleetQuiescence.FenceProof(verified.Owner, verified.Document, fence, allowSealedReconciliation: true)), stoppingToken).ConfigureAwait(false);
                         return;
                     }
                 }

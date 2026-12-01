@@ -227,7 +227,111 @@ public sealed class WorksFleetQuiescenceTests
         state.Leases.Count.ShouldBe(fault == "new-fence" ? 3 : 2);
     }
 
-    private static (WorksFleetOwner, WorksStoppedFleetDocument, RouteCatalogActivationState) Fixture()
+    [Fact]
+    public void ReconciliationAllowsOnlyMonotonicSealOfSignedSharedGenerationFence()
+    {
+        var (owner, document, state) = Fixture(sharedFirst: true);
+        RouteCatalogDispatchFence unsealed = state.Leases[0];
+        unsealed.SharedAdmissionSealed.ShouldBe(false);
+        RouteCatalogDispatchFence sealedFence = unsealed with { SharedAdmissionSealed = true };
+        RouteCatalogActivationState sealedState = state with { Leases = [sealedFence, state.Leases[1]] };
+
+        // Exact stopped-fleet verification refuses even a sealed transition until reconciliation runs.
+        Should.Throw<RouteCatalogUnavailableException>(() => WorksFleetQuiescence.ValidateDocument(owner, document, sealedState));
+        Should.Throw<RouteCatalogUnavailableException>(() => WorksFleetQuiescence.FenceProof(owner, document, sealedFence));
+
+        string originalProof = WorksFleetQuiescence.FenceProof(owner, document, unsealed);
+        WorksFleetQuiescence.ValidateDocument(owner, document, sealedState, allowSealedReconciliation: true);
+        WorksFleetQuiescence.FenceProof(owner, document, sealedFence, allowSealedReconciliation: true).ShouldBe(originalProof);
+        WorksFleetQuiescence.FenceProof(owner, document, unsealed, allowSealedReconciliation: true).ShouldBe(originalProof);
+    }
+
+    [Theory]
+    [InlineData("standalone-to-sealed")]
+    [InlineData("standalone-to-unsealed")]
+    [InlineData("sealed-to-unsealed")]
+    [InlineData("sealed-to-standalone")]
+    [InlineData("unsealed-to-standalone")]
+    [InlineData("duplicate-lease-id")]
+    [InlineData("changed-sequence-sealed")]
+    [InlineData("unknown-lease-sealed")]
+    public void ReconciliationRefusesNonMonotonicDuplicateOrForgedSharedFenceStates(string fault)
+    {
+        bool startSealed = fault is "sealed-to-unsealed" or "sealed-to-standalone";
+        var (owner, document, state) = Fixture(sharedFirst: true, firstSealed: startSealed);
+        RouteCatalogDispatchFence first = state.Leases[0];
+        RouteCatalogDispatchFence standalone = state.Leases[1];
+        RouteCatalogDispatchFence[] leases = fault switch
+        {
+            "standalone-to-sealed" => [first, standalone with { SharedAdmissionSealed = true }],
+            "standalone-to-unsealed" => [first, standalone with { SharedAdmissionSealed = false }],
+            "sealed-to-unsealed" => [first with { SharedAdmissionSealed = false }, standalone],
+            "sealed-to-standalone" => [first with { SharedAdmissionSealed = null }, standalone],
+            "unsealed-to-standalone" => [first with { SharedAdmissionSealed = null }, standalone],
+            "duplicate-lease-id" => [first, first with { SharedAdmissionSealed = true }],
+            "changed-sequence-sealed" => [first with { Sequence = 99, SharedAdmissionSealed = true }, standalone],
+            _ => [first, standalone, first with { LeaseId = "forged", SharedAdmissionSealed = true }],
+        };
+        RouteCatalogActivationState mutated = state with { Leases = leases };
+        Should.Throw<RouteCatalogUnavailableException>(() => WorksFleetQuiescence.ValidateDocument(owner, document, mutated, allowSealedReconciliation: true));
+    }
+
+    [Fact]
+    public async Task AuthorityTwoPhaseSharedFenceReconciliationBindsOriginalSignedRosterAcrossSeal()
+    {
+        var (owner, document, initialState) = Fixture(sharedFirst: true);
+        RouteCatalogDispatchFence sharedFence = initialState.Leases[0];
+        RouteCatalogDispatchFence standaloneFence = initialState.Leases[1];
+        RouteCatalogActivationState current = initialState;
+        int etag = 1;
+        var store = Substitute.For<IRouteCatalogStateStore>();
+        store.Coordinates.Returns(new RouteCatalogStateCoordinates("route-catalog", "route-catalog-authority-v1", "http://127.0.0.1:3500"));
+        store.ReadAsync(Arg.Any<CancellationToken>()).Returns(_ => Task.FromResult((current, etag.ToString())));
+        store.CompareExchangeAsync(Arg.Any<RouteCatalogActivationState>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                if (call.ArgAt<string>(1) != etag.ToString()) return Task.FromResult(false);
+                current = call.ArgAt<RouteCatalogActivationState>(0);
+                etag++;
+                return Task.FromResult(true);
+            });
+        var trust = Substitute.For<IRouteCatalogTrustValidator>();
+        var observer = Substitute.For<IRouteCatalogHostObserver>();
+        observer.ObserveAsync(Arg.Any<RouteCatalogActivation>(), Arg.Any<RouteCatalogStateCoordinates>(), Arg.Any<CancellationToken>())
+            .Returns(initialState.Committed!.RequiredHosts[0]);
+        var observedSealStates = new List<bool?>();
+        var verifier = Substitute.For<IRouteCatalogQuiescenceVerifier>();
+        verifier.VerifyAsync(Arg.Any<RouteCatalogQuiescenceRequest>(), Arg.Any<RouteCatalogDispatchFence>(), Arg.Any<CancellationToken>())
+            .Returns(async call =>
+            {
+                var request = call.ArgAt<RouteCatalogQuiescenceRequest>(0);
+                var fence = call.ArgAt<RouteCatalogDispatchFence>(1);
+                var state = (await store.ReadAsync(call.ArgAt<CancellationToken>(2)).ConfigureAwait(false)).State;
+                WorksFleetQuiescence.ValidateDocument(owner, document, state, allowSealedReconciliation: true);
+                string expected = WorksFleetQuiescence.FenceProof(owner, document, fence, allowSealedReconciliation: true);
+                expected.ShouldBe(request.Proof);
+                observedSealStates.Add(fence.SharedAdmissionSealed);
+            });
+        using var authority = new RouteCatalogAuthority(store, trust,
+            Options.Create(new RouteCatalogHostOptions { Identity = initialState.Committed!.RequiredHosts[0], Profile = "Development" }),
+            observer, verifier);
+
+        string sharedProof = WorksFleetQuiescence.FenceProof(owner, document, sharedFence, allowSealedReconciliation: true);
+        await authority.ReconcileAsync(new RouteCatalogQuiescenceRequest(sharedFence.LeaseId, sharedFence.RootDigest, sharedFence.Epoch, sharedProof),
+            TestContext.Current.CancellationToken).ConfigureAwait(true);
+
+        observedSealStates.ShouldBe([false, true]);
+        current.Leases.ShouldBe([standaloneFence]);
+
+        string standaloneProof = WorksFleetQuiescence.FenceProof(owner, document, standaloneFence, allowSealedReconciliation: true);
+        await authority.ReconcileAsync(new RouteCatalogQuiescenceRequest(standaloneFence.LeaseId, standaloneFence.RootDigest, standaloneFence.Epoch, standaloneProof),
+            TestContext.Current.CancellationToken).ConfigureAwait(true);
+
+        observedSealStates.ShouldBe([false, true, null]);
+        current.Leases.ShouldBeEmpty();
+    }
+
+    private static (WorksFleetOwner, WorksStoppedFleetDocument, RouteCatalogActivationState) Fixture(bool sharedFirst = false, bool firstSealed = false)
     {
         var declaration = WorksCatalogDeclarations.Routes.First(route => route.Kind == "query");
         var operation = WorksCatalogDeclarations.Operations.Single(item => item.RouteId == declaration.RouteId);
@@ -239,7 +343,11 @@ public sealed class WorksFleetQuiescenceTests
             [new("eventstore", "eventstore", digest, digest, "policy"), new("works", "works", digest, digest, "policy")], "test-owner", "");
         string binding = RouteCatalogActivationBinding.ComputeDigest(activation);
         activation = activation with { TrustProof = binding };
-        var fences = new RouteCatalogDispatchFence[] { new(1, "one", "eventstore", root, 1), new(2, "two", "works", root, 1) };
+        var fences = new RouteCatalogDispatchFence[]
+        {
+            new(1, "one", "eventstore", root, 1) { SharedAdmissionSealed = sharedFirst ? firstSealed : null },
+            new(2, "two", "works", root, 1),
+        };
         var state = new RouteCatalogActivationState(1, activation, null, null, [], 2, fences);
         var owner = new WorksFleetOwner(Guid.NewGuid().ToString("N"), "127.0.0.1:1", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)), "/private/profile.json");
         var scope = new WorksFleetScope("boot", "pid:[123]", root, 1, binding, ["eventstore", "works"],

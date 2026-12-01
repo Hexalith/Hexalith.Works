@@ -19,7 +19,7 @@ internal sealed class WorksStoppedFleetVerifier(IConfiguration configuration, IR
         var document = JsonSerializer.Deserialize<WorksStoppedFleetDocument>(await WorksProofCallerProtocol.ReadAsync(
             Path.Combine(Path.GetDirectoryName(path)!, WorksFleetQuiescence.ProofName), token).ConfigureAwait(false))!;
         var state = (await store.ReadAsync(token).ConfigureAwait(false)).State;
-        WorksFleetQuiescence.ValidateDocument(owner, document, state);
+        WorksFleetQuiescence.ValidateDocument(owner, document, state, allowSealedReconciliation: true);
         WorksFleetQuiescence.RequireStopped(document.Scope, WorksFleetQuiescence.Boot(), WorksFleetQuiescence.PidNamespace(), WorksFleetQuiescence.Processes());
         var profile = JsonSerializer.Deserialize<WorksDevelopmentCatalogProfile>(await WorksProofCallerProtocol.ReadAsync(owner.ProfilePath, token).ConfigureAwait(false))!;
         if (store.Coordinates is not { } coordinates || coordinates.StateStore != profile.Catalog.AuthorityComponentName
@@ -36,7 +36,7 @@ internal sealed class WorksStoppedFleetVerifier(IConfiguration configuration, IR
     public async Task VerifyAsync(RouteCatalogQuiescenceRequest request, RouteCatalogDispatchFence fence, CancellationToken cancellationToken)
     {
         var verified = await ReadAsync(cancellationToken).ConfigureAwait(false);
-        string expected = WorksFleetQuiescence.FenceProof(verified.Owner, verified.Document, fence);
+        string expected = WorksFleetQuiescence.FenceProof(verified.Owner, verified.Document, fence, allowSealedReconciliation: true);
         if (request.LeaseId != fence.LeaseId || request.RootDigest != fence.RootDigest || request.Epoch != fence.Epoch
             || request.Proof.Length != 64 || !CryptographicOperations.FixedTimeEquals(Convert.FromHexString(expected), Convert.FromHexString(request.Proof)))
             throw new RouteCatalogUnavailableException("The owner proof is not for this exact retained dispatch fence.");
