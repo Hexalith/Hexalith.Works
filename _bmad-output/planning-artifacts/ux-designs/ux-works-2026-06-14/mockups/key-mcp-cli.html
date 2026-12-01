@@ -42,9 +42,9 @@
 <body>
   <aside class="warning" role="note">Visual-only, non-copyable reference — Theme 2 remainder, not v1.<small>DESIGN.md and EXPERIENCE.md win. Raw HTML/CSS does not authorize an adapter or fix tool names, CLI syntax, schemas, or routes.</small></aside>
   <main>
-    <span class="kicker">Theme 2 remainder · command-shaped adapters</span><h1>MCP and CLI evidence</h1><p class="lede">Both adapters expose registered domain commands and resources without natural-language interpretation. Exact tool names, CLI syntax, and generated field names remain owned by the Theme 2 adapter contract.</p>
+    <span class="kicker">Theme 2 remainder · shared McpCli heads</span><h1>MCP and CLI evidence</h1><p class="lede">The shared McpCli CLI and stdio MCP heads expose eligible Works operations after Contracts enrollment and authorization. The examples illustrate domain evidence for command-shaped input.</p>
     <div class="rule"><strong>No natural language:</strong> choose a registered act, supply schema-defined fields, and preserve exact lifecycle, Work Status, Unit, freshness, rejection, and next-action evidence.</div>
-    <section class="surfaces" aria-label="Theme 2 adapter examples">
+    <section class="surfaces" aria-label="Theme 2 shared-head examples">
       <article class="terminal"><h2>MCP · registered command descriptor</h2><div class="note">Illustrative rendering of generated metadata; not a proposed protocol payload.</div><pre><span class="label">registered act</span>  <span class="value">Claim</span>
 <span class="label">target</span>          <span class="value">sample Work Item W-204</span>
 <span class="label">tenant + actor</span>  verified host context; not caller-editable
@@ -56,7 +56,7 @@
                   Executor Binding: accepted winner
                   freshness: committed position shown
                   next legal action: use current server capability</pre></article>
-      <article class="terminal"><h2>CLI · registered command descriptor</h2><div class="note">Illustrative field/value transcript; adapter command syntax intentionally unspecified.</div><pre><span class="label">registered act</span>  <span class="value">ReportProgress</span>
+      <article class="terminal"><h2>CLI · registered command descriptor</h2><div class="note">Illustrative field/value transcript. Use <code>hexalith describe &lt;operation&gt;</code> to inspect an enrolled operation.</div><pre><span class="label">registered act</span>  <span class="value">ReportProgress</span>
 <span class="label">target</span>          <span class="value">sample Work Item W-204</span>
 <span class="label">progress delta</span> <span class="value">2</span>
 <span class="label">Unit</span>           <span class="value">hours</span>
@@ -65,7 +65,7 @@
 <span class="reject">Domain rejected</span>
   current Work Status: Suspended
   mutation: none
-  input: retained in adapter context
+  input: the caller retains the original request
   freshness: last committed projection identified
   next legal action: resume only on a matching condition,
                      or choose another server-permitted act</pre></article>

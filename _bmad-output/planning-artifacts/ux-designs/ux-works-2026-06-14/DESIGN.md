@@ -107,7 +107,7 @@ The promoted HTML artifacts give every named IA/horizon group a visual reference
 | IA/horizon group | Visual-only reference | Contract boundary |
 |---|---|---|
 | v1 headless harness | [Harness evidence](mockups/key-v1-harness.html) | Structured builder evidence, never production navigation. |
-| Theme 2 remainder | [MCP/CLI](mockups/key-mcp-cli.html) | Command-shaped adapter anatomy; exact tools, resources, syntax, and protocol remain source-open. |
+| Theme 2 remainder | [MCP/CLI](mockups/key-mcp-cli.html) | Illustrates command-shaped input and result states. Production access uses generic McpCli tools and CLI verbs after Works Contracts enrollment and authorization. |
 | Uncommitted FrontComposer web | [What's next](mockups/key-whats-next.html), [Work Item detail](mockups/key-work-item.html), [Work Tree/Roll-Up](mockups/key-work-tree.html), [Capture](mockups/key-capture.html) | Proposed Module composition only; no shipping commitment. |
 | Theme 3 | [Chatbot](mockups/key-chatbot.html), [email action](mockups/key-email-as-ui.html) | Natural-language recovery and email hierarchy, subject to the [email implementation gate](EXPERIENCE.md#theme-3-email-implementation-gate). |
 | Themes 4–6 roadmap | [Operational reference states](mockups/key-roadmap-operations.html) | A reference-state board, not a page: Theme 5 Cost is the only defined seam; Theme 4 routing/escalation and Theme 6 Admin/Audit/participant capabilities remain source-open. |

@@ -35,7 +35,7 @@ The v1 outcome is headless. Builders exercise the full command pipeline through 
 | Horizon | Committed experience scope |
 |---|---|
 | **v1: Theme 1 plus Theme 2 kernel slice** | Domain aggregates, contracts, Reactor, projections, ports, boundary record, and automated/manual command-pipeline exercise through the platform-hosted test harness. No end-user surface. |
-| **Theme 2 remainder** | Exact MCP tools/resources and CLI commands over the kernel. Command-shaped input only; no natural-language interpretation. |
+| **Theme 2 remainder** | Enroll eligible Works Commands and Queries for the generic McpCli CLI and stdio MCP heads after owner authorization and qualification. Keep command-shaped input. |
 | **Theme 3** | Chatbot natural language, email-as-UI, magic-link actions, and response interpretation/recovery. |
 | **Theme 4** | Routing, escalation, and AuthorityLevel enforcement. The auditable active Handoff already defined by the kernel remains distinct from future routing policy. |
 | **Theme 5** | Cost as a separate meter and Roll-Up, grouped by currency/Unit without silent conversion and governed by effort-style freshness/Unavailable behavior. |
@@ -61,7 +61,7 @@ The cited PRD sources own volatile domain mechanics; this spine keeps only UX co
 | Entry point | Horizon | Information architecture |
 |---|---|---|
 | Platform-hosted test harness | v1 | Builder-facing command and event evidence only; no simulated production navigation. Group accepted, domain-rejected, authorization-denied, and infrastructure-unknown results with current domain evidence and a next safe action. |
-| MCP and CLI | Theme 2 remainder | Command-shaped input identifies the registered act and target with verified tenant/actor context kept non-editable. Results preserve command lifecycle/outcome, exact Work Status, effort/Unit, freshness, and next legal action; exact tool/resource names and syntax remain source-open. |
+| MCP and CLI | Theme 2 remainder | Discover enrolled Works Commands and Queries through the generic McpCli heads. Command-shaped input identifies the act and target. Results preserve authorization, lifecycle, Work Status, effort/Unit, freshness and the next legal action. |
 | Chatbot and email | Theme 3 | Constrained actions first, natural-language fallback second; email is a single-purpose external surface with no shell. |
 | FrontComposer Works Module | Uncommitted post-v1 | One Module navigation entry. FrontComposer Home remains at `/` and `/home`. `/{module}` aliases the Module's default route. Within Works, **What's next** and **Work** are route-backed tabs; Work Item detail is subordinate to Work. Capture opens the generated command route. |
 
@@ -337,7 +337,7 @@ Avoid task-app gamification, inferred executor personas, manual status palettes,
 
 ### UJ-2. A system/AI executor burns down work through one uniform surface.
 
-**Protagonist and horizon:** A service Party with Channel = MCP and machine authority; the domain path is v1, while a production MCP adapter is Theme 2 remainder.
+**Protagonist and horizon:** A service Party with Channel = MCP and machine authority. The v1 harness verifies the domain path. A production caller needs an enrolled, authorized Works operation through McpCli.
 
 1. The service Party is bound through the same Executor Binding shape used for any other Party.
 2. Server-authoritative capability permits the Assigned Claim and verifies responsibility at submission; assignment alone does not start work. A Queued Claim instead binds its admitted winner.
@@ -352,7 +352,7 @@ Avoid task-app gamification, inferred executor personas, manual status palettes,
 
 ### UJ-3. A Work Item spawns a child, suspends, and resumes.
 
-**Protagonist and horizon:** Ada's release-checklist Work Item, driven by a system Party on MCP; v1 kernel/Reactor behavior, with the MCP adapter in Theme 2 remainder.
+**Protagonist and horizon:** Ada's release-checklist Work Item, driven by a system Party. The v1 harness verifies kernel and Reactor behavior. Future MCP access uses an enrolled, authorized Works operation through McpCli.
 
 1. Acting for Ada's release-checklist Work Item, the system Party submits the public Work-Tree Registry reserve request with the complete sign-off child payload and “suspend awaiting child” intent.
 2. The edge is Reserved: it is not yet visible in `work-tree`, Roll-Up, or cascade.
