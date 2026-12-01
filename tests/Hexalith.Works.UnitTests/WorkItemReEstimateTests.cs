@@ -277,6 +277,34 @@ public sealed class WorkItemReEstimateTests
     }
 
     [Theory]
+    [InlineData(WorkItemStatus.Created)]
+    [InlineData(WorkItemStatus.Assigned)]
+    [InlineData(WorkItemStatus.Queued)]
+    [InlineData(WorkItemStatus.InProgress)]
+    [InlineData(WorkItemStatus.Suspended)]
+    public void ReEstimate_is_accepted_from_every_live_status_and_preserves_status(WorkItemStatus status)
+    {
+        WorkItemState state = WorkItemStateBuilder.InStatus(status, Tenant, Item);
+        long sequenceBefore = state.Sequence;
+
+        DomainResult result = WorkItemAggregate.Handle(new ReEstimate(Tenant, Item, 12m, Hour, "re-plan"), state);
+
+        result.IsSuccess.ShouldBeTrue();
+        ReEstimated reEstimated = result.Events.ShouldHaveSingleItem().ShouldBeOfType<ReEstimated>();
+        reEstimated.Sequence.ShouldBe(sequenceBefore + 1);
+        reEstimated.Estimated.ShouldBe(12m);
+        reEstimated.Unit.ShouldBe(Hour);
+        reEstimated.Note.ShouldBe("re-plan");
+
+        state.Apply(reEstimated);
+        state.Status.ShouldBe(status);
+        state.InitialEffort.ShouldNotBeNull().Estimated.ShouldBe(12m);
+        state.InitialEffort.ShouldNotBeNull().Unit.ShouldBe(Hour);
+        state.Remaining.ShouldBe(12m);
+        state.Sequence.ShouldBe(sequenceBefore + 1);
+    }
+
+    [Theory]
     [InlineData(WorkItemStatus.Unknown)]
     [InlineData(WorkItemStatus.Completed)]
     [InlineData(WorkItemStatus.Cancelled)]
@@ -296,6 +324,76 @@ public sealed class WorkItemReEstimateTests
         rejection.FromStatus.ShouldBe(status);
         rejection.AttemptedAct.ShouldBe(nameof(ReEstimate));
         (state?.Sequence ?? 0).ShouldBe(sequenceBefore);
+    }
+
+    [Theory]
+    [InlineData(WorkItemStatus.Unknown)]
+    [InlineData(WorkItemStatus.Completed)]
+    [InlineData(WorkItemStatus.Cancelled)]
+    [InlineData(WorkItemStatus.Rejected)]
+    [InlineData(WorkItemStatus.Expired)]
+    public void ReEstimate_status_rejection_precedes_negative_estimate_and_unit_mismatch_validation(WorkItemStatus status)
+    {
+        WorkItemState? state = status == WorkItemStatus.Unknown
+            ? null
+            : WorkItemStateBuilder.InStatus(status, Tenant, Item);
+        long sequenceBefore = state?.Sequence ?? 0;
+
+        DomainResult result = WorkItemAggregate.Handle(new ReEstimate(Tenant, Item, -5m, new Unit("point")), state);
+
+        result.IsRejection.ShouldBeTrue();
+        WorkItemTransitionRejected rejection = result.Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemTransitionRejected>();
+        rejection.FromStatus.ShouldBe(status);
+        rejection.AttemptedAct.ShouldBe(nameof(ReEstimate));
+        (state?.Sequence ?? 0).ShouldBe(sequenceBefore);
+    }
+
+    [Theory]
+    [InlineData(WorkItemStatus.Completed)]
+    [InlineData(WorkItemStatus.Cancelled)]
+    [InlineData(WorkItemStatus.Rejected)]
+    [InlineData(WorkItemStatus.Expired)]
+    public void ReEstimate_status_rejection_precedes_unit_mismatch_when_effort_is_established_and_estimate_is_non_negative(WorkItemStatus status)
+    {
+        WorkItemState state = EstimatedTerminal(status);
+        long sequenceBefore = state.Sequence;
+
+        // Non-negative estimate and established "hour" effort, but mismatched "point" unit — status rejection must win.
+        DomainResult result = WorkItemAggregate.Handle(new ReEstimate(Tenant, Item, 10m, new Unit("point")), state);
+
+        result.IsRejection.ShouldBeTrue();
+        WorkItemTransitionRejected rejection = result.Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemTransitionRejected>();
+        rejection.FromStatus.ShouldBe(status);
+        rejection.AttemptedAct.ShouldBe(nameof(ReEstimate));
+        state.Sequence.ShouldBe(sequenceBefore);
+    }
+
+    private static WorkItemState EstimatedTerminal(WorkItemStatus status)
+    {
+        var state = new WorkItemState();
+        state.Apply(new WorkItemCreated(Item.Value, 1, Tenant, Item, new Obligation("Re-estimate work"), new WorkItemEffort(8m, Hour)));
+        switch (status)
+        {
+            case WorkItemStatus.Completed:
+                state.Apply(new WorkItemAssigned(Item.Value, 2, Tenant, Item, WorkItemStateBuilder.DefaultBinding()));
+                state.Apply(new WorkItemClaimed(Item.Value, 3, Tenant, Item, WorkItemStateBuilder.DefaultBinding()));
+                state.Apply(new WorkItemCompleted(Item.Value, 4, Tenant, Item));
+                break;
+            case WorkItemStatus.Cancelled:
+                state.Apply(new WorkItemCancelled(Item.Value, 2, Tenant, Item));
+                break;
+            case WorkItemStatus.Rejected:
+                state.Apply(new WorkItemAssigned(Item.Value, 2, Tenant, Item, WorkItemStateBuilder.DefaultBinding()));
+                state.Apply(new WorkItemRejected(Item.Value, 3, Tenant, Item, Requeue: false));
+                break;
+            case WorkItemStatus.Expired:
+                state.Apply(new WorkItemExpired(Item.Value, 2, Tenant, Item));
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(status), status, "Unsupported terminal status.");
+        }
+
+        return state;
     }
 
     private static WorkItemState EstimatedInProgress(decimal estimated = 8m, decimal done = 0m)

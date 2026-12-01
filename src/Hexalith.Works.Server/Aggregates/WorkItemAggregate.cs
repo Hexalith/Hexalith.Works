@@ -1,3 +1,4 @@
+using Hexalith.EventStore.Contracts.Events;
 using Hexalith.EventStore.Contracts.Results;
 using Hexalith.Works.Contracts.Commands;
 using Hexalith.Works.Contracts.Events;
@@ -19,14 +20,15 @@ public static class WorkItemAggregate
         // create handled against any established status — non-terminal or terminal — is rejected, so a
         // duplicate or late create can never re-emit WorkItemCreated and reset an existing lifecycle.
         WorkItemStatus from = CurrentStatus(state);
-        if (from != WorkItemStatus.Unknown)
+        LifecycleOutcome outcome = WorkItemLifecycle.Decide(from, LifecycleAct.CreateWorkItem);
+        if (outcome.Decision != LifecycleDecision.Accept)
         {
-            return Reject(command.TenantId, command.WorkItemId, from, nameof(CreateWorkItem));
+            return Reject(command.TenantId, command.WorkItemId, from, outcome.AttemptedAct);
         }
 
         if (command.Expiry is not null && !command.Expiry.IsValidFor(command.TenantId, command.WorkItemId))
         {
-            return Reject(command.TenantId, command.WorkItemId, from, nameof(CreateWorkItem));
+            return Reject(command.TenantId, command.WorkItemId, from, outcome.AttemptedAct);
         }
 
         if (string.IsNullOrWhiteSpace(command.Obligation))
@@ -71,7 +73,7 @@ public static class WorkItemAggregate
             command.ConversationCorrelationId,
             command.Expiry);
 
-        return DomainResult.Success([created]);
+        return AcceptTransition(from, outcome, created);
     }
 
     public static DomainResult Handle(SpawnChild command, WorkItemState? state)
@@ -82,14 +84,13 @@ public static class WorkItemAggregate
         ArgumentNullException.ThrowIfNull(command.ChildWorkItemId);
 
         WorkItemStatus from = CurrentStatus(state);
-        if (!IsLive(from))
+        LifecycleOutcome outcome = WorkItemLifecycle.Decide(
+            from,
+            LifecycleAct.SpawnChild,
+            suspendParent: command.SuspendParentUntilChildCompletes);
+        if (outcome.Decision != LifecycleDecision.Accept)
         {
-            return Reject(command.TenantId, command.WorkItemId, from, nameof(SpawnChild));
-        }
-
-        if (command.SuspendParentUntilChildCompletes && from != WorkItemStatus.InProgress)
-        {
-            return Reject(command.TenantId, command.WorkItemId, from, nameof(SpawnChild));
+            return Reject(command.TenantId, command.WorkItemId, from, outcome.AttemptedAct);
         }
 
         if (string.IsNullOrWhiteSpace(command.Obligation))
@@ -127,7 +128,8 @@ public static class WorkItemAggregate
             return DomainResult.Rejection([treeValidation.Rejection!]);
         }
 
-        int eventCount = command.SuspendParentUntilChildCompletes ? 2 : 1;
+        bool suspendParent = outcome.Target != from && outcome.Target == WorkItemStatus.Suspended;
+        int eventCount = suspendParent ? 2 : 1;
         long sequence = NextSequence(state, eventCount);
         var spawned = new ChildSpawned(
             command.WorkItemId.Value,
@@ -140,22 +142,23 @@ public static class WorkItemAggregate
             command.Schedule,
             command.ExecutorBinding,
             command.ConversationCorrelationId,
-            command.SuspendParentUntilChildCompletes);
+            suspendParent);
 
-        if (!command.SuspendParentUntilChildCompletes)
+        if (!suspendParent)
         {
-            return DomainResult.Success([spawned]);
+            return AcceptTransition(from, outcome, spawned);
         }
 
-        return DomainResult.Success([
+        return AcceptTransition(
+            from,
+            outcome,
             spawned,
             new WorkItemSuspended(
                 command.WorkItemId.Value,
                 checked(sequence + 1),
                 command.TenantId,
                 command.WorkItemId,
-                [new AwaitCondition(command.ChildWorkItemId)]),
-        ]);
+                [new AwaitCondition(command.ChildWorkItemId)]));
     }
 
     public static DomainResult Handle(AssignWorkItem command, WorkItemState? state)
@@ -169,10 +172,12 @@ public static class WorkItemAggregate
         LifecycleOutcome outcome = WorkItemLifecycle.Decide(from, LifecycleAct.Assign);
         return outcome.Decision switch
         {
-            LifecycleDecision.Accept => DomainResult.Success([
-                new WorkItemAssigned(command.WorkItemId.Value, NextSequence(state), command.TenantId, command.WorkItemId, command.Binding)]),
+            LifecycleDecision.Accept => AcceptTransition(
+                from,
+                outcome,
+                new WorkItemAssigned(command.WorkItemId.Value, NextSequence(state), command.TenantId, command.WorkItemId, command.Binding)),
             LifecycleDecision.NoOp => DomainResult.NoOp(),
-            _ => Reject(command.TenantId, command.WorkItemId, from, nameof(LifecycleAct.Assign)),
+            _ => Reject(command.TenantId, command.WorkItemId, from, outcome.AttemptedAct),
         };
     }
 
@@ -186,10 +191,12 @@ public static class WorkItemAggregate
         LifecycleOutcome outcome = WorkItemLifecycle.Decide(from, LifecycleAct.Queue);
         return outcome.Decision switch
         {
-            LifecycleDecision.Accept => DomainResult.Success([
-                new WorkItemQueued(command.WorkItemId.Value, NextSequence(state), command.TenantId, command.WorkItemId)]),
+            LifecycleDecision.Accept => AcceptTransition(
+                from,
+                outcome,
+                new WorkItemQueued(command.WorkItemId.Value, NextSequence(state), command.TenantId, command.WorkItemId)),
             LifecycleDecision.NoOp => DomainResult.NoOp(),
-            _ => Reject(command.TenantId, command.WorkItemId, from, nameof(LifecycleAct.Queue)),
+            _ => Reject(command.TenantId, command.WorkItemId, from, outcome.AttemptedAct),
         };
     }
 
@@ -204,10 +211,12 @@ public static class WorkItemAggregate
         LifecycleOutcome outcome = WorkItemLifecycle.Decide(from, LifecycleAct.Claim);
         return outcome.Decision switch
         {
-            LifecycleDecision.Accept => DomainResult.Success([
-                new WorkItemClaimed(command.WorkItemId.Value, NextSequence(state), command.TenantId, command.WorkItemId, command.Binding)]),
+            LifecycleDecision.Accept => AcceptTransition(
+                from,
+                outcome,
+                new WorkItemClaimed(command.WorkItemId.Value, NextSequence(state), command.TenantId, command.WorkItemId, command.Binding)),
             LifecycleDecision.NoOp => DomainResult.NoOp(),
-            _ => Reject(command.TenantId, command.WorkItemId, from, nameof(LifecycleAct.Claim)),
+            _ => Reject(command.TenantId, command.WorkItemId, from, outcome.AttemptedAct),
         };
     }
 
@@ -218,18 +227,20 @@ public static class WorkItemAggregate
         ArgumentNullException.ThrowIfNull(command.WorkItemId);
 
         WorkItemStatus from = CurrentStatus(state);
+        LifecycleOutcome outcome = WorkItemLifecycle.Decide(from, LifecycleAct.Suspend);
         if (command.AwaitConditions is not { Count: > 0 } || command.AwaitConditions.Any(static condition => condition is null))
         {
-            return Reject(command.TenantId, command.WorkItemId, from, nameof(LifecycleAct.Suspend));
+            return Reject(command.TenantId, command.WorkItemId, from, outcome.AttemptedAct);
         }
 
-        LifecycleOutcome outcome = WorkItemLifecycle.Decide(from, LifecycleAct.Suspend);
         return outcome.Decision switch
         {
-            LifecycleDecision.Accept => DomainResult.Success([
-                new WorkItemSuspended(command.WorkItemId.Value, NextSequence(state), command.TenantId, command.WorkItemId, command.AwaitConditions)]),
+            LifecycleDecision.Accept => AcceptTransition(
+                from,
+                outcome,
+                new WorkItemSuspended(command.WorkItemId.Value, NextSequence(state), command.TenantId, command.WorkItemId, command.AwaitConditions)),
             LifecycleDecision.NoOp => DomainResult.NoOp(),
-            _ => Reject(command.TenantId, command.WorkItemId, from, nameof(LifecycleAct.Suspend)),
+            _ => Reject(command.TenantId, command.WorkItemId, from, outcome.AttemptedAct),
         };
     }
 
@@ -240,26 +251,19 @@ public static class WorkItemAggregate
         ArgumentNullException.ThrowIfNull(command.WorkItemId);
 
         WorkItemStatus from = CurrentStatus(state);
-        if (from == WorkItemStatus.InProgress
-            && command.AwaitCondition is not null
-            && command.AwaitCondition == state?.LastConsumedAwaitCondition)
-        {
-            return DomainResult.NoOp();
-        }
-
-        if (from == WorkItemStatus.Suspended
-            && (command.AwaitCondition is null || state?.AwaitConditions.Contains(command.AwaitCondition) != true))
-        {
-            return Reject(command.TenantId, command.WorkItemId, from, nameof(LifecycleAct.Resume));
-        }
-
-        LifecycleOutcome outcome = WorkItemLifecycle.Decide(from, LifecycleAct.Resume);
+        LifecycleOutcome outcome = WorkItemLifecycle.DecideResume(
+            from,
+            command.AwaitCondition,
+            state?.AwaitConditions,
+            state?.LastConsumedAwaitCondition);
         return outcome.Decision switch
         {
-            LifecycleDecision.Accept => DomainResult.Success([
-                new WorkItemResumed(command.WorkItemId.Value, NextSequence(state), command.TenantId, command.WorkItemId, command.AwaitCondition)]),
+            LifecycleDecision.Accept => AcceptTransition(
+                from,
+                outcome,
+                new WorkItemResumed(command.WorkItemId.Value, NextSequence(state), command.TenantId, command.WorkItemId, command.AwaitCondition)),
             LifecycleDecision.NoOp => DomainResult.NoOp(),
-            _ => Reject(command.TenantId, command.WorkItemId, from, nameof(LifecycleAct.Resume)),
+            _ => Reject(command.TenantId, command.WorkItemId, from, outcome.AttemptedAct),
         };
     }
 
@@ -273,10 +277,12 @@ public static class WorkItemAggregate
         LifecycleOutcome outcome = WorkItemLifecycle.Decide(from, LifecycleAct.Complete);
         return outcome.Decision switch
         {
-            LifecycleDecision.Accept => DomainResult.Success([
-                new WorkItemCompleted(command.WorkItemId.Value, NextSequence(state), command.TenantId, command.WorkItemId)]),
+            LifecycleDecision.Accept => AcceptTransition(
+                from,
+                outcome,
+                new WorkItemCompleted(command.WorkItemId.Value, NextSequence(state), command.TenantId, command.WorkItemId)),
             LifecycleDecision.NoOp => DomainResult.NoOp(),
-            _ => Reject(command.TenantId, command.WorkItemId, from, nameof(LifecycleAct.Complete)),
+            _ => Reject(command.TenantId, command.WorkItemId, from, outcome.AttemptedAct),
         };
     }
 
@@ -288,9 +294,10 @@ public static class WorkItemAggregate
         ArgumentNullException.ThrowIfNull(command.Unit);
 
         WorkItemStatus from = CurrentStatus(state);
-        if (from != WorkItemStatus.InProgress)
+        LifecycleOutcome statusOutcome = WorkItemLifecycle.Decide(from, LifecycleAct.ReportProgress);
+        if (statusOutcome.Decision != LifecycleDecision.Accept)
         {
-            return Reject(command.TenantId, command.WorkItemId, from, nameof(ReportProgress));
+            return Reject(command.TenantId, command.WorkItemId, from, statusOutcome.AttemptedAct);
         }
 
         if (command.DoneDelta <= 0)
@@ -310,7 +317,11 @@ public static class WorkItemAggregate
         }
 
         WorkItemEffort updatedEffort = effort.Report(command.DoneDelta);
-        bool completes = updatedEffort.Remaining == 0;
+        LifecycleOutcome outcome = WorkItemLifecycle.Decide(
+            from,
+            LifecycleAct.ReportProgress,
+            completesWork: updatedEffort.Remaining == 0);
+        bool completes = outcome.Target == WorkItemStatus.Completed;
         int eventCount = completes ? 2 : 1;
         long progressSequence = NextSequence(state, eventCount);
         var progressReported = new ProgressReported(
@@ -324,13 +335,14 @@ public static class WorkItemAggregate
 
         if (completes)
         {
-            return DomainResult.Success([
+            return AcceptTransition(
+                from,
+                outcome,
                 progressReported,
-                new WorkItemCompleted(command.WorkItemId.Value, checked(progressSequence + 1), command.TenantId, command.WorkItemId),
-            ]);
+                new WorkItemCompleted(command.WorkItemId.Value, checked(progressSequence + 1), command.TenantId, command.WorkItemId));
         }
 
-        return DomainResult.Success([progressReported]);
+        return AcceptTransition(from, outcome, progressReported);
     }
 
     public static DomainResult Handle(ReEstimate command, WorkItemState? state)
@@ -341,9 +353,10 @@ public static class WorkItemAggregate
         ArgumentNullException.ThrowIfNull(command.Unit);
 
         WorkItemStatus from = CurrentStatus(state);
-        if (!IsLive(from))
+        LifecycleOutcome outcome = WorkItemLifecycle.Decide(from, LifecycleAct.ReEstimate);
+        if (outcome.Decision != LifecycleDecision.Accept)
         {
-            return Reject(command.TenantId, command.WorkItemId, from, nameof(ReEstimate));
+            return Reject(command.TenantId, command.WorkItemId, from, outcome.AttemptedAct);
         }
 
         if (command.Estimated < 0)
@@ -357,7 +370,9 @@ public static class WorkItemAggregate
             return RejectReEstimate(command.TenantId, command.WorkItemId, "Re-estimate unit must match the established effort unit.");
         }
 
-        return DomainResult.Success([
+        return AcceptTransition(
+            from,
+            outcome,
             new ReEstimated(
                 command.WorkItemId.Value,
                 NextSequence(state),
@@ -365,8 +380,7 @@ public static class WorkItemAggregate
                 command.WorkItemId,
                 command.Estimated,
                 command.Unit,
-                command.Note),
-        ]);
+                command.Note));
     }
 
     public static DomainResult Handle(RescheduleWorkItem command, WorkItemState? state)
@@ -377,17 +391,20 @@ public static class WorkItemAggregate
         ArgumentNullException.ThrowIfNull(command.Schedule);
 
         WorkItemStatus from = CurrentStatus(state);
-        if (!IsLive(from))
+        LifecycleOutcome outcome = WorkItemLifecycle.Decide(from, LifecycleAct.RescheduleWorkItem);
+        if (outcome.Decision != LifecycleDecision.Accept)
         {
-            return Reject(command.TenantId, command.WorkItemId, from, nameof(RescheduleWorkItem));
+            return Reject(command.TenantId, command.WorkItemId, from, outcome.AttemptedAct);
         }
 
         if (!WorkItemExpirySchedule.IsValidReplacement(state?.Expiry, command.Expiry, command.TenantId, command.WorkItemId))
         {
-            return Reject(command.TenantId, command.WorkItemId, from, nameof(RescheduleWorkItem));
+            return Reject(command.TenantId, command.WorkItemId, from, outcome.AttemptedAct);
         }
 
-        return DomainResult.Success([
+        return AcceptTransition(
+            from,
+            outcome,
             new WorkItemRescheduled(
                 command.WorkItemId.Value,
                 NextSequence(state),
@@ -395,8 +412,7 @@ public static class WorkItemAggregate
                 command.WorkItemId,
                 command.Schedule,
                 command.Note,
-                command.Expiry),
-        ]);
+                command.Expiry));
     }
 
     public static DomainResult Handle(LinkConversation command, WorkItemState? state)
@@ -426,19 +442,21 @@ public static class WorkItemAggregate
         }
 
         WorkItemStatus from = CurrentStatus(state);
-        if (!IsLive(from))
+        LifecycleOutcome outcome = WorkItemLifecycle.Decide(from, LifecycleAct.LinkConversation);
+        if (outcome.Decision != LifecycleDecision.Accept)
         {
-            return Reject(command.TenantId, command.WorkItemId, from, nameof(LinkConversation));
+            return Reject(command.TenantId, command.WorkItemId, from, outcome.AttemptedAct);
         }
 
-        return DomainResult.Success([
+        return AcceptTransition(
+            from,
+            outcome,
             new ConversationLinked(
                 command.WorkItemId.Value,
                 NextSequence(state),
                 command.TenantId,
                 command.WorkItemId,
-                command.ConversationCorrelationId),
-        ]);
+                command.ConversationCorrelationId));
     }
 
     public static DomainResult Handle(CancelWorkItem command, WorkItemState? state)
@@ -451,10 +469,12 @@ public static class WorkItemAggregate
         LifecycleOutcome outcome = WorkItemLifecycle.Decide(from, LifecycleAct.Cancel);
         return outcome.Decision switch
         {
-            LifecycleDecision.Accept => DomainResult.Success([
-                new WorkItemCancelled(command.WorkItemId.Value, NextSequence(state), command.TenantId, command.WorkItemId)]),
+            LifecycleDecision.Accept => AcceptTransition(
+                from,
+                outcome,
+                new WorkItemCancelled(command.WorkItemId.Value, NextSequence(state), command.TenantId, command.WorkItemId)),
             LifecycleDecision.NoOp => DomainResult.NoOp(),
-            _ => Reject(command.TenantId, command.WorkItemId, from, nameof(LifecycleAct.Cancel)),
+            _ => Reject(command.TenantId, command.WorkItemId, from, outcome.AttemptedAct),
         };
     }
 
@@ -468,10 +488,17 @@ public static class WorkItemAggregate
         LifecycleOutcome outcome = WorkItemLifecycle.Decide(from, LifecycleAct.Reject, command.Requeue);
         return outcome.Decision switch
         {
-            LifecycleDecision.Accept => DomainResult.Success([
-                new WorkItemRejected(command.WorkItemId.Value, NextSequence(state), command.TenantId, command.WorkItemId, command.Requeue)]),
+            LifecycleDecision.Accept => AcceptTransition(
+                from,
+                outcome,
+                new WorkItemRejected(
+                    command.WorkItemId.Value,
+                    NextSequence(state),
+                    command.TenantId,
+                    command.WorkItemId,
+                    Requeue: outcome.Target == WorkItemStatus.Queued)),
             LifecycleDecision.NoOp => DomainResult.NoOp(),
-            _ => Reject(command.TenantId, command.WorkItemId, from, nameof(LifecycleAct.Reject)),
+            _ => Reject(command.TenantId, command.WorkItemId, from, outcome.AttemptedAct),
         };
     }
 
@@ -492,10 +519,12 @@ public static class WorkItemAggregate
         LifecycleOutcome outcome = WorkItemLifecycle.Decide(from, LifecycleAct.Expire);
         return outcome.Decision switch
         {
-            LifecycleDecision.Accept => DomainResult.Success([
-                new WorkItemExpired(command.WorkItemId.Value, NextSequence(state), command.TenantId, command.WorkItemId, command.ExpiryWitness)]),
+            LifecycleDecision.Accept => AcceptTransition(
+                from,
+                outcome,
+                new WorkItemExpired(command.WorkItemId.Value, NextSequence(state), command.TenantId, command.WorkItemId, command.ExpiryWitness)),
             LifecycleDecision.NoOp => DomainResult.NoOp(),
-            _ => Reject(command.TenantId, command.WorkItemId, from, nameof(LifecycleAct.Expire)),
+            _ => Reject(command.TenantId, command.WorkItemId, from, outcome.AttemptedAct),
         };
     }
 
@@ -508,18 +537,23 @@ public static class WorkItemAggregate
         EnsureEstablishedIdentityMatches(command.TenantId, command.WorkItemId, state);
         WorkItemStatus from = CurrentStatus(state);
         if (command.ExpiryWitness is not null)
+        {
             return Reject(command.TenantId, command.WorkItemId, from, nameof(ExpireWorkItem));
+        }
+
         LifecycleOutcome outcome = WorkItemLifecycle.Decide(from, LifecycleAct.Expire);
         return outcome.Decision switch
         {
-            LifecycleDecision.Accept => DomainResult.Success([
-                new WorkItemExpired(command.WorkItemId.Value, NextSequence(state), command.TenantId, command.WorkItemId)]),
+            LifecycleDecision.Accept => AcceptTransition(
+                from,
+                outcome,
+                new WorkItemExpired(command.WorkItemId.Value, NextSequence(state), command.TenantId, command.WorkItemId)),
             LifecycleDecision.NoOp => DomainResult.NoOp(),
-            _ => Reject(command.TenantId, command.WorkItemId, from, nameof(ExpireWorkItem)),
+            _ => Reject(command.TenantId, command.WorkItemId, from, outcome.AttemptedAct),
         };
     }
 
-    // "Not created" (null state or the Unknown pre-creation sentinel) rejects every lifecycle command.
+    // "Not created" (null state or the Unknown pre-creation sentinel) accepts only CreateWorkItem and rejects every other command.
     private static WorkItemStatus CurrentStatus(WorkItemState? state)
         => state?.Status ?? WorkItemStatus.Unknown;
 
@@ -537,12 +571,14 @@ public static class WorkItemAggregate
         return checked(current + 1);
     }
 
-    private static bool IsLive(WorkItemStatus status)
-        => status is WorkItemStatus.Created
-            or WorkItemStatus.Assigned
-            or WorkItemStatus.Queued
-            or WorkItemStatus.InProgress
-            or WorkItemStatus.Suspended;
+    private static DomainResult AcceptTransition(
+        WorkItemStatus from,
+        LifecycleOutcome outcome,
+        params IEventPayload[] events)
+    {
+        WorkItemLifecycle.VerifyEmittedTarget(from, outcome, events);
+        return DomainResult.Success(events);
+    }
 
     private static void EnsureEstablishedIdentityMatches(TenantId tenantId, WorkItemId workItemId, WorkItemState? state)
     {

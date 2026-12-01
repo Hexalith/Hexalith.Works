@@ -1,4 +1,7 @@
+using System.Text.Json;
+
 using Hexalith.EventStore.Contracts.Events;
+using Hexalith.EventStore.Contracts.Reminders;
 using Hexalith.EventStore.Contracts.Results;
 using Hexalith.Works.Contracts.Commands;
 using Hexalith.Works.Contracts.Events;
@@ -516,6 +519,486 @@ public sealed class WorkItemLifecycleTests
         assigned.Sequence.ShouldBe(before + 1);
     }
 
+    [Fact]
+    public void Policy_driven_ten_status_matrix_matches_all_fifteen_acts_and_replays_to_outcome_target()
+    {
+        WorkItemStatus[] allStatuses = Enum.GetValues<WorkItemStatus>();
+        allStatuses.Length.ShouldBe(10);
+
+        LifecycleAct[] allActs = Enum.GetValues<LifecycleAct>();
+        allActs.Length.ShouldBe(15);
+
+        foreach (WorkItemStatus from in allStatuses)
+        {
+            foreach (LifecycleAct act in allActs)
+            {
+                // Exercise all flag combinations relevant to the act.
+                (bool Requeue, bool SuspendParent, bool CompletesWork)[] variants = act switch
+                {
+                    LifecycleAct.Reject => [(true, false, false), (false, false, false)],
+                    LifecycleAct.SpawnChild => [(true, false, false), (true, true, false)],
+                    LifecycleAct.ReportProgress => [(true, false, false), (true, false, true)],
+                    _ => [(true, false, false)],
+                };
+
+                foreach ((bool requeue, bool suspendParent, bool completesWork) in variants)
+                {
+                    // For Unknown, verify both null state and default WorkItemState().
+                    WorkItemState?[] initialStates = from == WorkItemStatus.Unknown
+                        ? [null, new WorkItemState()]
+                        : [BuildEstimatedState(from)];
+
+                    foreach (WorkItemState? state in initialStates)
+                    {
+                        long sequenceBefore = state?.Sequence ?? 0;
+                        LifecycleOutcome expected = WorkItemLifecycle.Decide(from, act, requeue, suspendParent, completesWork);
+
+                        DomainResult result = InvokeCatalogAct(act, state, requeue, suspendParent, completesWork);
+
+                        AssertPolicyParity(from, act, expected, result, state, sequenceBefore);
+                    }
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void Delegated_cascade_expiry_matches_lifecycle_policy_across_all_ten_statuses_and_preserves_witness_rejection_label()
+    {
+        foreach (WorkItemStatus from in Enum.GetValues<WorkItemStatus>())
+        {
+            WorkItemState? state = from == WorkItemStatus.Unknown
+                ? null
+                : WorkItemStateBuilder.InStatus(from, Tenant, Item);
+            long sequenceBefore = state?.Sequence ?? 0;
+            LifecycleOutcome expected = WorkItemLifecycle.Decide(from, LifecycleAct.Expire);
+
+            DomainResult result = WorkItemAggregate.HandleDelegatedCascadeExpiry(new ExpireWorkItem(Tenant, Item), state);
+
+            AssertPolicyParity(from, LifecycleAct.Expire, expected, result, state, sequenceBefore);
+        }
+
+        // Witness rejections in both Handle(ExpireWorkItem) and HandleDelegatedCascadeExpiry retain "ExpireWorkItem".
+        DateTimeOffset due = new(2026, 10, 1, 12, 0, 0, TimeSpan.Zero);
+        WorkItemExpirySchedule witness = new(
+            due,
+            ReminderIdentityCodec.ComputeScheduleToken(Tenant.Value, Item.Value, due, 1),
+            1);
+
+        WorkItemState created = Created();
+        DomainResult directWitnessReject = WorkItemAggregate.Handle(new ExpireWorkItem(Tenant, Item, witness), created);
+        directWitnessReject.IsRejection.ShouldBeTrue();
+        WorkItemTransitionRejected directRejection = directWitnessReject.Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemTransitionRejected>();
+        directRejection.FromStatus.ShouldBe(WorkItemStatus.Created);
+        directRejection.AttemptedAct.ShouldBe(nameof(ExpireWorkItem));
+
+        DomainResult cascadeWitnessReject = WorkItemAggregate.HandleDelegatedCascadeExpiry(new ExpireWorkItem(Tenant, Item, witness), created);
+        cascadeWitnessReject.IsRejection.ShouldBeTrue();
+        WorkItemTransitionRejected cascadeRejection = cascadeWitnessReject.Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemTransitionRejected>();
+        cascadeRejection.FromStatus.ShouldBe(WorkItemStatus.Created);
+        cascadeRejection.AttemptedAct.ShouldBe(nameof(ExpireWorkItem));
+    }
+
+    [Fact]
+    public void Rejection_labels_for_all_fifteen_acts_match_durable_v1_contract()
+    {
+        Dictionary<LifecycleAct, string> expectedLabels = new()
+        {
+            [LifecycleAct.Assign] = "Assign",
+            [LifecycleAct.Queue] = "Queue",
+            [LifecycleAct.Claim] = "Claim",
+            [LifecycleAct.Suspend] = "Suspend",
+            [LifecycleAct.Resume] = "Resume",
+            [LifecycleAct.Complete] = "Complete",
+            [LifecycleAct.Cancel] = "Cancel",
+            [LifecycleAct.Reject] = "Reject",
+            [LifecycleAct.Expire] = "Expire",
+            [LifecycleAct.CreateWorkItem] = nameof(CreateWorkItem),
+            [LifecycleAct.SpawnChild] = nameof(SpawnChild),
+            [LifecycleAct.ReportProgress] = nameof(ReportProgress),
+            [LifecycleAct.ReEstimate] = nameof(ReEstimate),
+            [LifecycleAct.RescheduleWorkItem] = nameof(RescheduleWorkItem),
+            [LifecycleAct.LinkConversation] = nameof(LinkConversation),
+        };
+
+        expectedLabels.Count.ShouldBe(Enum.GetValues<LifecycleAct>().Length);
+
+        foreach ((LifecycleAct act, string expectedLabel) in expectedLabels)
+        {
+            WorkItemLifecycle.RejectionLabel(act).ShouldBe(expectedLabel);
+        }
+
+        Should.Throw<ArgumentOutOfRangeException>(() => WorkItemLifecycle.RejectionLabel((LifecycleAct)999));
+    }
+
+    [Theory]
+    [InlineData(WorkItemStatus.Unknown)]
+    [InlineData(WorkItemStatus.Created)]
+    [InlineData(WorkItemStatus.Assigned)]
+    [InlineData(WorkItemStatus.Queued)]
+    [InlineData(WorkItemStatus.Suspended)]
+    [InlineData(WorkItemStatus.Completed)]
+    [InlineData(WorkItemStatus.Cancelled)]
+    [InlineData(WorkItemStatus.Rejected)]
+    [InlineData(WorkItemStatus.Expired)]
+    public void ReportProgress_from_non_in_progress_rejects_status_before_delta_effort_and_unit_validation(WorkItemStatus from)
+    {
+        WorkItemState? state = from == WorkItemStatus.Unknown
+            ? null
+            : WorkItemStateBuilder.InStatus(from, Tenant, Item);
+        long sequenceBefore = state?.Sequence ?? 0;
+
+        // Invalid DoneDelta (<= 0), no established effort, and arbitrary unit — status rejection must win.
+        DomainResult result = WorkItemAggregate.Handle(
+            new ReportProgress(Tenant, Item, DoneDelta: 0m, new Unit("point")),
+            state);
+
+        result.IsRejection.ShouldBeTrue();
+        WorkItemTransitionRejected rejection = result.Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemTransitionRejected>();
+        rejection.FromStatus.ShouldBe(from);
+        rejection.AttemptedAct.ShouldBe(nameof(ReportProgress));
+        (state?.Sequence ?? 0).ShouldBe(sequenceBefore);
+    }
+
+    [Fact]
+    public void VerifyEmittedTarget_rejects_target_mismatch_empty_batch_non_accept_outcome_and_rejection_payloads()
+    {
+        var progressEvent = new ProgressReported(Item.Value, 4, Tenant, Item, 8m, new Unit("hour"));
+        var nonRequeueRejectEvent = new WorkItemRejected(Item.Value, 3, Tenant, Item, Requeue: false);
+        var transitionRejection = new WorkItemTransitionRejected(Tenant, Item, WorkItemStatus.Created, "Claim");
+
+        // Mismatched target: ReportProgress expected Completed but omitted WorkItemCompleted.
+        LifecycleOutcome completingOutcome = WorkItemLifecycle.Decide(WorkItemStatus.InProgress, LifecycleAct.ReportProgress, completesWork: true);
+        Should.Throw<InvalidOperationException>(() =>
+            WorkItemLifecycle.VerifyEmittedTarget(WorkItemStatus.InProgress, completingOutcome, [progressEvent]));
+
+        // Mismatched target: Reject(requeue:true) expected Queued but emitted Requeue=false (Rejected).
+        LifecycleOutcome requeueOutcome = WorkItemLifecycle.Decide(WorkItemStatus.Assigned, LifecycleAct.Reject, requeue: true);
+        Should.Throw<InvalidOperationException>(() =>
+            WorkItemLifecycle.VerifyEmittedTarget(WorkItemStatus.Assigned, requeueOutcome, [nonRequeueRejectEvent]));
+
+        // Non-Accept outcome cannot be verified as accepted.
+        LifecycleOutcome rejectOutcome = WorkItemLifecycle.Decide(WorkItemStatus.Created, LifecycleAct.Claim);
+        Should.Throw<InvalidOperationException>(() =>
+            WorkItemLifecycle.VerifyEmittedTarget(WorkItemStatus.Created, rejectOutcome, [progressEvent]));
+
+        // Empty batch fails closed.
+        Should.Throw<InvalidOperationException>(() =>
+            WorkItemLifecycle.VerifyEmittedTarget(WorkItemStatus.Assigned, requeueOutcome, []));
+
+        // Rejection payload mixed into accepted batch fails closed.
+        Should.Throw<InvalidOperationException>(() =>
+            WorkItemLifecycle.VerifyEmittedTarget(WorkItemStatus.Assigned, requeueOutcome, [transitionRejection]));
+
+        // NoOp outcome cannot be verified as accepted.
+        LifecycleOutcome noOpOutcome = WorkItemLifecycle.Decide(WorkItemStatus.Completed, LifecycleAct.Complete);
+        Should.Throw<InvalidOperationException>(() =>
+            WorkItemLifecycle.VerifyEmittedTarget(WorkItemStatus.Completed, noOpOutcome, [progressEvent]));
+
+        // default(LifecycleOutcome) fails closed (Decision == Reject).
+        LifecycleOutcome defaultOutcome = default;
+        defaultOutcome.Decision.ShouldBe(LifecycleDecision.Reject);
+        Should.Throw<InvalidOperationException>(() =>
+            WorkItemLifecycle.VerifyEmittedTarget(WorkItemStatus.Created, defaultOutcome, [progressEvent]));
+
+        // Forged Accept outcomes with invalid target or blank AttemptedAct fail closed.
+        Should.Throw<InvalidOperationException>(() =>
+            WorkItemLifecycle.VerifyEmittedTarget(
+                WorkItemStatus.Created,
+                new LifecycleOutcome(LifecycleDecision.Accept, WorkItemStatus.Unknown, "Assign"),
+                [progressEvent]));
+        Should.Throw<InvalidOperationException>(() =>
+            WorkItemLifecycle.VerifyEmittedTarget(
+                WorkItemStatus.Created,
+                new LifecycleOutcome(LifecycleDecision.Accept, (WorkItemStatus)999, "Assign"),
+                [progressEvent]));
+        Should.Throw<InvalidOperationException>(() =>
+            WorkItemLifecycle.VerifyEmittedTarget(
+                WorkItemStatus.Created,
+                new LifecycleOutcome(LifecycleDecision.Accept, WorkItemStatus.Assigned, " "),
+                [new WorkItemAssigned(Item.Value, 2, Tenant, Item, Binding)]));
+
+        // Null events collection and null element inside events fail closed.
+        Should.Throw<ArgumentNullException>(() =>
+            WorkItemLifecycle.VerifyEmittedTarget(WorkItemStatus.Assigned, requeueOutcome, null!));
+        Should.Throw<InvalidOperationException>(() =>
+            WorkItemLifecycle.VerifyEmittedTarget(WorkItemStatus.Assigned, requeueOutcome, [null!]));
+
+        // SpawnChild target mismatches fail closed.
+        var childId = new WorkItemId("child-verify");
+        var childSpawned = new ChildSpawned(Item.Value, 4, Tenant, Item, childId, new Obligation("child"), SuspendParentUntilChildCompletes: true);
+        var parentSuspended = new WorkItemSuspended(Item.Value, 5, Tenant, Item, [new AwaitCondition(childId)]);
+        LifecycleOutcome spawnSuspendOutcome = WorkItemLifecycle.Decide(WorkItemStatus.InProgress, LifecycleAct.SpawnChild, suspendParent: true);
+        LifecycleOutcome spawnStayOutcome = WorkItemLifecycle.Decide(WorkItemStatus.InProgress, LifecycleAct.SpawnChild, suspendParent: false);
+        Should.Throw<InvalidOperationException>(() =>
+            WorkItemLifecycle.VerifyEmittedTarget(WorkItemStatus.InProgress, spawnSuspendOutcome, [childSpawned]));
+        Should.Throw<InvalidOperationException>(() =>
+            WorkItemLifecycle.VerifyEmittedTarget(WorkItemStatus.InProgress, spawnStayOutcome, [childSpawned, parentSuspended]));
+
+        // Valid 2-event batches satisfy VerifyEmittedTarget without throwing.
+        var completed = new WorkItemCompleted(Item.Value, 5, Tenant, Item);
+        Should.NotThrow(() =>
+            WorkItemLifecycle.VerifyEmittedTarget(WorkItemStatus.InProgress, completingOutcome, [progressEvent, completed]));
+        Should.NotThrow(() =>
+            WorkItemLifecycle.VerifyEmittedTarget(WorkItemStatus.InProgress, spawnSuspendOutcome, [childSpawned, parentSuspended]));
+    }
+
+    [Fact]
+    public void LifecycleOutcome_defaults_fail_closed_and_factories_reject_invalid_arguments()
+    {
+        default(LifecycleDecision).ShouldBe(LifecycleDecision.Reject);
+        default(LifecycleOutcome).Decision.ShouldBe(LifecycleDecision.Reject);
+
+        Should.Throw<ArgumentOutOfRangeException>(() => LifecycleOutcome.Accept(WorkItemStatus.Unknown, "Assign"));
+        Should.Throw<ArgumentOutOfRangeException>(() => LifecycleOutcome.Accept((WorkItemStatus)999, "Assign"));
+
+        foreach (string? badLabel in new[] { null, "", "   " })
+        {
+            Should.Throw<ArgumentException>(() => LifecycleOutcome.Accept(WorkItemStatus.Assigned, badLabel!));
+            Should.Throw<ArgumentException>(() => LifecycleOutcome.Reject(badLabel!));
+            Should.Throw<ArgumentException>(() => LifecycleOutcome.NoOp(badLabel!));
+        }
+    }
+
+    [Fact]
+    public void Undefined_status_value_fails_closed_for_all_fifteen_acts_and_resume()
+    {
+        const WorkItemStatus undefinedStatus = (WorkItemStatus)999;
+
+        foreach (LifecycleAct act in Enum.GetValues<LifecycleAct>())
+        {
+            LifecycleOutcome outcome = WorkItemLifecycle.Decide(undefinedStatus, act);
+            outcome.Decision.ShouldBe(LifecycleDecision.Reject);
+            outcome.Target.ShouldBe(WorkItemStatus.Unknown);
+            outcome.AttemptedAct.ShouldBe(WorkItemLifecycle.RejectionLabel(act));
+        }
+
+        LifecycleOutcome resumeOutcome = WorkItemLifecycle.DecideResume(
+            undefinedStatus,
+            ResumeSignal,
+            [ResumeSignal],
+            ResumeSignal);
+        resumeOutcome.Decision.ShouldBe(LifecycleDecision.Reject);
+        resumeOutcome.AttemptedAct.ShouldBe("Resume");
+    }
+
+    [Theory]
+    [InlineData(WorkItemStatus.Created)]
+    [InlineData(WorkItemStatus.Assigned)]
+    [InlineData(WorkItemStatus.Queued)]
+    [InlineData(WorkItemStatus.Suspended)]
+    [InlineData(WorkItemStatus.Completed)]
+    [InlineData(WorkItemStatus.Cancelled)]
+    [InlineData(WorkItemStatus.Rejected)]
+    [InlineData(WorkItemStatus.Expired)]
+    public void ReportProgress_from_non_in_progress_with_established_effort_and_valid_delta_rejects_status_before_unit_mismatch(WorkItemStatus from)
+    {
+        WorkItemState state = BuildEstimatedState(from);
+        long sequenceBefore = state.Sequence;
+
+        // Valid positive delta and established "hour" effort, but mismatched "point" unit — status rejection must still win.
+        DomainResult result = WorkItemAggregate.Handle(
+            new ReportProgress(Tenant, Item, DoneDelta: 2m, new Unit("point")),
+            state);
+
+        result.IsRejection.ShouldBeTrue();
+        WorkItemTransitionRejected rejection = result.Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemTransitionRejected>();
+        rejection.FromStatus.ShouldBe(from);
+        rejection.AttemptedAct.ShouldBe(nameof(ReportProgress));
+        state.Sequence.ShouldBe(sequenceBefore);
+    }
+
+    [Fact]
+    public void TryResolveAttemptedAct_maps_canonical_labels_historical_aliases_and_rejects_unknown_or_null()
+    {
+        // Every canonical label resolves to its exact LifecycleAct.
+        foreach (LifecycleAct act in Enum.GetValues<LifecycleAct>())
+        {
+            string canonical = WorkItemLifecycle.RejectionLabel(act);
+            WorkItemLifecycle.TryResolveAttemptedAct(canonical, out LifecycleAct resolved).ShouldBeTrue();
+            resolved.ShouldBe(act);
+        }
+
+        // Every historical command-name alias resolves without rewriting history.
+        (string Alias, LifecycleAct Expected)[] aliases =
+        [
+            (nameof(AssignWorkItem), LifecycleAct.Assign),
+            (nameof(QueueWorkItem), LifecycleAct.Queue),
+            (nameof(ClaimWorkItem), LifecycleAct.Claim),
+            (nameof(SuspendWorkItem), LifecycleAct.Suspend),
+            (nameof(ResumeWorkItem), LifecycleAct.Resume),
+            (nameof(CompleteWorkItem), LifecycleAct.Complete),
+            (nameof(CancelWorkItem), LifecycleAct.Cancel),
+            (nameof(RejectWorkItem), LifecycleAct.Reject),
+            (nameof(ExpireWorkItem), LifecycleAct.Expire),
+        ];
+
+        foreach ((string alias, LifecycleAct expected) in aliases)
+        {
+            WorkItemLifecycle.TryResolveAttemptedAct(alias, out LifecycleAct resolved).ShouldBeTrue();
+            resolved.ShouldBe(expected);
+        }
+
+        // Unknown, empty, whitespace, wrong casing, and null return false.
+        string?[] invalidInputs = [null, "", "   ", "Unknown", "HandoffWorkItem", "assign", "expire"];
+        foreach (string? invalid in invalidInputs)
+        {
+            WorkItemLifecycle.TryResolveAttemptedAct(invalid, out _).ShouldBeFalse();
+        }
+
+        // Historical JSON payloads carrying command-name aliases stay readable verbatim and resolve additively.
+        var jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        foreach ((string alias, LifecycleAct expected) in new[] { ("AssignWorkItem", LifecycleAct.Assign), ("ExpireWorkItem", LifecycleAct.Expire) })
+        {
+            string historicalJson = $$"""
+                {
+                  "tenantId": { "value": "{{Tenant.Value}}" },
+                  "workItemId": { "value": "{{Item.Value}}" },
+                  "fromStatus": "Completed",
+                  "attemptedAct": "{{alias}}"
+                }
+                """;
+            WorkItemTransitionRejected deserialized = JsonSerializer
+                .Deserialize<WorkItemTransitionRejected>(historicalJson, jsonOptions)
+                .ShouldNotBeNull();
+            deserialized.AttemptedAct.ShouldBe(alias);
+            WorkItemLifecycle.TryResolveAttemptedAct(deserialized.AttemptedAct, out LifecycleAct resolved).ShouldBeTrue();
+            resolved.ShouldBe(expected);
+        }
+    }
+
+    private static WorkItemState BuildEstimatedState(WorkItemStatus status)
+    {
+        var seeded = new WorkItemState();
+        if (status == WorkItemStatus.Unknown)
+        {
+            return seeded;
+        }
+
+        seeded.Apply(new WorkItemCreated(
+            Item.Value,
+            1,
+            Tenant,
+            Item,
+            new Obligation("Policy matrix work item"),
+            new WorkItemEffort(8m, new Unit("hour"))));
+
+        long seq = 1;
+        switch (status)
+        {
+            case WorkItemStatus.Created:
+                break;
+            case WorkItemStatus.Assigned:
+                seeded.Apply(new WorkItemAssigned(Item.Value, ++seq, Tenant, Item, Binding));
+                break;
+            case WorkItemStatus.Queued:
+                seeded.Apply(new WorkItemQueued(Item.Value, ++seq, Tenant, Item));
+                break;
+            case WorkItemStatus.InProgress:
+                seeded.Apply(new WorkItemAssigned(Item.Value, ++seq, Tenant, Item, Binding));
+                seeded.Apply(new WorkItemClaimed(Item.Value, ++seq, Tenant, Item, Binding));
+                break;
+            case WorkItemStatus.Suspended:
+                seeded.Apply(new WorkItemAssigned(Item.Value, ++seq, Tenant, Item, Binding));
+                seeded.Apply(new WorkItemClaimed(Item.Value, ++seq, Tenant, Item, Binding));
+                seeded.Apply(new WorkItemSuspended(Item.Value, ++seq, Tenant, Item, [ResumeSignal]));
+                break;
+            case WorkItemStatus.Completed:
+                seeded.Apply(new WorkItemAssigned(Item.Value, ++seq, Tenant, Item, Binding));
+                seeded.Apply(new WorkItemClaimed(Item.Value, ++seq, Tenant, Item, Binding));
+                seeded.Apply(new WorkItemCompleted(Item.Value, ++seq, Tenant, Item));
+                break;
+            case WorkItemStatus.Cancelled:
+                seeded.Apply(new WorkItemCancelled(Item.Value, ++seq, Tenant, Item));
+                break;
+            case WorkItemStatus.Rejected:
+                seeded.Apply(new WorkItemAssigned(Item.Value, ++seq, Tenant, Item, Binding));
+                seeded.Apply(new WorkItemRejected(Item.Value, ++seq, Tenant, Item, Requeue: false));
+                break;
+            case WorkItemStatus.Expired:
+                seeded.Apply(new WorkItemExpired(Item.Value, ++seq, Tenant, Item));
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(status), status, "Unsupported status.");
+        }
+
+        return seeded;
+    }
+
+    private static DomainResult InvokeCatalogAct(
+        LifecycleAct act,
+        WorkItemState? state,
+        bool requeue,
+        bool suspendParent,
+        bool completesWork)
+        => act switch
+        {
+            LifecycleAct.CreateWorkItem => WorkItemAggregate.Handle(CreateCommand(), state),
+            LifecycleAct.SpawnChild => WorkItemAggregate.Handle(
+                new SpawnChild(Tenant, Item, new WorkItemId("child-001"), "Spawned child", SuspendParentUntilChildCompletes: suspendParent),
+                state),
+            LifecycleAct.Assign => WorkItemAggregate.Handle(new AssignWorkItem(Tenant, Item, Binding), state),
+            LifecycleAct.Queue => WorkItemAggregate.Handle(new QueueWorkItem(Tenant, Item), state),
+            LifecycleAct.Claim => WorkItemAggregate.Handle(new ClaimWorkItem(Tenant, Item, Binding), state),
+            LifecycleAct.Suspend => WorkItemAggregate.Handle(SuspendCommand(), state),
+            LifecycleAct.Resume => WorkItemAggregate.Handle(ResumeCommand(), state),
+            LifecycleAct.Complete => WorkItemAggregate.Handle(new CompleteWorkItem(Tenant, Item), state),
+            LifecycleAct.ReportProgress => WorkItemAggregate.Handle(
+                new ReportProgress(Tenant, Item, completesWork ? 8m : 2m, new Unit("hour")),
+                state),
+            LifecycleAct.ReEstimate => WorkItemAggregate.Handle(new ReEstimate(Tenant, Item, 10m, new Unit("hour")), state),
+            LifecycleAct.RescheduleWorkItem => WorkItemAggregate.Handle(
+                new RescheduleWorkItem(Tenant, Item, new WorkItemSchedule(Priority.High)),
+                state),
+            LifecycleAct.LinkConversation => WorkItemAggregate.Handle(
+                new LinkConversation(Tenant, Item, new ConversationCorrelationId("conv-matrix-001")),
+                state),
+            LifecycleAct.Cancel => WorkItemAggregate.Handle(new CancelWorkItem(Tenant, Item), state),
+            LifecycleAct.Reject => WorkItemAggregate.Handle(new RejectWorkItem(Tenant, Item, requeue), state),
+            LifecycleAct.Expire => WorkItemAggregate.Handle(new ExpireWorkItem(Tenant, Item), state),
+            _ => throw new ArgumentOutOfRangeException(nameof(act), act, "Unhandled lifecycle act."),
+        };
+
+    private static void AssertPolicyParity(
+        WorkItemStatus from,
+        LifecycleAct act,
+        LifecycleOutcome expected,
+        DomainResult result,
+        WorkItemState? state,
+        long sequenceBefore)
+    {
+        switch (expected.Decision)
+        {
+            case LifecycleDecision.Accept:
+                result.IsSuccess.ShouldBeTrue($"({from}, {act}) should accept and target {expected.Target}.");
+                result.Events.ShouldNotBeEmpty();
+                WorkItemState replayTarget = state ?? new WorkItemState();
+                Replay(replayTarget, result);
+                replayTarget.Status.ShouldBe(expected.Target, $"({from}, {act}) replay status must match outcome.Target.");
+                replayTarget.Sequence.ShouldBe(sequenceBefore + result.Events.Count);
+                break;
+
+            case LifecycleDecision.Reject:
+                result.IsRejection.ShouldBeTrue($"({from}, {act}) should reject.");
+                WorkItemTransitionRejected rejection = result.Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemTransitionRejected>();
+                rejection.FromStatus.ShouldBe(from);
+                rejection.AttemptedAct.ShouldBe(expected.AttemptedAct);
+                (state?.Status ?? WorkItemStatus.Unknown).ShouldBe(from);
+                (state?.Sequence ?? 0).ShouldBe(sequenceBefore);
+                break;
+
+            case LifecycleDecision.NoOp:
+                result.IsNoOp.ShouldBeTrue($"({from}, {act}) should no-op.");
+                result.Events.ShouldBeEmpty();
+                (state?.Status ?? WorkItemStatus.Unknown).ShouldBe(from);
+                (state?.Sequence ?? 0).ShouldBe(sequenceBefore);
+                break;
+
+            default:
+                throw new ArgumentOutOfRangeException(nameof(expected));
+        }
+    }
+
     private static WorkItemState Created() => WorkItemStateBuilder.InStatus(WorkItemStatus.Created, Tenant, Item);
 
     private static WorkItemState Assigned() => WorkItemStateBuilder.InStatus(WorkItemStatus.Assigned, Tenant, Item);
@@ -625,11 +1108,16 @@ public sealed class WorkItemLifecycleTests
         switch (e)
         {
             case WorkItemCreated x: state.Apply(x); break;
+            case ChildSpawned x: state.Apply(x); break;
             case WorkItemAssigned x: state.Apply(x); break;
             case WorkItemQueued x: state.Apply(x); break;
             case WorkItemClaimed x: state.Apply(x); break;
             case WorkItemSuspended x: state.Apply(x); break;
             case WorkItemResumed x: state.Apply(x); break;
+            case ProgressReported x: state.Apply(x); break;
+            case ReEstimated x: state.Apply(x); break;
+            case WorkItemRescheduled x: state.Apply(x); break;
+            case ConversationLinked x: state.Apply(x); break;
             case WorkItemCompleted x: state.Apply(x); break;
             case WorkItemCancelled x: state.Apply(x); break;
             case WorkItemRejected x: state.Apply(x); break;

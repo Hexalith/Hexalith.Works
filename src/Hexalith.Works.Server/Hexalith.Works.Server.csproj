@@ -4,4 +4,9 @@
     <ProjectReference Include="..\Hexalith.Works.Contracts\Hexalith.Works.Contracts.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Hexalith.Works.UnitTests" />
+    <InternalsVisibleTo Include="Hexalith.Works.ArchitectureTests" />
+  </ItemGroup>
+
 </Project>

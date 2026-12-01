@@ -1,8 +1,10 @@
 using System.Globalization;
 using System.Text.Json;
 
+using Hexalith.EventStore.Contracts.Results;
 using Hexalith.Works.Contracts.Commands;
 using Hexalith.Works.Contracts.Events;
+using Hexalith.Works.Contracts.Events.Rejections;
 using Hexalith.Works.Contracts.State;
 using Hexalith.Works.Contracts.ValueObjects;
 using Hexalith.Works.Server.Aggregates;
@@ -112,6 +114,134 @@ public sealed class AwaitConditionSerializationContractFlowTests
         replay.Status.ShouldBe(WorkItemStatus.InProgress);
         replay.AwaitConditions.ShouldBeEmpty();
         replay.LastConsumedAwaitCondition.ShouldBe(AwaitCondition.DateReached(Instant));
+        replay.Sequence.ShouldBe(write.Sequence);
+    }
+
+    [Fact]
+    public void Ordered_duplicate_await_conditions_round_trip_through_json_without_deduplication()
+    {
+        WorkItemState write = InProgress();
+        WorkItemState replay = InProgress();
+        AwaitCondition a = AwaitCondition.ExternalSignal("trigger-a");
+        AwaitCondition b = AwaitCondition.DateReached(Instant);
+
+        WorkItemSuspended suspended = WorkItemAggregate
+            .Handle(new SuspendWorkItem(Tenant, Item, [a, b, a]), write)
+            .Events.Single().ShouldBeOfType<WorkItemSuspended>();
+        write.Apply(suspended);
+
+        WorkItemSuspended replayedEvent = RoundTrip(suspended);
+        replayedEvent.AwaitConditions.Count.ShouldBe(3);
+        replayedEvent.AwaitConditions.ShouldBe([a, b, a]);
+
+        replay.Apply(replayedEvent);
+        replay.Status.ShouldBe(WorkItemStatus.Suspended);
+        replay.AwaitConditions.Count.ShouldBe(3);
+        replay.AwaitConditions.ShouldBe([a, b, a]);
+        replay.Sequence.ShouldBe(write.Sequence);
+    }
+
+    [Fact]
+    public void Legacy_singular_await_condition_json_reads_as_one_member_and_resumes_cleanly()
+    {
+        WorkItemState replay = InProgress();
+        AwaitCondition legacyCondition = AwaitCondition.ChildCompleted(Child);
+        string conditionJson = JsonSerializer.Serialize(legacyCondition, JsonOptions);
+        string legacySuspendedJson = $$"""
+            {
+              "aggregateId": "{{Item.Value}}",
+              "sequence": 4,
+              "tenantId": { "value": "{{Tenant.Value}}" },
+              "workItemId": { "value": "{{Item.Value}}" },
+              "awaitCondition": {{conditionJson}}
+            }
+            """;
+
+        WorkItemSuspended legacySuspended = JsonSerializer
+            .Deserialize<WorkItemSuspended>(legacySuspendedJson, JsonOptions)
+            .ShouldNotBeNull();
+
+        legacySuspended.AwaitConditions.Count.ShouldBe(1);
+        legacySuspended.AwaitConditions.ShouldBe([legacyCondition]);
+
+        replay.Apply(legacySuspended);
+        replay.Status.ShouldBe(WorkItemStatus.Suspended);
+        replay.AwaitConditions.ShouldBe([legacyCondition]);
+
+        WorkItemResumed resumed = WorkItemAggregate
+            .Handle(new ResumeWorkItem(Tenant, Item, legacyCondition), replay)
+            .Events.Single().ShouldBeOfType<WorkItemResumed>();
+        WorkItemResumed resumedReplayed = RoundTrip(resumed);
+        replay.Apply(resumedReplayed);
+
+        replay.Status.ShouldBe(WorkItemStatus.InProgress);
+        replay.AwaitConditions.ShouldBeEmpty();
+        replay.LastConsumedAwaitCondition.ShouldBe(legacyCondition);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Competing_resumes_on_ordered_duplicate_conditions_converge_across_json_round_trip(bool resumeAFirst)
+    {
+        WorkItemState write = InProgress();
+        WorkItemState replay = InProgress();
+        AwaitCondition a = AwaitCondition.ExternalSignal("trigger-a");
+        AwaitCondition b = AwaitCondition.DateReached(Instant);
+        AwaitCondition winner = resumeAFirst ? a : b;
+        AwaitCondition loser = resumeAFirst ? b : a;
+
+        WorkItemSuspended suspended = WorkItemAggregate
+            .Handle(new SuspendWorkItem(Tenant, Item, [a, b, a]), write)
+            .Events.Single().ShouldBeOfType<WorkItemSuspended>();
+        write.Apply(suspended);
+        replay.Apply(RoundTrip(suspended));
+        replay.AwaitConditions.ShouldBe([a, b, a]);
+
+        WorkItemResumed resumed = WorkItemAggregate
+            .Handle(new ResumeWorkItem(Tenant, Item, winner), write)
+            .Events.Single().ShouldBeOfType<WorkItemResumed>();
+        write.Apply(resumed);
+
+        WorkItemResumed resumedReplayed = RoundTrip(resumed);
+        replay.Apply(resumedReplayed);
+
+        write.Status.ShouldBe(WorkItemStatus.InProgress);
+        write.AwaitConditions.ShouldBeEmpty();
+        write.LastConsumedAwaitCondition.ShouldBe(winner);
+        replay.Status.ShouldBe(write.Status);
+        replay.AwaitConditions.ShouldBe(write.AwaitConditions);
+        replay.LastConsumedAwaitCondition.ShouldBe(write.LastConsumedAwaitCondition);
+        replay.Sequence.ShouldBe(write.Sequence);
+        long sequenceAfterWinner = write.Sequence;
+
+        DomainResult writeRetryWinner = WorkItemAggregate.Handle(new ResumeWorkItem(Tenant, Item, winner), write);
+        writeRetryWinner.IsNoOp.ShouldBeTrue();
+        writeRetryWinner.Events.ShouldBeEmpty();
+
+        DomainResult replayRetryWinner = WorkItemAggregate.Handle(new ResumeWorkItem(Tenant, Item, winner), replay);
+        replayRetryWinner.IsNoOp.ShouldBeTrue();
+        replayRetryWinner.Events.ShouldBeEmpty();
+
+        DomainResult writeCompetingLoser = WorkItemAggregate.Handle(new ResumeWorkItem(Tenant, Item, loser), write);
+        writeCompetingLoser.IsRejection.ShouldBeTrue();
+        WorkItemTransitionRejected writeRejection = writeCompetingLoser.Events.Single().ShouldBeOfType<WorkItemTransitionRejected>();
+        writeRejection.FromStatus.ShouldBe(WorkItemStatus.InProgress);
+        writeRejection.AttemptedAct.ShouldBe("Resume");
+
+        DomainResult replayCompetingLoser = WorkItemAggregate.Handle(new ResumeWorkItem(Tenant, Item, loser), replay);
+        replayCompetingLoser.IsRejection.ShouldBeTrue();
+        WorkItemTransitionRejected replayRejection = replayCompetingLoser.Events.Single().ShouldBeOfType<WorkItemTransitionRejected>();
+        replayRejection.FromStatus.ShouldBe(WorkItemStatus.InProgress);
+        replayRejection.AttemptedAct.ShouldBe("Resume");
+
+        write.Status.ShouldBe(WorkItemStatus.InProgress);
+        write.AwaitConditions.ShouldBeEmpty();
+        write.LastConsumedAwaitCondition.ShouldBe(winner);
+        write.Sequence.ShouldBe(sequenceAfterWinner);
+        replay.Status.ShouldBe(write.Status);
+        replay.AwaitConditions.ShouldBe(write.AwaitConditions);
+        replay.LastConsumedAwaitCondition.ShouldBe(write.LastConsumedAwaitCondition);
         replay.Sequence.ShouldBe(write.Sequence);
     }
 

@@ -290,6 +290,161 @@ public sealed class WorkItemSuspendResumeTests
         state.Sequence.ShouldBe(sequenceBefore + 1);
     }
 
+    [Fact]
+    public void Suspend_with_empty_or_null_member_collection_is_rejected_without_burning_ordinal()
+    {
+        WorkItemState state = InProgress();
+        long sequenceBefore = state.Sequence;
+        AwaitCondition valid = AwaitCondition.ExternalSignal("valid-signal");
+
+        SuspendWorkItem[] invalidCommands =
+        [
+            new(Tenant, Item, (IReadOnlyList<AwaitCondition>?)null),
+            new(Tenant, Item, []),
+            new(Tenant, Item, [null!]),
+            new(Tenant, Item, [valid, null!]),
+        ];
+
+        foreach (SuspendWorkItem command in invalidCommands)
+        {
+            DomainResult result = WorkItemAggregate.Handle(command, state);
+
+            result.IsRejection.ShouldBeTrue();
+            WorkItemTransitionRejected rejection = result.Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemTransitionRejected>();
+            rejection.FromStatus.ShouldBe(WorkItemStatus.InProgress);
+            rejection.AttemptedAct.ShouldBe("Suspend");
+            state.Status.ShouldBe(WorkItemStatus.InProgress);
+            state.Sequence.ShouldBe(sequenceBefore);
+        }
+    }
+
+    [Fact]
+    public void Suspend_preserves_submitted_order_including_exact_duplicates_on_replay()
+    {
+        WorkItemState state = InProgress(estimated: 8m);
+        AwaitCondition a = AwaitCondition.ExternalSignal("trigger-a");
+        AwaitCondition b = AwaitCondition.DateReached(ResumeInstant);
+        AwaitCondition[] submitted = [a, b, a];
+        long sequenceBefore = state.Sequence;
+
+        DomainResult result = WorkItemAggregate.Handle(new SuspendWorkItem(Tenant, Item, submitted), state);
+
+        result.IsSuccess.ShouldBeTrue();
+        WorkItemSuspended suspended = result.Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemSuspended>();
+        suspended.AwaitConditions.Count.ShouldBe(3);
+        suspended.AwaitConditions.ShouldBe([a, b, a]);
+
+        state.Apply(suspended);
+        state.Status.ShouldBe(WorkItemStatus.Suspended);
+        state.AwaitConditions.Count.ShouldBe(3);
+        state.AwaitConditions.ShouldBe([a, b, a]);
+        state.Sequence.ShouldBe(sequenceBefore + 1);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Competing_resumes_on_duplicate_await_conditions_commit_first_winner_and_reject_later_other_trigger(bool resumeAFirst)
+    {
+        AwaitCondition a = AwaitCondition.ExternalSignal("trigger-a");
+        AwaitCondition b = AwaitCondition.DateReached(ResumeInstant);
+        AwaitCondition winner = resumeAFirst ? a : b;
+        AwaitCondition loser = resumeAFirst ? b : a;
+        WorkItemState state = Suspended(a, b, a);
+        state.AwaitConditions.ShouldBe([a, b, a]);
+        long sequenceBeforeResume = state.Sequence;
+
+        // First matching Resume wins, records the consumed condition, and clears all 3 members.
+        DomainResult firstResult = WorkItemAggregate.Handle(new ResumeWorkItem(Tenant, Item, winner), state);
+        firstResult.IsSuccess.ShouldBeTrue();
+        WorkItemResumed resumed = firstResult.Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemResumed>();
+        resumed.Sequence.ShouldBe(sequenceBeforeResume + 1);
+        resumed.ConsumedAwaitCondition.ShouldBe(winner);
+
+        state.Apply(resumed);
+        state.Status.ShouldBe(WorkItemStatus.InProgress);
+        state.AwaitConditions.ShouldBeEmpty();
+        state.LastConsumedAwaitCondition.ShouldBe(winner);
+        state.Sequence.ShouldBe(sequenceBeforeResume + 1);
+
+        // Retrying the consumed key is an idempotent NoOp.
+        DomainResult duplicateWinner = WorkItemAggregate.Handle(new ResumeWorkItem(Tenant, Item, winner), state);
+        duplicateWinner.IsNoOp.ShouldBeTrue();
+        duplicateWinner.Events.ShouldBeEmpty();
+        state.Sequence.ShouldBe(sequenceBeforeResume + 1);
+
+        // The competing other trigger arrives later and is rejected against InProgress with 0 ordinals burned.
+        DomainResult competingLoser = WorkItemAggregate.Handle(new ResumeWorkItem(Tenant, Item, loser), state);
+        competingLoser.IsRejection.ShouldBeTrue();
+        WorkItemTransitionRejected rejection = competingLoser.Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemTransitionRejected>();
+        rejection.FromStatus.ShouldBe(WorkItemStatus.InProgress);
+        rejection.AttemptedAct.ShouldBe("Resume");
+        state.Status.ShouldBe(WorkItemStatus.InProgress);
+        state.LastConsumedAwaitCondition.ShouldBe(winner);
+        state.Sequence.ShouldBe(sequenceBeforeResume + 1);
+    }
+
+    [Fact]
+    public void Keyless_resume_on_never_suspended_in_progress_item_is_rejected_not_noop()
+    {
+        WorkItemState state = InProgress();
+        state.LastConsumedAwaitCondition.ShouldBeNull();
+        long sequenceBefore = state.Sequence;
+
+        DomainResult result = WorkItemAggregate.Handle(new ResumeWorkItem(Tenant, Item), state);
+
+        result.IsRejection.ShouldBeTrue();
+        result.IsNoOp.ShouldBeFalse();
+        WorkItemTransitionRejected rejection = result.Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemTransitionRejected>();
+        rejection.FromStatus.ShouldBe(WorkItemStatus.InProgress);
+        rejection.AttemptedAct.ShouldBe("Resume");
+        state.Status.ShouldBe(WorkItemStatus.InProgress);
+        state.Sequence.ShouldBe(sequenceBefore);
+    }
+
+    [Theory]
+    [InlineData(WorkItemStatus.Completed)]
+    [InlineData(WorkItemStatus.Cancelled)]
+    [InlineData(WorkItemStatus.Expired)]
+    public void Late_duplicate_resume_after_resumed_item_becomes_terminal_is_rejected_not_noop(WorkItemStatus terminalStatus)
+    {
+        AwaitCondition consumed = AwaitCondition.ExternalSignal("external-approval-001");
+        WorkItemState state = Suspended(consumed);
+        WorkItemResumed resumed = WorkItemAggregate.Handle(new ResumeWorkItem(Tenant, Item, consumed), state)
+            .Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemResumed>();
+        state.Apply(resumed);
+
+        DomainResult terminalResult = terminalStatus switch
+        {
+            WorkItemStatus.Completed => WorkItemAggregate.Handle(new CompleteWorkItem(Tenant, Item), state),
+            WorkItemStatus.Cancelled => WorkItemAggregate.Handle(new CancelWorkItem(Tenant, Item), state),
+            WorkItemStatus.Expired => WorkItemAggregate.Handle(new ExpireWorkItem(Tenant, Item), state),
+            _ => throw new ArgumentOutOfRangeException(nameof(terminalStatus), terminalStatus, "Unsupported terminal status."),
+        };
+
+        switch (terminalResult.Events.ShouldHaveSingleItem())
+        {
+            case WorkItemCompleted completed: state.Apply(completed); break;
+            case WorkItemCancelled cancelled: state.Apply(cancelled); break;
+            case WorkItemExpired expired: state.Apply(expired); break;
+            default: throw new InvalidOperationException("Unexpected terminal event.");
+        }
+
+        state.Status.ShouldBe(terminalStatus);
+        state.LastConsumedAwaitCondition.ShouldBe(consumed);
+        long sequenceAtTerminal = state.Sequence;
+
+        DomainResult lateDuplicate = WorkItemAggregate.Handle(new ResumeWorkItem(Tenant, Item, consumed), state);
+
+        lateDuplicate.IsRejection.ShouldBeTrue();
+        lateDuplicate.IsNoOp.ShouldBeFalse();
+        WorkItemTransitionRejected rejection = lateDuplicate.Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemTransitionRejected>();
+        rejection.FromStatus.ShouldBe(terminalStatus);
+        rejection.AttemptedAct.ShouldBe("Resume");
+        state.Status.ShouldBe(terminalStatus);
+        state.Sequence.ShouldBe(sequenceAtTerminal);
+    }
+
     private static SuspendWorkItem Suspend(params AwaitCondition[] conditions) => new(Tenant, Item, conditions);
 
     private static WorkItemState Suspended(params AwaitCondition[] conditions)

@@ -1,65 +1,84 @@
 # Work Item Lifecycle Transition Matrix
 
 > **Single source of truth.** This document enumerates every legal, illegal, and idempotent outcome
-> of the work-item lifecycle state machine. It mirrors the pure transition table in
-> `src/Hexalith.Works.Server/Aggregates/WorkItemLifecycle.cs` **1:1** for implemented lifecycle
-> operations. Story 1.5's implemented Conversation-link rule is recorded separately because it is
-> lifecycle-neutral and deliberately leaves `WorkItemLifecycle` unchanged. Later lifecycle stories
-> (2.3 / 2.4 / 2.5, 3.5, 3.6, 4.1–4.3, 4.6)
-> **reference this artifact and must not choose transition
-> behavior locally.** If the code table and this document ever disagree, that is a defect — they are
-> changed together.
+> of the work-item lifecycle state machine across all 15 v1 commands and all 10 `WorkItemStatus`
+> values (including the pre-creation `Unknown` sentinel). It mirrors the pure executable policy in
+> `src/Hexalith.Works.Server/Aggregates/WorkItemLifecycle.cs` **1:1** and is mechanically
+> cell-compared against it by `LifecycleTransitionMatrixDocTests`. All 16 handlers in
+> `WorkItemAggregate` (including `HandleDelegatedCascadeExpiry`) consult `WorkItemLifecycle` rather
+> than defining status legality locally. If the code table and this document ever disagree, that is a
+> defect — they are changed together.
 >
-> Owner story: 2.1 — Define the Lifecycle State Machine (FR-6; the transition slice of FR-10).
+> Owner stories: 2.1 (initial transition matrix) and 5.2 (executable singular lifecycle authority).
 
-## Statuses (9)
+## Statuses (9 established + `Unknown` pre-creation sentinel)
 
+Pre-creation sentinel: `Unknown` (null state or uncreated `WorkItemState`).
 Non-terminal: `Created`, `Assigned`, `Queued`, `InProgress`, `Suspended`.
 Terminal: `Completed`, `Cancelled`, `Rejected`, `Expired`.
 
-`Unknown` is a pre-creation sentinel only. A lifecycle command handled against `Unknown` (or a null
-state — "not created") is **rejected**; the sole way to leave the pre-creation state is `CreateWorkItem`
-(owned by Story 1.2, not a lifecycle transition listed here).
+`Unknown` is a pre-creation sentinel only. Every command handled against `Unknown` (or a null
+state — "not created") is **rejected** except `CreateWorkItem`, which transitions `Unknown → Created`.
 
-> **Reconciliation note (audit fix F-DOMAIN-1 / F-KERNEL-1).** The matrix has no `Create` row because
-> pre-creation is Create's **only** entry point: `CreateWorkItem` handled against **any** established
-> status — non-terminal or terminal — is rejected with
-> `WorkItemTransitionRejected(FromStatus, "CreateWorkItem")` and emits no `WorkItemCreated`, so a
-> duplicate or late create can never reset an existing lifecycle (a retry cannot un-terminal a closed
-> item). Additionally, a command-supplied `InitialEffort` whose `Done` is not zero on
-> `CreateWorkItem`/`SpawnChild` is refused with the additive rejection `WorkItemInitialEffortRejected`
-> instead of being coerced to zero (refuse-don't-coerce), which extended the catalog additively from
-> 36 to 37 types. Story 1.5 then added `LinkConversation`, `ConversationLinked`, and
-> `WorkItemConversationLinkRejected`; the implemented catalog is now **40** types (15 success events
-> + 15 commands + 10 rejection events) without changing existing payloads.
+> **Reconciliation note (audit fix F-DOMAIN-1 / F-KERNEL-1).** Pre-creation (`Unknown`) is Create's
+> **only** entry point: `CreateWorkItem` handled against **any** established status — non-terminal
+> or terminal — is rejected with `WorkItemTransitionRejected(FromStatus, "CreateWorkItem")` and emits
+> no `WorkItemCreated`, so a duplicate or late create can never reset an existing lifecycle (a retry
+> cannot un-terminal a closed item). Additionally, a command-supplied `InitialEffort` whose `Done` is
+> not zero on `CreateWorkItem`/`SpawnChild` is refused with the additive rejection
+> `WorkItemInitialEffortRejected` instead of being coerced to zero (refuse-don't-coerce), which
+> extended the catalog additively from 36 to 37 types. Story 1.5 then added `LinkConversation`,
+> `ConversationLinked`, and `WorkItemConversationLinkRejected`; the implemented catalog is now **40**
+> types (15 success events + 15 commands + 10 rejection events) without changing existing payloads.
 
 ## Lifecycle commands → events
 
-| Command | Trigger (act) | Success event | Notes |
-|---|---|---|---|
-| `AssignWorkItem` | Assign | `WorkItemAssigned` | Binds/rebinds an executor. |
-| `QueueWorkItem` | Queue | `WorkItemQueued` | Places into the shared pool. |
-| `ClaimWorkItem` | Claim | `WorkItemClaimed` | The only `InProgress`-entry event in the v1 catalog. |
-| `SuspendWorkItem` | Suspend | `WorkItemSuspended` | Requires a nonempty ordered collection and records every member, including duplicates. |
-| `ResumeWorkItem` | Resume | `WorkItemResumed` | Requires a current await-condition match while `Suspended`; records the consumed condition and returns to `InProgress`. |
-| `CompleteWorkItem` | Complete | `WorkItemCompleted` | Explicit complete act. |
-| `ReportProgress` | ReportProgress | `ProgressReported` / `WorkItemCompleted` | Progress act accepted only from `InProgress` with estimated effort and matching Unit; completion is emitted when Remaining reaches zero. |
-| `ReEstimate` | ReEstimate | `ReEstimated` | Planning act accepted from every non-terminal status; records the new absolute estimate without changing `Status`. |
-| `RescheduleWorkItem` | RescheduleWorkItem | `WorkItemRescheduled` | Planning act accepted from every non-terminal status; replaces Priority/Due-Date schedule facts without changing `Status`. |
-| `CancelWorkItem` | Cancel | `WorkItemCancelled` | Terminal cancel. |
-| `RejectWorkItem` | Reject | `WorkItemRejected` | `Requeue=true` (default) rests at `Queued`; `Requeue=false` reaches terminal `Rejected`. |
-| `ExpireWorkItem` | Expire | `WorkItemExpired` | Command-driven; handling reads no clock (advisory-until-fired). |
+| Command | Trigger (act) | Success event | Rejection AttemptedAct | Notes |
+|---|---|---|---|---|
+| `CreateWorkItem` | CreateWorkItem | `WorkItemCreated` | `CreateWorkItem` | Pre-creation (`Unknown`) entry point only; rejects any established status. |
+| `SpawnChild` | SpawnChild | `ChildSpawned` / `WorkItemSuspended` | `SpawnChild` | Live statuses preserve `Status`; `SuspendParentUntilChildCompletes=true` requires `InProgress` → `Suspended`. |
+| `AssignWorkItem` | Assign | `WorkItemAssigned` | `Assign` | Binds/rebinds an executor. |
+| `QueueWorkItem` | Queue | `WorkItemQueued` | `Queue` | Places into the shared pool. |
+| `ClaimWorkItem` | Claim | `WorkItemClaimed` | `Claim` | The only `InProgress`-entry event in the v1 catalog. |
+| `SuspendWorkItem` | Suspend | `WorkItemSuspended` | `Suspend` | Requires a nonempty ordered collection and records every member, including duplicates. |
+| `ResumeWorkItem` | Resume | `WorkItemResumed` | `Resume` | Requires a current await-condition match while `Suspended`; records the consumed condition and returns to `InProgress`. |
+| `CompleteWorkItem` | Complete | `WorkItemCompleted` | `Complete` | Explicit complete act. |
+| `ReportProgress` | ReportProgress | `ProgressReported` / `WorkItemCompleted` | `ReportProgress` | Progress act accepted only from `InProgress` with estimated effort and matching Unit; completion is emitted when Remaining reaches zero. |
+| `ReEstimate` | ReEstimate | `ReEstimated` | `ReEstimate` | Planning act accepted from every non-terminal status; records the new absolute estimate without changing `Status`. |
+| `RescheduleWorkItem` | RescheduleWorkItem | `WorkItemRescheduled` | `RescheduleWorkItem` | Planning act accepted from every non-terminal status; replaces Priority/Due-Date schedule facts without changing `Status`. |
+| `LinkConversation` | LinkConversation | `ConversationLinked` | `LinkConversation` | Reference act accepted from every non-terminal status when unlinked; preserves `Status`. |
+| `CancelWorkItem` | Cancel | `WorkItemCancelled` | `Cancel` | Terminal cancel. |
+| `RejectWorkItem` | Reject | `WorkItemRejected` | `Reject` | `Requeue=true` (default) rests at `Queued`; `Requeue=false` reaches terminal `Rejected`. |
+| `ExpireWorkItem` | Expire | `WorkItemExpired` | `Expire` | Command-driven; handling reads no clock (advisory-until-fired). Witness rejections retain `ExpireWorkItem`. |
 
 An illegal transition emits no success event and produces **no state change**; the handler returns a
 `WorkItemTransitionRejected` rejection event (carrying `FromStatus` + `AttemptedAct`) to the caller.
 This is distinct from the terminal `Rejected` **status**, which is reached only by
-`RejectWorkItem(Requeue: false)`.
+`RejectWorkItem(Requeue: false)`. Historical `AttemptedAct` command-name aliases (such as
+`AssignWorkItem` or `ExpireWorkItem`) remain readable via `WorkItemLifecycle.TryResolveAttemptedAct`
+without rewriting historical events.
+
+## Creation, spawn, and conversation-link status legality
+
+| From \ Act | CreateWorkItem | SpawnChild | LinkConversation |
+|---|---|---|---|
+| **Unknown**    | →Created | R | R |
+| **Created**    | R | →Created *(no suspend)* / R *(suspend parent)* | →Created |
+| **Assigned**   | R | →Assigned *(no suspend)* / R *(suspend parent)* | →Assigned |
+| **Queued**     | R | →Queued *(no suspend)* / R *(suspend parent)* | →Queued |
+| **InProgress** | R | →InProgress *(no suspend)* / →Suspended *(suspend parent)* | →InProgress |
+| **Suspended**  | R | →Suspended *(no suspend)* / R *(suspend parent)* | →Suspended |
+| **Completed**  | R | R | R |
+| **Cancelled**  | R | R | R |
+| **Rejected**   | R | R | R |
+| **Expired**    | R | R | R |
 
 ## Conversation-link act (Story 1.5, implemented)
 
 `LinkConversation` is a lifecycle-neutral reference act: it never changes `Status`. It adds the
 optional `ConversationCorrelationId` that FR-21 permits after creation while preserving terminal
-closure and the Conversations ownership boundary.
+closure and the Conversations ownership boundary. Same-link retry and conflicting-link checks run
+before status legality; unlinked status legality is governed by `WorkItemLifecycle`.
 
 | Current state/link | Requested correlation | Outcome |
 |---|---|---|
@@ -82,6 +101,7 @@ If replaying that delta makes own Remaining reach zero, the same accepted result
 
 | From | `ReportProgress` outcome |
 |---|---|
+| `Unknown` | R |
 | `Created` | R |
 | `Assigned` | R |
 | `Queued` | R |
@@ -93,8 +113,8 @@ If replaying that delta makes own Remaining reach zero, the same accepted result
 | `Expired` | R |
 
 Progress-specific validation failures (`DoneDelta <= 0`, missing estimated effort, or mismatched
-`Unit`) return `WorkItemProgressRejected` and produce no state change. Status failures return
-`WorkItemTransitionRejected`.
+`Unit`) return `WorkItemProgressRejected` and produce no state change. Status failures are checked
+first via `WorkItemLifecycle` and return `WorkItemTransitionRejected(FromStatus, "ReportProgress")`.
 
 ## Re-estimate act
 
@@ -114,6 +134,7 @@ existing Unit/Estimated values remain unchanged.
 
 | From | `ReEstimate` outcome |
 |---|---|
+| `Unknown` | R |
 | `Created` | `→Created` |
 | `Assigned` | `→Assigned` |
 | `Queued` | `→Queued` |
@@ -125,8 +146,8 @@ existing Unit/Estimated values remain unchanged.
 | `Expired` | R |
 
 Re-estimate-specific invariant failures (`Estimated < 0`, or mismatched established `Unit`) return
-`WorkItemReEstimateRejected` and produce no state change. Status failures return
-`WorkItemTransitionRejected`.
+`WorkItemReEstimateRejected` and produce no state change. Status failures are checked first via
+`WorkItemLifecycle` and return `WorkItemTransitionRejected(FromStatus, "ReEstimate")`.
 
 ## Reschedule act
 
@@ -142,6 +163,7 @@ spend, or numeric weight field.
 
 | From | `RescheduleWorkItem` outcome |
 |---|---|
+| `Unknown` | R |
 | `Created` | `→Created` |
 | `Assigned` | `→Assigned` |
 | `Queued` | `→Queued` |
@@ -152,8 +174,11 @@ spend, or numeric weight field.
 | `Rejected` | R |
 | `Expired` | R |
 
-Reschedule has no schedule-content rejection: both nullable fields may be absent. Status failures
-return `WorkItemTransitionRejected`.
+Reschedule has no schedule-content rejection: both nullable fields may be absent. Status failures are
+checked first via `WorkItemLifecycle` and return
+`WorkItemTransitionRejected(FromStatus, "RescheduleWorkItem")`; invalid or regressive expiry-witness
+replacements (dropping or rewinding an established expiry witness) are also rejected with
+`WorkItemTransitionRejected(FromStatus, "RescheduleWorkItem")`.
 
 ## Suspend / Resume Await Conditions
 
@@ -186,24 +211,27 @@ Legend: `→X` = **Accept** (transition to status X, emitting the paired event);
 
 | From \ Act | Assign | Queue | Claim | Suspend | Resume | Complete | Cancel | Reject | Expire |
 |---|---|---|---|---|---|---|---|---|---|
-| **Created**    | →Assigned          | →Queued | R           | R         | R          | R          | →Cancelled | R                                   | →Expired |
-| **Assigned**   | →Assigned (rebind) | →Queued | →InProgress | R         | R          | R          | →Cancelled | →Queued *(requeue)* / →Rejected *(non-requeue)* | →Expired |
-| **Queued**     | →Assigned          | R       | →InProgress | R         | R          | R          | →Cancelled | R                                   | →Expired |
-| **InProgress** | R                  | R       | R           | →Suspended | R         | →Completed | →Cancelled | R                                   | →Expired |
-| **Suspended**  | R                  | R       | R           | R         | →InProgress | →Completed | →Cancelled | R                                 | →Expired |
-| **Completed**  | R                  | R       | R           | R         | R          | NoOp       | R          | R                                   | R |
-| **Cancelled**  | R                  | R       | R           | R         | R          | R          | NoOp       | R                                   | R |
-| **Rejected**   | R                  | R       | R           | R         | R          | R          | R          | NoOp *(non-requeue dup)* / R *(requeue)* | R |
-| **Expired**    | R                  | R       | R           | R         | R          | R          | R          | R                                   | NoOp |
+| **Unknown**    | R                  | R       | R           | R          | R           | R          | R          | R                                                | R        |
+| **Created**    | →Assigned          | →Queued | R           | R          | R           | R          | →Cancelled | R                                                | →Expired |
+| **Assigned**   | →Assigned (rebind) | →Queued | →InProgress | R          | R           | R          | →Cancelled | →Queued *(requeue)* / →Rejected *(non-requeue)*  | →Expired |
+| **Queued**     | →Assigned          | R       | →InProgress | R          | R           | R          | →Cancelled | R                                                | →Expired |
+| **InProgress** | R                  | R       | R           | →Suspended | R           | →Completed | →Cancelled | R                                                | →Expired |
+| **Suspended**  | R                  | R       | R           | R          | →InProgress | →Completed | →Cancelled | R                                                | →Expired |
+| **Completed**  | R                  | R       | R           | R          | R           | NoOp       | R          | R                                                | R        |
+| **Cancelled**  | R                  | R       | R           | R          | R           | R          | NoOp       | R                                                | R        |
+| **Rejected**   | R                  | R       | R           | R          | R           | R          | R          | NoOp *(non-requeue dup)* / R *(requeue)*         | R        |
+| **Expired**    | R                  | R       | R           | R          | R           | R          | R          | R                                                | NoOp     |
 
 Notes:
 
 - **Terminal row rule (AC #4).** From any terminal status, *every* command is `R` **except** the
   exact-duplicate terminal command, which is `NoOp` (the diagonal `NoOp` cells). The explicit pairs are
   listed under [Idempotent no-op list](#idempotent-no-op-list).
-- **`Assigned + Reject` is the only flag-dependent accept cell.** `Requeue=true` (default) → `→Queued`;
+- **In this 9-act transition matrix, `Assigned + Reject` is the only flag-dependent accept cell.** `Requeue=true` (default) → `→Queued`;
   `Requeue=false` → `→Rejected` (AC #5; FR-10). Both emit `WorkItemRejected`; the event's `Requeue`
-  flag is what `WorkItemState.Apply(WorkItemRejected)` reads to choose the resting status.
+  flag is what `WorkItemState.Apply(WorkItemRejected)` reads to choose the resting status. (Outside
+  this 9-act table, `SpawnChild` varies on `SuspendParentUntilChildCompletes` and `ReportProgress`
+  varies on whether `Remaining` reaches zero.)
 - **`Rejected + Reject` is flag-dependent only between NoOp and R.** A non-requeue reject of an
   already-`Rejected` item is the idempotent duplicate (`NoOp`); a requeue reject of a terminal item
   cannot un-terminal it, so it is `R`.
@@ -254,6 +282,7 @@ for an idempotent cascade.
 
 | Status | `CancelWorkItem` | `ExpireWorkItem` |
 |---|---|---|
+| `Unknown`    | R          | R        |
 | `Created`    | →Cancelled | →Expired |
 | `Assigned`   | →Cancelled | →Expired |
 | `Queued`     | →Cancelled | →Expired |
@@ -271,8 +300,11 @@ not a re-terminalization.
 
 ## Idempotent no-op list
 
-These are the **only** `(terminal status, command)` pairs that return `DomainResult.NoOp`. Every other
-command from a terminal status is `R`.
+In `WorkItemLifecycle.Decide`, these are the **only** `(terminal status, command)` pairs that return
+`DomainResult.NoOp`; every other lifecycle transition from a terminal status is `R`. Outside the
+transition table, repeating `LinkConversation` with the already-linked `ConversationCorrelationId`
+returns `DomainResult.NoOp` in every established status (including terminal), and repeating a
+consumed `ResumeWorkItem` condition returns `DomainResult.NoOp` while `InProgress`.
 
 | Terminal status | Duplicate command | Outcome |
 |---|---|---|
@@ -285,6 +317,7 @@ command from a terminal status is `R`.
 
 ## Purity
 
-The transition table is a pure function of `(status, act, requeue)`. Handling reads no clock, RNG,
-I/O, Dapr, or EventStore envelope APIs (NFR-5; enforced by `P0_WorkItemKernelRemainsPure`). `Expire`
-is the adapter-fired signal, not a clock read (AR-15/C3); TTL/date sourcing is Story 4.6.
+The transition table is a pure function of `(status, act, requeue, suspendParent, completesWork)`
+(plus `DecideResume` for await-condition matching). Handling reads no clock, RNG, I/O, Dapr, or
+EventStore envelope APIs (NFR-5; enforced by `P0_WorkItemKernelRemainsPure`). `Expire` is the
+adapter-fired signal, not a clock read (AR-15/C3); TTL/date sourcing is Story 4.6.
