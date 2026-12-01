@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 using Hexalith.EventStore.Contracts.Results;
 using Hexalith.Works.Contracts.Commands;
 using Hexalith.Works.Contracts.Events;
@@ -146,5 +148,119 @@ public sealed class WorkItemRescheduleTests
         rejection.FromStatus.ShouldBe(status);
         rejection.AttemptedAct.ShouldBe(nameof(RescheduleWorkItem));
         (state?.Sequence ?? 0).ShouldBe(sequenceBefore);
+    }
+
+    [Theory]
+    [MemberData(nameof(ValidActNotes))]
+    public void Reschedule_admits_valid_notes_verbatim_without_trimming(string? note)
+    {
+        WorkItemState state = WorkItemStateBuilder.InStatus(WorkItemStatus.Assigned, Tenant, Item);
+        long sequenceBefore = state.Sequence;
+        var schedule = new WorkItemSchedule(Priority.High, new DateOnly(2026, 7, 15));
+
+        DomainResult result = WorkItemAggregate.Handle(new RescheduleWorkItem(Tenant, Item, schedule, note), state);
+
+        result.IsSuccess.ShouldBeTrue();
+        WorkItemRescheduled rescheduled = result.Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemRescheduled>();
+        rescheduled.Note.ShouldBe(note);
+        rescheduled.Sequence.ShouldBe(sequenceBefore + 1);
+    }
+
+    [Theory]
+    [InlineData(WorkItemStatus.Created, false, false)]
+    [InlineData(WorkItemStatus.Assigned, true, false)]
+    [InlineData(WorkItemStatus.Queued, false, true)]
+    [InlineData(WorkItemStatus.InProgress, false, false)]
+    [InlineData(WorkItemStatus.Suspended, true, false)]
+    public void Reschedule_rejects_over_limit_note_on_live_statuses_without_mutation_ordinals_or_echo(
+        WorkItemStatus status,
+        bool whitespacePadded,
+        bool whitespaceOnly)
+    {
+        WorkItemState state = WorkItemStateBuilder.InStatus(status, Tenant, Item);
+        long sequenceBefore = state.Sequence;
+        WorkItemSchedule? scheduleBefore = state.Schedule;
+        const string sentinel = "RESCHEDULE-SECRET-NOTE";
+        string overLimitNote = whitespaceOnly
+            ? new string(' ', WorkItemActNotePolicy.MaxLength + 1)
+            : whitespacePadded
+                ? " " + sentinel + new string('s', WorkItemActNotePolicy.MaxLength - 1 - sentinel.Length) + " "
+                : sentinel + new string('s', WorkItemActNotePolicy.MaxLength + 1 - sentinel.Length);
+        overLimitNote.Length.ShouldBe(WorkItemActNotePolicy.MaxLength + 1);
+
+        DomainResult result = WorkItemAggregate.Handle(
+            new RescheduleWorkItem(Tenant, Item, new WorkItemSchedule(Priority.Critical), overLimitNote),
+            state);
+
+        result.IsRejection.ShouldBeTrue();
+        WorkItemTransitionRejected rejection = result.Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemTransitionRejected>();
+        rejection.TenantId.ShouldBe(Tenant);
+        rejection.WorkItemId.ShouldBe(Item);
+        rejection.FromStatus.ShouldBe(status);
+        rejection.AttemptedAct.ShouldBe(nameof(RescheduleWorkItem));
+        result.Events.OfType<WorkItemRescheduled>().ShouldBeEmpty();
+        state.Status.ShouldBe(status);
+        state.Schedule.ShouldBe(scheduleBefore);
+        state.Sequence.ShouldBe(sequenceBefore);
+        if (!whitespaceOnly)
+        {
+            JsonSerializer.Serialize(rejection).ShouldNotContain(sentinel, Case.Insensitive);
+        }
+    }
+
+    [Fact]
+    public void Reschedule_over_limit_note_at_max_sequence_rejects_without_consuming_ordinals_or_throwing()
+    {
+        var state = new WorkItemState();
+        state.Apply(new WorkItemCreated(Item.Value, 1, Tenant, Item, new Obligation("Reschedule max seq")));
+        state.Apply(new WorkItemAssigned(Item.Value, long.MaxValue, Tenant, Item, WorkItemStateBuilder.DefaultBinding()));
+        string overLimitNote = new string('s', WorkItemActNotePolicy.MaxLength + 1);
+
+        DomainResult result = WorkItemAggregate.Handle(
+            new RescheduleWorkItem(Tenant, Item, new WorkItemSchedule(Priority.High), overLimitNote),
+            state);
+
+        result.IsRejection.ShouldBeTrue();
+        WorkItemTransitionRejected rejection = result.Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemTransitionRejected>();
+        rejection.FromStatus.ShouldBe(WorkItemStatus.Assigned);
+        rejection.AttemptedAct.ShouldBe(nameof(RescheduleWorkItem));
+        state.Sequence.ShouldBe(long.MaxValue);
+    }
+
+    [Theory]
+    [InlineData(WorkItemStatus.Unknown)]
+    [InlineData(WorkItemStatus.Completed)]
+    [InlineData(WorkItemStatus.Cancelled)]
+    [InlineData(WorkItemStatus.Rejected)]
+    [InlineData(WorkItemStatus.Expired)]
+    public void Reschedule_status_rejection_precedes_over_limit_note_validation(WorkItemStatus status)
+    {
+        WorkItemState? state = status == WorkItemStatus.Unknown
+            ? null
+            : WorkItemStateBuilder.InStatus(status, Tenant, Item);
+        long sequenceBefore = state?.Sequence ?? 0;
+        const string sentinel = "STATUS-PRECEDENCE-RESCHEDULE-SECRET";
+        string overLimitNote = sentinel + new string('x', WorkItemActNotePolicy.MaxLength + 1 - sentinel.Length);
+
+        DomainResult result = WorkItemAggregate.Handle(
+            new RescheduleWorkItem(Tenant, Item, new WorkItemSchedule(Priority.Normal), overLimitNote),
+            state);
+
+        result.IsRejection.ShouldBeTrue();
+        WorkItemTransitionRejected rejection = result.Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemTransitionRejected>();
+        rejection.FromStatus.ShouldBe(status);
+        rejection.AttemptedAct.ShouldBe(nameof(RescheduleWorkItem));
+        (state?.Sequence ?? 0).ShouldBe(sequenceBefore);
+        JsonSerializer.Serialize(rejection).ShouldNotContain(sentinel, Case.Insensitive);
+    }
+
+    public static IEnumerable<object?[]> ValidActNotes()
+    {
+        yield return [null];
+        yield return [string.Empty];
+        yield return ["   "];
+        yield return [new string('a', WorkItemActNotePolicy.MaxLength)];
+        yield return [" " + new string('b', WorkItemActNotePolicy.MaxLength - 2) + " "];
+        yield return [new string(' ', WorkItemActNotePolicy.MaxLength)];
     }
 }

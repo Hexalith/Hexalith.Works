@@ -699,6 +699,72 @@ public sealed class WhatsNextQueueProjectionTests
         Should.Throw<ArgumentNullException>(() => WhatsNextQueryAuthorization.FilterList(Tenant.Value, null!));
     }
 
+    [Fact]
+    public void Overrun_re_estimate_and_restore_preserve_done_and_derive_non_negative_own_and_rolled_remaining()
+    {
+        WhatsNextQueueProjection queue = new();
+
+        Deliver(queue, Created(Work1, 1, effort: 10m));
+        Deliver(queue, new WorkItemQueued(Work1.Value, 2, Tenant, Work1));
+        Deliver(queue, new ProgressReported(Work1.Value, 3, Tenant, Work1, 7m, Hour));
+        queue.WhatsNext(Tenant).ShouldHaveSingleItem().OwnRemaining.ShouldBe(new OwnRemaining(3m, Hour));
+
+        Project(queue, new ReEstimated(Work1.Value, 4, Tenant, Work1, 4m, Hour)).Changed.ShouldBeFalse();
+        WhatsNextItem overrun = queue.WhatsNext(Tenant).ShouldHaveSingleItem();
+        overrun.Status.ShouldBe(WorkItemStatus.Queued);
+        overrun.OwnRemaining.ShouldBe(new OwnRemaining(0m, Hour));
+
+        Project(queue, new ReEstimated(Work1.Value, 5, Tenant, Work1, 10m, Hour)).Changed.ShouldBeFalse();
+        WhatsNextItem restored = queue.WhatsNext(Tenant).ShouldHaveSingleItem();
+        restored.Status.ShouldBe(WorkItemStatus.Queued);
+        restored.OwnRemaining.ShouldBe(new OwnRemaining(3m, Hour));
+
+        // Compose an eligible parent with an active InProgress overrun child through WorkItemRollUpProjection:
+        // child stays out of What's Next (still InProgress), and parent's RolledRemaining adds 0 then +3.
+        WorkItemId parent = new("parent-overrun");
+        WorkItemId child = new("child-overrun");
+        WorkItemRollUpProjection rollUp = new();
+        WhatsNextQueueProjection treeQueue = new();
+
+        void DeliverBoth(IEventPayload payload)
+        {
+            WorkItemRollUpEvent envelope = Envelope(payload);
+            rollUp.Project(envelope);
+            _ = treeQueue.Project(envelope);
+        }
+
+        DeliverBoth(new WorkItemCreated(parent.Value, 1, Tenant, parent, new Obligation("Parent"), new WorkItemEffort(5m, Hour)));
+        DeliverBoth(new WorkItemAssigned(parent.Value, 2, Tenant, parent, Binding));
+        DeliverBoth(new WorkItemCreated(
+            child.Value,
+            1,
+            Tenant,
+            child,
+            new Obligation("Child"),
+            new WorkItemEffort(10m, Hour),
+            Parent: new ParentWorkItemReference(Tenant, parent)));
+        DeliverBoth(new WorkItemAssigned(child.Value, 2, Tenant, child, Binding));
+        DeliverBoth(new WorkItemClaimed(child.Value, 3, Tenant, child, Binding));
+        DeliverBoth(new ProgressReported(child.Value, 4, Tenant, child, 7m, Hour));
+
+        WhatsNextItem parentAt10Over7 = treeQueue.WhatsNext(Tenant, rollUp.Get).ShouldHaveSingleItem();
+        parentAt10Over7.WorkItemId.ShouldBe(parent);
+        parentAt10Over7.OwnRemaining.ShouldBe(new OwnRemaining(5m, Hour));
+        parentAt10Over7.RolledRemaining.ShouldBe(new RolledRemaining(8m, Hour));
+
+        DeliverBoth(new ReEstimated(child.Value, 5, Tenant, child, 4m, Hour));
+        WhatsNextItem parentAt4Over7 = treeQueue.WhatsNext(Tenant, rollUp.Get).ShouldHaveSingleItem();
+        parentAt4Over7.WorkItemId.ShouldBe(parent);
+        parentAt4Over7.OwnRemaining.ShouldBe(new OwnRemaining(5m, Hour));
+        parentAt4Over7.RolledRemaining.ShouldBe(new RolledRemaining(5m, Hour));
+
+        DeliverBoth(new ReEstimated(child.Value, 6, Tenant, child, 10m, Hour));
+        WhatsNextItem parentRestored = treeQueue.WhatsNext(Tenant, rollUp.Get).ShouldHaveSingleItem();
+        parentRestored.WorkItemId.ShouldBe(parent);
+        parentRestored.OwnRemaining.ShouldBe(new OwnRemaining(5m, Hour));
+        parentRestored.RolledRemaining.ShouldBe(new RolledRemaining(8m, Hour));
+    }
+
     // ----- Helpers -----
 
     private static WorkItemCreated Created(WorkItemId workItemId, long sequence, decimal? effort = null)

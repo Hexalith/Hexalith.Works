@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 using Hexalith.EventStore.Contracts.Events;
 using Hexalith.EventStore.Contracts.Results;
 using Hexalith.Works.Contracts.Commands;
@@ -365,6 +367,94 @@ public sealed class WorkItemProgressTests
         duplicateComplete.Events.ShouldBeEmpty();
         state.Status.ShouldBe(WorkItemStatus.Completed);
         state.Sequence.ShouldBe(sequenceAfterCompletion);
+    }
+
+    [Theory]
+    [MemberData(nameof(ValidActNotes))]
+    public void ReportProgress_admits_valid_notes_verbatim_without_trimming(string? note)
+    {
+        WorkItemState state = EstimatedInProgress();
+        long sequenceBefore = state.Sequence;
+
+        DomainResult result = WorkItemAggregate.Handle(new ReportProgress(Tenant, Item, 2m, Hour, note), state);
+
+        result.IsSuccess.ShouldBeTrue();
+        ProgressReported reported = result.Events.ShouldHaveSingleItem().ShouldBeOfType<ProgressReported>();
+        reported.Note.ShouldBe(note);
+        reported.Sequence.ShouldBe(sequenceBefore + 1);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void ReportProgress_rejects_over_limit_note_without_mutation_ordinals_or_echo(bool whitespacePadded, bool whitespaceOnly)
+    {
+        WorkItemState state = EstimatedInProgress(sequence: long.MaxValue);
+        const string sentinel = "PROGRESS-SECRET-NOTE";
+        string overLimitNote = whitespaceOnly
+            ? new string(' ', WorkItemActNotePolicy.MaxLength + 1)
+            : whitespacePadded
+                ? " " + sentinel + new string('p', WorkItemActNotePolicy.MaxLength - 1 - sentinel.Length) + " "
+                : sentinel + new string('p', WorkItemActNotePolicy.MaxLength + 1 - sentinel.Length);
+        overLimitNote.Length.ShouldBe(WorkItemActNotePolicy.MaxLength + 1);
+
+        DomainResult result = WorkItemAggregate.Handle(new ReportProgress(Tenant, Item, 1m, Hour, overLimitNote), state);
+
+        result.IsRejection.ShouldBeTrue();
+        WorkItemProgressRejected rejection = result.Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemProgressRejected>();
+        rejection.TenantId.ShouldBe(Tenant);
+        rejection.WorkItemId.ShouldBe(Item);
+        rejection.Reason.ShouldBe(WorkItemActNotePolicy.TooLongReason);
+        result.Events.OfType<ProgressReported>().ShouldBeEmpty();
+        result.Events.OfType<WorkItemCompleted>().ShouldBeEmpty();
+        state.Sequence.ShouldBe(long.MaxValue);
+        state.InitialEffort.ShouldBe(new WorkItemEffort(8m, Hour, 0m));
+        state.Status.ShouldBe(WorkItemStatus.InProgress);
+        if (!whitespaceOnly)
+        {
+            rejection.Reason.ShouldNotContain(sentinel, Case.Insensitive);
+            JsonSerializer.Serialize(rejection).ShouldNotContain(sentinel, Case.Insensitive);
+        }
+    }
+
+    [Theory]
+    [InlineData(WorkItemStatus.Unknown)]
+    [InlineData(WorkItemStatus.Created)]
+    [InlineData(WorkItemStatus.Assigned)]
+    [InlineData(WorkItemStatus.Queued)]
+    [InlineData(WorkItemStatus.Suspended)]
+    [InlineData(WorkItemStatus.Completed)]
+    [InlineData(WorkItemStatus.Cancelled)]
+    [InlineData(WorkItemStatus.Rejected)]
+    [InlineData(WorkItemStatus.Expired)]
+    public void ReportProgress_status_rejection_precedes_over_limit_note_validation(WorkItemStatus status)
+    {
+        WorkItemState? state = status == WorkItemStatus.Unknown
+            ? null
+            : WorkItemStateBuilder.InStatus(status, Tenant, Item);
+        long sequenceBefore = state?.Sequence ?? 0;
+        const string sentinel = "STATUS-PRECEDENCE-PROGRESS-SECRET";
+        string overLimitNote = sentinel + new string('x', WorkItemActNotePolicy.MaxLength + 1 - sentinel.Length);
+
+        DomainResult result = WorkItemAggregate.Handle(new ReportProgress(Tenant, Item, 1m, Hour, overLimitNote), state);
+
+        result.IsRejection.ShouldBeTrue();
+        WorkItemTransitionRejected rejection = result.Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemTransitionRejected>();
+        rejection.FromStatus.ShouldBe(status);
+        rejection.AttemptedAct.ShouldBe(nameof(ReportProgress));
+        (state?.Sequence ?? 0).ShouldBe(sequenceBefore);
+        JsonSerializer.Serialize(rejection).ShouldNotContain(sentinel, Case.Insensitive);
+    }
+
+    public static IEnumerable<object?[]> ValidActNotes()
+    {
+        yield return [null];
+        yield return [string.Empty];
+        yield return ["   "];
+        yield return [new string('a', WorkItemActNotePolicy.MaxLength)];
+        yield return [" " + new string('b', WorkItemActNotePolicy.MaxLength - 2) + " "];
+        yield return [new string(' ', WorkItemActNotePolicy.MaxLength)];
     }
 
     private static WorkItemState EstimatedInProgress(decimal estimated = 8m, decimal done = 0m, long sequence = 3)

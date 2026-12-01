@@ -1,10 +1,17 @@
 using System.Diagnostics;
 using System.Reflection;
 using System.Reflection.Emit;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
+using Hexalith.EventStore.Contracts.Results;
 using Hexalith.PolymorphicSerializations;
 using Hexalith.Works.Contracts.Commands;
+using Hexalith.Works.Contracts.Events;
+using Hexalith.Works.Contracts.Events.Rejections;
+using Hexalith.Works.Contracts.State;
+using Hexalith.Works.Contracts.ValueObjects;
+using Hexalith.Works.Server.Aggregates;
 
 using Shouldly;
 
@@ -689,6 +696,7 @@ public sealed class RuntimeAdapterGovernanceTests
         [
             "{Payload",
             "{Obligation",
+            "{Note",
             "{Command",
             "{Secret",
             "{Token",
@@ -705,6 +713,15 @@ public sealed class RuntimeAdapterGovernanceTests
 
         logLeakViolations.ShouldBeEmpty("Adapter logs must carry only bounded metadata (ids, type names, reason/projection types) — never payloads, obligations, secrets, tokens, or event/command bodies (AC #4 / NFR-6).");
 
+        // Catch compound or destructured note placeholders such as {ActNote}, {@Note}, or {$Note}.
+        var notePlaceholderRegex = new Regex(@"\{[@$]?[^}\r\n]*Note", RegexOptions.IgnoreCase);
+        string[] compoundNoteLogViolations = [.. hostFiles
+            .Select(path => (Path: path, Text: File.ReadAllText(path)))
+            .SelectMany(file => notePlaceholderRegex.Matches(file.Text)
+                .Select(match => $"{Path.GetRelativePath(root, file.Path)} contains forbidden note log placeholder '{match.Value}'"))];
+
+        compoundNoteLogViolations.ShouldBeEmpty("Adapter logs must never include note-bearing structured log placeholders, including compound or destructured names such as {ActNote} or {@Note}.");
+
         // Structured logging only: no interpolated log calls that could embed a payload variable.
         string[] interpolatedLogViolations = [.. hostFiles
             .Select(path => (Path: path, Text: File.ReadAllText(path)))
@@ -712,6 +729,113 @@ public sealed class RuntimeAdapterGovernanceTests
             .Select(file => Path.GetRelativePath(root, file.Path))];
 
         interpolatedLogViolations.ShouldBeEmpty("The runtime adapter must use compile-time LoggerMessage definitions, never interpolated log calls that can embed payloads.");
+    }
+
+    [Fact]
+    public void P0_AllNoteBearingCommandsArePinnedAndEnforceWorkItemActNotePolicy()
+    {
+        string commandsNamespace = typeof(AssignWorkItem).Namespace
+            ?? throw new InvalidOperationException("Expected AssignWorkItem to declare a namespace.");
+
+        Type[] allCommands = [.. typeof(AssignWorkItem).Assembly.GetTypes()
+            .Where(type => !type.IsAbstract
+                && type.IsPublic
+                && typeof(Polymorphic).IsAssignableFrom(type)
+                && (string.Equals(type.Namespace, commandsNamespace, StringComparison.Ordinal)
+                    || (type.Namespace?.StartsWith(commandsNamespace + ".", StringComparison.Ordinal) ?? false)))];
+
+        allCommands.ShouldNotBeEmpty("Expected to discover public polymorphic command contracts in Hexalith.Works.Contracts.Commands.");
+
+        Type[] noteBearingCommands = [.. allCommands
+            .Where(static type => type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                .Any(static property => property.Name.Contains("Note", StringComparison.OrdinalIgnoreCase)))];
+
+        noteBearingCommands.ShouldBe(
+            [typeof(ReportProgress), typeof(ReEstimate), typeof(RescheduleWorkItem)],
+            ignoreOrder: true,
+            "Every note-bearing command in Hexalith.Works.Contracts must be explicitly enrolled in the shared WorkItemActNotePolicy inventory and verified for bounded-note enforcement.");
+
+        string root = RepositoryRoot.Locate();
+        string aggregateSource = File.ReadAllText(Path.Combine(root, "src", "Hexalith.Works.Server", "Aggregates", "WorkItemAggregate.cs"));
+        aggregateSource.ShouldContain(nameof(WorkItemActNotePolicy), Case.Sensitive, "WorkItemAggregate must enforce the shared WorkItemActNotePolicy.");
+
+        TenantId tenant = new("tenant-alpha");
+        WorkItemId item = new("work-note-guard");
+        Unit hour = new("hour");
+        ExecutorBinding binding = new(new PartyId("party-1"), Channel.Mcp, AuthorityLevel.Coordinate);
+
+        string boundaryNote = " " + new string('a', WorkItemActNotePolicy.MaxLength - 2) + " ";
+        boundaryNote.Length.ShouldBe(WorkItemActNotePolicy.MaxLength);
+
+        const string sentinel = "SECRET-ACT-NOTE-SENTINEL";
+        string overLimitNote = sentinel + new string('z', WorkItemActNotePolicy.MaxLength + 1 - sentinel.Length);
+        overLimitNote.Length.ShouldBe(WorkItemActNotePolicy.MaxLength + 1);
+
+        foreach (Type commandType in noteBearingCommands)
+        {
+            WorkItemState state = new();
+            state.Apply(new WorkItemCreated(item.Value, 1, tenant, item, new Obligation("Verify act note policy"), new WorkItemEffort(10m, hour)));
+            state.Apply(new WorkItemAssigned(item.Value, 2, tenant, item, binding));
+            state.Apply(new WorkItemClaimed(item.Value, 3, tenant, item, binding));
+            long sequenceBefore = state.Sequence;
+
+            DomainResult accepted = DispatchNoteBearingCommand(commandType, tenant, item, hour, boundaryNote, state);
+            accepted.IsSuccess.ShouldBeTrue($"{commandType.Name} must admit a {WorkItemActNotePolicy.MaxLength}-character note verbatim.");
+            object successEvent = accepted.Events.ShouldHaveSingleItem();
+            PropertyInfo? noteProperty = successEvent.GetType().GetProperty("Note", BindingFlags.Public | BindingFlags.Instance);
+            noteProperty.ShouldNotBeNull().GetValue(successEvent).ShouldBe(boundaryNote);
+
+            DomainResult rejected = DispatchNoteBearingCommand(commandType, tenant, item, hour, overLimitNote, state);
+            rejected.IsRejection.ShouldBeTrue($"{commandType.Name} must reject a {WorkItemActNotePolicy.MaxLength + 1}-character note.");
+            object rejectionEvent = rejected.Events.ShouldHaveSingleItem();
+            if (commandType == typeof(ReportProgress))
+            {
+                rejectionEvent.ShouldBeOfType<WorkItemProgressRejected>().Reason.ShouldBe(WorkItemActNotePolicy.TooLongReason);
+            }
+            else if (commandType == typeof(ReEstimate))
+            {
+                rejectionEvent.ShouldBeOfType<WorkItemReEstimateRejected>().Reason.ShouldBe(WorkItemActNotePolicy.TooLongReason);
+            }
+            else if (commandType == typeof(RescheduleWorkItem))
+            {
+                WorkItemTransitionRejected transitionRejected = rejectionEvent.ShouldBeOfType<WorkItemTransitionRejected>();
+                transitionRejected.FromStatus.ShouldBe(WorkItemStatus.InProgress);
+                transitionRejected.AttemptedAct.ShouldBe(nameof(RescheduleWorkItem));
+            }
+            else
+            {
+                throw new InvalidOperationException($"Unmapped note-bearing command rejection assertion for '{commandType.FullName}'.");
+            }
+
+            state.Sequence.ShouldBe(sequenceBefore);
+            JsonSerializer.Serialize(rejectionEvent, rejectionEvent.GetType()).ShouldNotContain(sentinel, Case.Insensitive);
+        }
+    }
+
+    private static DomainResult DispatchNoteBearingCommand(
+        Type commandType,
+        TenantId tenant,
+        WorkItemId item,
+        Unit unit,
+        string note,
+        WorkItemState state)
+    {
+        if (commandType == typeof(ReportProgress))
+        {
+            return WorkItemAggregate.Handle(new ReportProgress(tenant, item, 1m, unit, note), state);
+        }
+
+        if (commandType == typeof(ReEstimate))
+        {
+            return WorkItemAggregate.Handle(new ReEstimate(tenant, item, 12m, unit, note), state);
+        }
+
+        if (commandType == typeof(RescheduleWorkItem))
+        {
+            return WorkItemAggregate.Handle(new RescheduleWorkItem(tenant, item, new WorkItemSchedule(Priority.High), note), state);
+        }
+
+        throw new InvalidOperationException($"Unmapped note-bearing command '{commandType.FullName}'.");
     }
 
     // One build-output exclusion rule for every gate: delegate instead of keeping a second copy.

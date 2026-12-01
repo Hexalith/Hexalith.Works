@@ -820,6 +820,68 @@ public sealed class WorkItemRollUpProjectionTests
         projection.Get(Tenant, Parent).ShouldNotBeNull().RolledRemaining.ShouldBe(new RolledRemaining(5m, Hour));
     }
 
+    [Fact]
+    public void Overrun_child_contributes_zero_non_negative_remaining_and_restores_remaining_when_estimate_rises()
+    {
+        WorkItemRollUpProjection natural = new();
+        WorkItemRollUpProjection reordered = new();
+        ExecutorBinding binding = new(new PartyId("party-123"), Channel.Mcp, AuthorityLevel.Contribute);
+
+        WorkItemRollUpEvent[] events =
+        [
+            Envelope(Created(Parent, 1, 5m)),
+            Envelope(Created(Child, 1, 10m, Parent)),
+            Envelope(new WorkItemAssigned(Child.Value, 2, Tenant, Child, binding)),
+            Envelope(new WorkItemClaimed(Child.Value, 3, Tenant, Child, binding)),
+            Envelope(new ProgressReported(Child.Value, 4, Tenant, Child, 7m, Hour)),
+        ];
+
+        foreach (WorkItemRollUpEvent e in events)
+        {
+            natural.Project(e);
+        }
+
+        WorkItemRollUp childBeforeOverrun = natural.Get(Tenant, Child).ShouldNotBeNull();
+        childBeforeOverrun.OwnEffort.ShouldBe(new WorkItemEffort(10m, Hour, 7m));
+        childBeforeOverrun.OwnRemaining.ShouldBe(new OwnRemaining(3m, Hour));
+        childBeforeOverrun.Status.ShouldBe(WorkItemStatus.InProgress);
+        natural.Get(Tenant, Parent).ShouldNotBeNull().RolledRemaining.ShouldBe(new RolledRemaining(8m, Hour));
+
+        // Downward re-estimate puts child into overrun (Est=4, Done=7): own Remaining is 0 (never negative)
+        // so parent's rolled Remaining adds 0 (5 + 0 = 5), not -3 (5 - 3 = 2).
+        WorkItemRollUpEvent lowered = Envelope(new ReEstimated(Child.Value, 5, Tenant, Child, 4m, Hour));
+        natural.Project(lowered);
+
+        WorkItemRollUp childOverrun = natural.Get(Tenant, Child).ShouldNotBeNull();
+        childOverrun.OwnEffort.ShouldBe(new WorkItemEffort(4m, Hour, 7m));
+        childOverrun.OwnRemaining.ShouldBe(new OwnRemaining(0m, Hour));
+        childOverrun.Status.ShouldBe(WorkItemStatus.InProgress);
+        natural.Get(Tenant, Parent).ShouldNotBeNull().RolledRemaining.ShouldBe(new RolledRemaining(5m, Hour));
+
+        // Raising the estimate back to 10 uses the preserved Done=7, restoring child Remaining=3 and parent RolledRemaining=8.
+        WorkItemRollUpEvent raised = Envelope(new ReEstimated(Child.Value, 6, Tenant, Child, 10m, Hour));
+        natural.Project(raised);
+
+        WorkItemRollUp childRestored = natural.Get(Tenant, Child).ShouldNotBeNull();
+        childRestored.OwnEffort.ShouldBe(new WorkItemEffort(10m, Hour, 7m));
+        childRestored.OwnRemaining.ShouldBe(new OwnRemaining(3m, Hour));
+        childRestored.Status.ShouldBe(WorkItemStatus.InProgress);
+        natural.Get(Tenant, Parent).ShouldNotBeNull().RolledRemaining.ShouldBe(new RolledRemaining(8m, Hour));
+
+        // Out-of-order and duplicate delivery converges identically.
+        WorkItemRollUpEvent[] fullStream = [.. events, lowered, raised];
+        foreach (WorkItemRollUpEvent e in fullStream.Reverse().Concat(fullStream))
+        {
+            reordered.Project(e);
+        }
+
+        WorkItemRollUp reorderedChild = reordered.Get(Tenant, Child).ShouldNotBeNull();
+        reorderedChild.OwnEffort.ShouldBe(childRestored.OwnEffort);
+        reorderedChild.OwnRemaining.ShouldBe(childRestored.OwnRemaining);
+        reorderedChild.Status.ShouldBe(childRestored.Status);
+        reordered.Get(Tenant, Parent).ShouldNotBeNull().RolledRemaining.ShouldBe(new RolledRemaining(8m, Hour));
+    }
+
     private static WorkItemCreated Created(
         WorkItemId workItemId,
         long sequence,

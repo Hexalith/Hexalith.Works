@@ -114,9 +114,14 @@ If replaying that delta makes own Remaining reach zero, the same accepted result
 | `Rejected` | R |
 | `Expired` | R |
 
-Progress-specific validation failures (`DoneDelta <= 0`, missing estimated effort, or mismatched
-`Unit`) return `WorkItemProgressRejected` and produce no state change. Status failures are checked
-first via `WorkItemLifecycle` and return `WorkItemTransitionRejected(FromStatus, "ReportProgress")`.
+Progress-specific validation failures (an act `Note` exceeding `WorkItemActNotePolicy.MaxLength`
+of 1,000 UTF-16 characters verbatim without trimming, `DoneDelta <= 0`, missing estimated effort,
+or mismatched `Unit`) return `WorkItemProgressRejected` and produce no state change or Works payload
+ordinal consumption. Status failures are checked first via `WorkItemLifecycle` and return
+`WorkItemTransitionRejected(FromStatus, "ReportProgress")`. When an act `Note` exceeds 1,000 UTF-16
+characters, `WorkItemProgressRejected` carries the fixed `WorkItemActNotePolicy.TooLongReason` and
+never echoes the submitted note. Historical `ProgressReported` events carrying longer notes remain
+replayable verbatim.
 
 ## Re-estimate act
 
@@ -147,9 +152,14 @@ existing Unit/Estimated values remain unchanged.
 | `Rejected` | R |
 | `Expired` | R |
 
-Re-estimate-specific invariant failures (`Estimated < 0`, or mismatched established `Unit`) return
-`WorkItemReEstimateRejected` and produce no state change. Status failures are checked first via
-`WorkItemLifecycle` and return `WorkItemTransitionRejected(FromStatus, "ReEstimate")`.
+Re-estimate-specific invariant failures (an act `Note` exceeding `WorkItemActNotePolicy.MaxLength`
+of 1,000 UTF-16 characters verbatim without trimming, `Estimated < 0`, or mismatched established
+`Unit`) return `WorkItemReEstimateRejected` and produce no state change or Works payload ordinal
+consumption. Status failures are checked first via `WorkItemLifecycle` and return
+`WorkItemTransitionRejected(FromStatus, "ReEstimate")`. When an act `Note` exceeds 1,000 UTF-16
+characters, `WorkItemReEstimateRejected` carries the fixed `WorkItemActNotePolicy.TooLongReason`
+and never echoes the submitted note. Historical `ReEstimated` events carrying longer notes remain
+replayable verbatim.
 
 ## Reschedule act
 
@@ -178,9 +188,12 @@ spend, or numeric weight field.
 
 Reschedule has no schedule-content rejection: both nullable fields may be absent. Status failures are
 checked first via `WorkItemLifecycle` and return
-`WorkItemTransitionRejected(FromStatus, "RescheduleWorkItem")`; invalid or regressive expiry-witness
-replacements (dropping or rewinding an established expiry witness) are also rejected with
-`WorkItemTransitionRejected(FromStatus, "RescheduleWorkItem")`.
+`WorkItemTransitionRejected(FromStatus, "RescheduleWorkItem")`; act notes exceeding
+`WorkItemActNotePolicy.MaxLength` (1,000 UTF-16 characters verbatim without trimming) and invalid or
+regressive expiry-witness replacements (dropping or rewinding an established expiry witness) are
+also rejected with `WorkItemTransitionRejected(FromStatus, "RescheduleWorkItem")` without state
+mutation, Works payload ordinal consumption, or echoing the submitted note. Historical
+`WorkItemRescheduled` events carrying longer notes remain replayable verbatim.
 
 ## Suspend / Resume Await Conditions
 

@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 using Hexalith.EventStore.Contracts.Results;
 using Hexalith.Works.Contracts.Commands;
 using Hexalith.Works.Contracts.Events;
@@ -366,6 +368,112 @@ public sealed class WorkItemReEstimateTests
         rejection.FromStatus.ShouldBe(status);
         rejection.AttemptedAct.ShouldBe(nameof(ReEstimate));
         state.Sequence.ShouldBe(sequenceBefore);
+    }
+
+    [Theory]
+    [MemberData(nameof(ValidActNotes))]
+    public void ReEstimate_admits_valid_notes_verbatim_without_trimming(string? note)
+    {
+        WorkItemState state = EstimatedInProgress();
+        long sequenceBefore = state.Sequence;
+
+        DomainResult result = WorkItemAggregate.Handle(new ReEstimate(Tenant, Item, 12m, Hour, note), state);
+
+        result.IsSuccess.ShouldBeTrue();
+        ReEstimated reEstimated = result.Events.ShouldHaveSingleItem().ShouldBeOfType<ReEstimated>();
+        reEstimated.Note.ShouldBe(note);
+        reEstimated.Sequence.ShouldBe(sequenceBefore + 1);
+    }
+
+    [Theory]
+    [InlineData(WorkItemStatus.Created, false, false)]
+    [InlineData(WorkItemStatus.Assigned, true, false)]
+    [InlineData(WorkItemStatus.Queued, false, true)]
+    [InlineData(WorkItemStatus.InProgress, false, false)]
+    [InlineData(WorkItemStatus.Suspended, true, false)]
+    public void ReEstimate_rejects_over_limit_note_on_live_statuses_without_mutation_ordinals_or_echo(
+        WorkItemStatus status,
+        bool whitespacePadded,
+        bool whitespaceOnly)
+    {
+        WorkItemState state = WorkItemStateBuilder.InStatus(status, Tenant, Item);
+        long sequenceBefore = state.Sequence;
+        const string sentinel = "REESTIMATE-SECRET-NOTE";
+        string overLimitNote = whitespaceOnly
+            ? new string(' ', WorkItemActNotePolicy.MaxLength + 1)
+            : whitespacePadded
+                ? " " + sentinel + new string('r', WorkItemActNotePolicy.MaxLength - 1 - sentinel.Length) + " "
+                : sentinel + new string('r', WorkItemActNotePolicy.MaxLength + 1 - sentinel.Length);
+        overLimitNote.Length.ShouldBe(WorkItemActNotePolicy.MaxLength + 1);
+
+        DomainResult result = WorkItemAggregate.Handle(new ReEstimate(Tenant, Item, 12m, Hour, overLimitNote), state);
+
+        result.IsRejection.ShouldBeTrue();
+        WorkItemReEstimateRejected rejection = result.Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemReEstimateRejected>();
+        rejection.TenantId.ShouldBe(Tenant);
+        rejection.WorkItemId.ShouldBe(Item);
+        rejection.Reason.ShouldBe(WorkItemActNotePolicy.TooLongReason);
+        result.Events.OfType<ReEstimated>().ShouldBeEmpty();
+        state.Status.ShouldBe(status);
+        state.Sequence.ShouldBe(sequenceBefore);
+        if (!whitespaceOnly)
+        {
+            rejection.Reason.ShouldNotContain(sentinel, Case.Insensitive);
+            JsonSerializer.Serialize(rejection).ShouldNotContain(sentinel, Case.Insensitive);
+        }
+    }
+
+    [Fact]
+    public void ReEstimate_over_limit_note_at_max_sequence_rejects_without_consuming_ordinals_or_throwing()
+    {
+        var state = new WorkItemState();
+        state.Apply(new WorkItemCreated(Item.Value, 1, Tenant, Item, new Obligation("Re-estimate max seq"), new WorkItemEffort(8m, Hour)));
+        state.Apply(new WorkItemAssigned(Item.Value, 2, Tenant, Item, WorkItemStateBuilder.DefaultBinding()));
+        state.Apply(new WorkItemClaimed(Item.Value, long.MaxValue, Tenant, Item, WorkItemStateBuilder.DefaultBinding()));
+        string overLimitNote = new string('r', WorkItemActNotePolicy.MaxLength + 1);
+
+        DomainResult result = WorkItemAggregate.Handle(new ReEstimate(Tenant, Item, 12m, Hour, overLimitNote), state);
+
+        result.IsRejection.ShouldBeTrue();
+        result.Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemReEstimateRejected>()
+            .Reason.ShouldBe(WorkItemActNotePolicy.TooLongReason);
+        state.Sequence.ShouldBe(long.MaxValue);
+        state.InitialEffort.ShouldBe(new WorkItemEffort(8m, Hour));
+    }
+
+    [Theory]
+    [InlineData(WorkItemStatus.Unknown)]
+    [InlineData(WorkItemStatus.Completed)]
+    [InlineData(WorkItemStatus.Cancelled)]
+    [InlineData(WorkItemStatus.Rejected)]
+    [InlineData(WorkItemStatus.Expired)]
+    public void ReEstimate_status_rejection_precedes_over_limit_note_validation(WorkItemStatus status)
+    {
+        WorkItemState? state = status == WorkItemStatus.Unknown
+            ? null
+            : WorkItemStateBuilder.InStatus(status, Tenant, Item);
+        long sequenceBefore = state?.Sequence ?? 0;
+        const string sentinel = "STATUS-PRECEDENCE-REESTIMATE-SECRET";
+        string overLimitNote = sentinel + new string('x', WorkItemActNotePolicy.MaxLength + 1 - sentinel.Length);
+
+        DomainResult result = WorkItemAggregate.Handle(new ReEstimate(Tenant, Item, 5m, Hour, overLimitNote), state);
+
+        result.IsRejection.ShouldBeTrue();
+        WorkItemTransitionRejected rejection = result.Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemTransitionRejected>();
+        rejection.FromStatus.ShouldBe(status);
+        rejection.AttemptedAct.ShouldBe(nameof(ReEstimate));
+        (state?.Sequence ?? 0).ShouldBe(sequenceBefore);
+        JsonSerializer.Serialize(rejection).ShouldNotContain(sentinel, Case.Insensitive);
+    }
+
+    public static IEnumerable<object?[]> ValidActNotes()
+    {
+        yield return [null];
+        yield return [string.Empty];
+        yield return ["   "];
+        yield return [new string('a', WorkItemActNotePolicy.MaxLength)];
+        yield return [" " + new string('b', WorkItemActNotePolicy.MaxLength - 2) + " "];
+        yield return [new string(' ', WorkItemActNotePolicy.MaxLength)];
     }
 
     private static WorkItemState EstimatedTerminal(WorkItemStatus status)

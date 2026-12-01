@@ -5,14 +5,18 @@ using Hexalith.EventStore.Client.Projections;
 using Hexalith.EventStore.Contracts.Events;
 using Hexalith.EventStore.Contracts.Projections;
 using Hexalith.EventStore.Contracts.Queries;
+using Hexalith.EventStore.Contracts.Serialization;
 using Hexalith.EventStore.DomainService;
 using Hexalith.EventStore.Testing.Fakes;
 using Hexalith.Works.Contracts.Events;
 using Hexalith.Works.Contracts.Events.Rejections;
 using Hexalith.Works.Contracts.Models;
+using Hexalith.Works.Contracts.State;
 using Hexalith.Works.Contracts.ValueObjects;
 using Hexalith.Works.Projections;
+using Hexalith.Works.Projections.Models;
 using Hexalith.Works.Projections.SharedRebuild;
+using Hexalith.Works.Projections.Strategies;
 using Hexalith.Works.Queries;
 using Hexalith.Works.Recovery;
 using Hexalith.Works.Reminders;
@@ -954,6 +958,405 @@ public sealed class WorkItemSharedProjectionRebuildHandlerTests
         var retained = await WorkItemRuntimeHistoryStore.ReadAsync(reopened, scope, generation, ParentId, ct).ConfigureAwait(true);
         retained.Events.Select(ev => ev.SequenceNumber).ShouldBe([1L, 2L, 3L, 4L]);
         retained.Events[^1].EventTypeName.ShouldBe(trailing.GetType().Name);
+    }
+
+    /// <summary>
+    /// Proves live replay, shared projection rebuild, GetWorkItemQueryHandler, and WhatsNextQueryHandler
+    /// report identical effort and status at every position (10/7, 4/7, 10/7) of the checked-in pre-change stream.
+    /// </summary>
+    [Fact]
+    public async Task PreChangeReEstimateOverrunFixtureAchievesLiveRebuildAndSerializedQueryParityAtEveryPosition()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string fixturePath = Path.Combine(AppContext.BaseDirectory, "MigrationFixtures", "ReEstimateOverrunPreChangeStream.v1.json");
+        File.Exists(fixturePath).ShouldBeTrue($"Expected checked-in migration fixture at '{fixturePath}'.");
+
+        using JsonDocument fixture = JsonDocument.Parse(await File.ReadAllTextAsync(fixturePath, ct).ConfigureAwait(true));
+        JsonElement root = fixture.RootElement;
+        string tenantId = root.GetProperty("tenantId").GetString().ShouldNotBeNull();
+        string parentId = root.GetProperty("parentWorkItemId").GetString().ShouldNotBeNull();
+        string childId = root.GetProperty("workItemId").GetString().ShouldNotBeNull();
+        var tenant = new TenantId(tenantId);
+        var parentWorkItem = new WorkItemId(parentId);
+        var childWorkItem = new WorkItemId(childId);
+
+        (ProjectionEventDto Dto, IEventPayload Payload)[] parentHistory = ParseFixtureStream(root.GetProperty("parentStream"));
+        (ProjectionEventDto Dto, IEventPayload Payload)[] childHistory = ParseFixtureStream(root.GetProperty("stream"));
+        childHistory.Length.ShouldBe(6);
+
+        (int PrefixLength, decimal ExpectedEstimated, decimal ExpectedDone, decimal ExpectedRemaining, decimal ExpectedParentRolled)[] positions =
+        [
+            (4, 10m, 7m, 3m, 8m),
+            (5, 4m, 7m, 0m, 5m),
+            (6, 10m, 7m, 3m, 8m),
+        ];
+
+        foreach ((int prefixLength, decimal expectedEstimated, decimal expectedDone, decimal expectedRemaining, decimal expectedParentRolled) in positions)
+        {
+            (ProjectionEventDto Dto, IEventPayload Payload)[] childPrefix = [.. childHistory.Take(prefixLength)];
+
+            // 1. Live aggregate replay + live projections (Roll-Up and What's Next)
+            var liveChildState = new WorkItemState();
+            var liveRollUp = new WorkItemRollUpProjection();
+            var liveQueue = new WhatsNextQueueProjection();
+
+            foreach ((ProjectionEventDto dto, IEventPayload payload) in parentHistory)
+            {
+                var delivery = new WorkItemRollUpEvent(tenant, parentWorkItem, dto.SequenceNumber, payload);
+                liveRollUp.Project(delivery);
+                _ = liveQueue.Project(delivery);
+            }
+
+            foreach ((ProjectionEventDto dto, IEventPayload payload) in childPrefix)
+            {
+                ApplyEvent(liveChildState, payload);
+                var delivery = new WorkItemRollUpEvent(tenant, childWorkItem, dto.SequenceNumber, payload);
+                liveRollUp.Project(delivery);
+                _ = liveQueue.Project(delivery);
+            }
+
+            liveChildState.InitialEffort.ShouldBe(new WorkItemEffort(expectedEstimated, Hour, expectedDone));
+            liveChildState.Remaining.ShouldBe(expectedRemaining);
+            liveChildState.Status.ShouldBe(WorkItemStatus.InProgress);
+
+            WorkItemRollUp liveChildRollUp = liveRollUp.Get(tenant, childWorkItem).ShouldNotBeNull();
+            WorkItemRollUp liveParentRollUp = liveRollUp.Get(tenant, parentWorkItem).ShouldNotBeNull();
+            IReadOnlyList<WhatsNextItem> liveWhatsNext = liveQueue.WhatsNext(tenant, liveRollUp.Get);
+
+            // 2. WorkItemSharedProjectionRebuildHandler rebuild into a fresh store
+            var store = new InMemoryReadModelStore();
+            await RebuildAsync(
+                store,
+                tenantId,
+                $"overrun-parity-pos-{prefixLength}",
+                [
+                    (parentId, [.. parentHistory.Select(static item => item.Dto)]),
+                    (childId, [.. childPrefix.Select(static item => item.Dto)]),
+                ]).ConfigureAwait(true);
+
+            WorkItemRollUp rebuiltChildRollUp = await ReadCurrentRollUpAsync(store, tenantId, childId).ConfigureAwait(true);
+            WorkItemRollUp rebuiltParentRollUp = await ReadCurrentRollUpAsync(store, tenantId, parentId).ConfigureAwait(true);
+
+            // 3. Serialized GetWorkItemQueryHandler & WhatsNextQueryHandler (including Metadata)
+            QueryResult childQueryResult = await ExecuteWorkItemQueryAsync(store, tenantId, childId).ConfigureAwait(true);
+            AssertCurrentHealthyMetadata(childQueryResult.Metadata);
+            WorkItemView childView = childQueryResult.GetPayload().Deserialize<WorkItemView>(Web).ShouldNotBeNull();
+
+            QueryResult parentQueryResult = await ExecuteWorkItemQueryAsync(store, tenantId, parentId).ConfigureAwait(true);
+            AssertCurrentHealthyMetadata(parentQueryResult.Metadata);
+            WorkItemView parentView = parentQueryResult.GetPayload().Deserialize<WorkItemView>(Web).ShouldNotBeNull();
+
+            QueryResult whatsNextQueryResult = await ExecuteWhatsNextQueryAsync(store, tenantId).ConfigureAwait(true);
+            AssertCurrentHealthyMetadata(whatsNextQueryResult.Metadata);
+            IReadOnlyList<WhatsNextItem> rebuiltWhatsNext = whatsNextQueryResult.GetPayload()
+                .Deserialize<IReadOnlyList<WhatsNextItem>>(Web).ShouldNotBeNull();
+
+            // Exact parity assertions across live aggregate, live Roll-Up, rebuilt Roll-Up, GetWorkItemView, and WhatsNext
+            liveChildRollUp.OwnEffort.ShouldBe(liveChildState.InitialEffort);
+            liveChildRollUp.OwnRemaining.ShouldBe(new OwnRemaining(expectedRemaining, Hour));
+            liveChildRollUp.Status.ShouldBe(WorkItemStatus.InProgress);
+
+            rebuiltChildRollUp.OwnEffort.ShouldBe(liveChildState.InitialEffort);
+            rebuiltChildRollUp.OwnRemaining.ShouldBe(liveChildRollUp.OwnRemaining);
+            rebuiltChildRollUp.Status.ShouldBe(liveChildState.Status);
+            rebuiltChildRollUp.Degraded.ShouldBeFalse();
+            rebuiltChildRollUp.ProjectionDiagnostics.ShouldBeEmpty();
+
+            childView.Found.ShouldBeTrue();
+            childView.Estimated.ShouldBe(expectedEstimated);
+            childView.Done.ShouldBe(expectedDone);
+            childView.Remaining.ShouldBe(expectedRemaining);
+            childView.Unit.ShouldBe(Hour);
+            childView.Status.ShouldBe(WorkItemStatus.InProgress);
+            childView.LatestAcceptedSourceSequence.ShouldBe(prefixLength);
+
+            liveParentRollUp.RolledRemaining.ShouldBe(new RolledRemaining(expectedParentRolled, Hour));
+            rebuiltParentRollUp.RolledRemaining.ShouldBe(liveParentRollUp.RolledRemaining);
+            rebuiltParentRollUp.Degraded.ShouldBeFalse();
+            parentView.Found.ShouldBeTrue();
+            parentView.Estimated.ShouldBe(5m);
+            parentView.Done.ShouldBe(0m);
+            parentView.Remaining.ShouldBe(5m);
+            parentView.Unit.ShouldBe(Hour);
+            parentView.Status.ShouldBe(WorkItemStatus.Assigned);
+
+            // Active InProgress overrun child stays out of WhatsNext; eligible parent matches live & rebuilt rolled remaining.
+            WhatsNextItem liveParentNext = liveWhatsNext.ShouldHaveSingleItem();
+            WhatsNextItem rebuiltParentNext = rebuiltWhatsNext.ShouldHaveSingleItem();
+            rebuiltParentNext.WorkItemId.ShouldBe(parentWorkItem);
+            rebuiltParentNext.Status.ShouldBe(liveParentNext.Status);
+            rebuiltParentNext.OwnRemaining.ShouldBe(liveParentNext.OwnRemaining);
+            rebuiltParentNext.RolledRemaining.ShouldBe(new RolledRemaining(expectedParentRolled, Hour));
+            rebuiltParentNext.RolledRemaining.ShouldBe(liveParentNext.RolledRemaining);
+            rebuiltParentNext.RolledRemainingByUnit.ShouldBe(liveParentNext.RolledRemainingByUnit);
+        }
+
+        // 4. Incremental FoldCatchUpAsync parity across 10/7 (seeded) -> ReEstimated(4) -> ReEstimated(10).
+        var incrementalStore = new InMemoryReadModelStore();
+        await RebuildAsync(
+            incrementalStore,
+            tenantId,
+            "overrun-incremental-seed",
+            [
+                (parentId, [.. parentHistory.Select(static item => item.Dto)]),
+                (childId, [.. childHistory.Take(4).Select(static item => item.Dto)]),
+            ]).ConfigureAwait(true);
+
+        var catchUpHandler = new WorkItemSharedProjectionRebuildHandler(Options.Create(new WorksProjectionOptions { UseSdkDelivery = true }));
+        var catchUpCoordinator = new SharedProjectionEpochCoordinator(incrementalStore, incrementalStore);
+        SharedProjectionScope scope = catchUpHandler.CreateScope(tenantId);
+
+        (int EventIndex, decimal ExpectedEstimated, decimal ExpectedRemaining, decimal ExpectedParentRolled)[] incrementalSteps =
+        [
+            (4, 4m, 0m, 5m),
+            (5, 10m, 3m, 8m),
+        ];
+
+        foreach ((int eventIndex, decimal expectedEstimated, decimal expectedRemaining, decimal expectedParentRolled) in incrementalSteps)
+        {
+            ProjectionEventDto stepDto = childHistory[eventIndex].Dto;
+            SharedProjectionLease lease = await catchUpCoordinator.RefreshLeaseAsync(scope, catchUpHandler.OrdinaryWriterId, ct).ConfigureAwait(true);
+            var delivery = new SharedProjectionDelivery(
+                childId,
+                stepDto.SequenceNumber,
+                JsonSerializer.SerializeToUtf8Bytes(new ProjectionRequest(tenantId, "work", childId, [stepDto]), Web),
+                JsonSerializer.SerializeToUtf8Bytes(stepDto.SequenceNumber),
+                new SharedProjectionControlIndexIntent(WorksReadModelKeys.RuntimeControlIndex),
+                OwnerSequenceNumber: stepDto.SequenceNumber);
+
+            (await catchUpCoordinator.JournalAsync(scope, lease, delivery, ct).ConfigureAwait(true))
+                .ShouldBe(SharedProjectionJournalResult.Journaled);
+            _ = await catchUpCoordinator.CatchUpAsync(
+                scope,
+                (entry, generation, token) => catchUpHandler.FoldCatchUpAsync(entry, generation, catchUpCoordinator, token),
+                ct).ConfigureAwait(true);
+
+            WorkItemRollUp incrementalChild = await ReadCurrentRollUpAsync(incrementalStore, tenantId, childId).ConfigureAwait(true);
+            incrementalChild.OwnEffort.ShouldBe(new WorkItemEffort(expectedEstimated, Hour, 7m));
+            incrementalChild.OwnRemaining.ShouldBe(new OwnRemaining(expectedRemaining, Hour));
+            incrementalChild.Status.ShouldBe(WorkItemStatus.InProgress);
+            incrementalChild.Degraded.ShouldBeFalse();
+
+            WorkItemRollUp incrementalParent = await ReadCurrentRollUpAsync(incrementalStore, tenantId, parentId).ConfigureAwait(true);
+            incrementalParent.RolledRemaining.ShouldBe(new RolledRemaining(expectedParentRolled, Hour));
+            incrementalParent.Degraded.ShouldBeFalse();
+
+            QueryResult incChildQuery = await ExecuteWorkItemQueryAsync(incrementalStore, tenantId, childId).ConfigureAwait(true);
+            AssertCurrentHealthyMetadata(incChildQuery.Metadata);
+            WorkItemView incChildView = incChildQuery.GetPayload().Deserialize<WorkItemView>(Web).ShouldNotBeNull();
+            incChildView.Found.ShouldBeTrue();
+            incChildView.Estimated.ShouldBe(expectedEstimated);
+            incChildView.Done.ShouldBe(7m);
+            incChildView.Remaining.ShouldBe(expectedRemaining);
+            incChildView.Unit.ShouldBe(Hour);
+            incChildView.Status.ShouldBe(WorkItemStatus.InProgress);
+            incChildView.LatestAcceptedSourceSequence.ShouldBe(stepDto.SequenceNumber);
+
+            QueryResult incNextQuery = await ExecuteWhatsNextQueryAsync(incrementalStore, tenantId).ConfigureAwait(true);
+            AssertCurrentHealthyMetadata(incNextQuery.Metadata);
+            WhatsNextItem incParentNext = incNextQuery.GetPayload()
+                .Deserialize<IReadOnlyList<WhatsNextItem>>(Web).ShouldNotBeNull()
+                .ShouldHaveSingleItem();
+            incParentNext.WorkItemId.ShouldBe(parentWorkItem);
+            incParentNext.OwnRemaining.ShouldBe(new OwnRemaining(5m, Hour));
+            incParentNext.RolledRemaining.ShouldBe(new RolledRemaining(expectedParentRolled, Hour));
+        }
+    }
+
+    /// <summary>Historical persisted events with act notes over 1,000 chars rebuild and query cleanly without leaking note content.</summary>
+    [Fact]
+    public async Task HistoricalOverLimitActNotesRebuildAndQueryCleanlyWithoutLeakingNotes()
+    {
+        const string progressSentinel = "HISTORICAL-PROGRESS-NOTE-SENTINEL";
+        const string reEstimateSentinel = "HISTORICAL-REESTIMATE-NOTE-SENTINEL";
+        const string rescheduleSentinel = "HISTORICAL-RESCHEDULE-NOTE-SENTINEL";
+        const string assignedReEstimateSentinel = "HISTORICAL-ASSIGNED-REESTIMATE-SENTINEL";
+        const string assignedRescheduleSentinel = "HISTORICAL-ASSIGNED-RESCHEDULE-SENTINEL";
+
+        string longProgressNote = progressSentinel + new string('p', WorkItemActNotePolicy.MaxLength + 200);
+        string longReEstimateNote = reEstimateSentinel + new string('r', WorkItemActNotePolicy.MaxLength + 250);
+        string longRescheduleNote = rescheduleSentinel + new string('s', WorkItemActNotePolicy.MaxLength + 300);
+        string longAssignedReEstimateNote = assignedReEstimateSentinel + new string('a', WorkItemActNotePolicy.MaxLength + 220);
+        string longAssignedRescheduleNote = assignedRescheduleSentinel + new string('b', WorkItemActNotePolicy.MaxLength + 240);
+
+        var tenant = new TenantId(Tenant);
+        var inProgressItem = new WorkItemId(ParentId);
+        var eligibleAssignedItem = new WorkItemId(ChildId);
+
+        ProjectionEventDto[] inProgressHistory =
+        [
+            Dto(new WorkItemCreated(ParentId, 1, tenant, inProgressItem, new Obligation("Historical long notes rebuild"), new WorkItemEffort(10m, Hour)), 1),
+            Dto(new WorkItemAssigned(ParentId, 2, tenant, inProgressItem, Binding), 2),
+            Dto(new WorkItemClaimed(ParentId, 3, tenant, inProgressItem, Binding), 3),
+            Dto(new ProgressReported(ParentId, 4, tenant, inProgressItem, 7m, Hour, longProgressNote), 4),
+            Dto(new ReEstimated(ParentId, 5, tenant, inProgressItem, 4m, Hour, longReEstimateNote), 5),
+            Dto(new WorkItemRescheduled(ParentId, 6, tenant, inProgressItem, new WorkItemSchedule(Priority.High, new DateOnly(2026, 9, 1)), longRescheduleNote), 6),
+        ];
+
+        ProjectionEventDto[] eligibleAssignedHistory =
+        [
+            Dto(new WorkItemCreated(ChildId, 1, tenant, eligibleAssignedItem, new Obligation("Eligible assigned item with historical long notes"), new WorkItemEffort(6m, Hour)), 1),
+            Dto(new WorkItemAssigned(ChildId, 2, tenant, eligibleAssignedItem, Binding), 2),
+            Dto(new ReEstimated(ChildId, 3, tenant, eligibleAssignedItem, 9m, Hour, longAssignedReEstimateNote), 3),
+            Dto(new WorkItemRescheduled(ChildId, 4, tenant, eligibleAssignedItem, new WorkItemSchedule(Priority.Critical, new DateOnly(2026, 8, 15)), longAssignedRescheduleNote), 4),
+        ];
+
+        var store = new InMemoryReadModelStore();
+        await RebuildAsync(
+            store,
+            Tenant,
+            "historical-long-notes",
+            [(ParentId, inProgressHistory), (ChildId, eligibleAssignedHistory)]).ConfigureAwait(true);
+
+        WorkItemRollUp rollUp = await ReadCurrentRollUpAsync(store, Tenant, ParentId).ConfigureAwait(true);
+        rollUp.OwnEffort.ShouldBe(new WorkItemEffort(4m, Hour, 7m));
+        rollUp.OwnRemaining.ShouldBe(new OwnRemaining(0m, Hour));
+        rollUp.Status.ShouldBe(WorkItemStatus.InProgress);
+        rollUp.Degraded.ShouldBeFalse();
+        rollUp.ProjectionDiagnostics.ShouldBeEmpty();
+
+        string[] allSentinels =
+        [
+            progressSentinel,
+            reEstimateSentinel,
+            rescheduleSentinel,
+            assignedReEstimateSentinel,
+            assignedRescheduleSentinel,
+        ];
+
+        QueryResult inProgressQuery = await ExecuteWorkItemQueryAsync(store, Tenant, ParentId).ConfigureAwait(true);
+        AssertCurrentHealthyMetadata(inProgressQuery.Metadata);
+        string rawInProgressJson = inProgressQuery.GetPayload().GetRawText();
+        foreach (string sentinel in allSentinels)
+        {
+            rawInProgressJson.ShouldNotContain(sentinel, Case.Insensitive);
+        }
+
+        WorkItemView view = inProgressQuery.GetPayload().Deserialize<WorkItemView>(Web).ShouldNotBeNull();
+        view.Found.ShouldBeTrue();
+        view.Estimated.ShouldBe(4m);
+        view.Done.ShouldBe(7m);
+        view.Remaining.ShouldBe(0m);
+        view.Unit.ShouldBe(Hour);
+        view.Status.ShouldBe(WorkItemStatus.InProgress);
+        view.LatestAcceptedSourceSequence.ShouldBe(6);
+
+        // Non-empty WhatsNextQueryHandler payload proves eligible items carrying historical >1,000-char notes
+        // serialize cleanly and never leak note content into queue query responses.
+        QueryResult whatsNextQuery = await ExecuteWhatsNextQueryAsync(store, Tenant).ConfigureAwait(true);
+        AssertCurrentHealthyMetadata(whatsNextQuery.Metadata);
+        string rawWhatsNextJson = whatsNextQuery.GetPayload().GetRawText();
+        foreach (string sentinel in allSentinels)
+        {
+            rawWhatsNextJson.ShouldNotContain(sentinel, Case.Insensitive);
+        }
+
+        WhatsNextItem nextItem = whatsNextQuery.GetPayload()
+            .Deserialize<IReadOnlyList<WhatsNextItem>>(Web).ShouldNotBeNull()
+            .ShouldHaveSingleItem();
+        nextItem.WorkItemId.ShouldBe(eligibleAssignedItem);
+        nextItem.Status.ShouldBe(WorkItemStatus.Assigned);
+        nextItem.Priority.ShouldBe(Priority.Critical);
+        nextItem.DueDate.ShouldBe(new DateOnly(2026, 8, 15));
+        nextItem.OwnRemaining.ShouldBe(new OwnRemaining(9m, Hour));
+        nextItem.LatestAcceptedSourceSequence.ShouldBe(4);
+    }
+
+    private static void AssertCurrentHealthyMetadata(QueryResponseMetadata? metadata)
+    {
+        QueryResponseMetadata actual = metadata.ShouldNotBeNull();
+        actual.Lifecycle.ShouldBe(ProjectionLifecycleState.Current);
+        actual.IsDegraded.ShouldBe(false);
+        actual.WarningCodes.ShouldBeNull();
+    }
+
+    private static async Task<QueryResult> ExecuteWorkItemQueryAsync(
+        IReadModelStore store,
+        string tenantId,
+        string aggregateId)
+    {
+        var handler = new GetWorkItemQueryHandler(
+            policy: CoordinatorPolicy(),
+            coordinator: new SharedProjectionEpochCoordinator(store, (IReadModelBatchStore)store));
+        QueryResult result = await handler.ExecuteAsync(
+            new QueryEnvelope(tenantId, "work", aggregateId, GetWorkItemQueryHandler.GetWorkItemQueryType, [], "corr-1", "user-1")
+            {
+                AuthenticatedWorkloadId = "sdk-test",
+            },
+            TestContext.Current.CancellationToken).ConfigureAwait(false);
+        result.Success.ShouldBeTrue();
+        return result;
+    }
+
+    private static async Task<QueryResult> ExecuteWhatsNextQueryAsync(
+        IReadModelStore store,
+        string tenantId)
+    {
+        var handler = new WhatsNextQueryHandler(
+            policy: CoordinatorPolicy(),
+            coordinator: new SharedProjectionEpochCoordinator(store, (IReadModelBatchStore)store));
+        QueryResult result = await handler.ExecuteAsync(
+            new QueryEnvelope(tenantId, "work", ParentId, WhatsNextQueryHandler.WhatsNextQueryType, [], "corr-1", "user-1")
+            {
+                AuthenticatedWorkloadId = "sdk-test",
+            },
+            TestContext.Current.CancellationToken).ConfigureAwait(false);
+        result.Success.ShouldBeTrue();
+        return result;
+    }
+
+    private static (ProjectionEventDto Dto, IEventPayload Payload)[] ParseFixtureStream(JsonElement streamArray)
+    {
+        List<(ProjectionEventDto, IEventPayload)> result = [];
+        foreach (JsonElement entry in streamArray.EnumerateArray())
+        {
+            long sequence = entry.GetProperty("sequenceNumber").GetInt64();
+            string eventTypeName = entry.GetProperty("eventTypeName").GetString().ShouldNotBeNull();
+            byte[] payloadBytes = JsonSerializer.SerializeToUtf8Bytes(entry.GetProperty("payload"));
+            IEventPayload payload = DeserializeWorksEvent(eventTypeName, payloadBytes);
+            var dto = new ProjectionEventDto(
+                eventTypeName,
+                payloadBytes,
+                "json",
+                sequence,
+                DateTimeOffset.UnixEpoch.AddMinutes(sequence),
+                "corr-migration")
+            {
+                GlobalPosition = sequence,
+            };
+            result.Add((dto, payload));
+        }
+
+        return [.. result];
+    }
+
+    private static IEventPayload DeserializeWorksEvent(string eventTypeName, byte[] payloadBytes)
+    {
+        Type eventType = eventTypeName switch
+        {
+            nameof(WorkItemCreated) => typeof(WorkItemCreated),
+            nameof(WorkItemAssigned) => typeof(WorkItemAssigned),
+            nameof(WorkItemClaimed) => typeof(WorkItemClaimed),
+            nameof(ProgressReported) => typeof(ProgressReported),
+            nameof(ReEstimated) => typeof(ReEstimated),
+            nameof(WorkItemRescheduled) => typeof(WorkItemRescheduled),
+            _ => throw new ArgumentOutOfRangeException(nameof(eventTypeName), eventTypeName, "Unsupported migration fixture event type."),
+        };
+        return (IEventPayload)JsonSerializer.Deserialize(payloadBytes, eventType, EventStorePayloadSerialization.Options).ShouldNotBeNull();
+    }
+
+    private static void ApplyEvent(WorkItemState state, IEventPayload payload)
+    {
+        switch (payload)
+        {
+            case WorkItemCreated e: state.Apply(e); break;
+            case WorkItemAssigned e: state.Apply(e); break;
+            case WorkItemClaimed e: state.Apply(e); break;
+            case ProgressReported e: state.Apply(e); break;
+            case ReEstimated e: state.Apply(e); break;
+            case WorkItemRescheduled e: state.Apply(e); break;
+            default: throw new ArgumentOutOfRangeException(nameof(payload), payload.GetType().Name, "Unsupported migration fixture event.");
+        }
     }
 
     private static DomainSharedProjectionRebuildRequest Accumulate(

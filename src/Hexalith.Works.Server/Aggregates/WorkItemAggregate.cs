@@ -300,6 +300,11 @@ public static class WorkItemAggregate
             return Reject(command.TenantId, command.WorkItemId, from, statusOutcome.AttemptedAct);
         }
 
+        if (!WorkItemActNotePolicy.TryValidate(command.Note, out string? noteRejectionReason))
+        {
+            return RejectProgress(command.TenantId, command.WorkItemId, noteRejectionReason);
+        }
+
         if (command.DoneDelta <= 0)
         {
             return RejectProgress(command.TenantId, command.WorkItemId, "Done delta must be positive.");
@@ -359,6 +364,11 @@ public static class WorkItemAggregate
             return Reject(command.TenantId, command.WorkItemId, from, outcome.AttemptedAct);
         }
 
+        if (!WorkItemActNotePolicy.TryValidate(command.Note, out string? noteRejectionReason))
+        {
+            return RejectReEstimate(command.TenantId, command.WorkItemId, noteRejectionReason);
+        }
+
         if (command.Estimated < 0)
         {
             return RejectReEstimate(command.TenantId, command.WorkItemId, "Estimated effort must be non-negative.");
@@ -393,6 +403,11 @@ public static class WorkItemAggregate
         WorkItemStatus from = CurrentStatus(state);
         LifecycleOutcome outcome = WorkItemLifecycle.Decide(from, LifecycleAct.RescheduleWorkItem);
         if (outcome.Decision != LifecycleDecision.Accept)
+        {
+            return Reject(command.TenantId, command.WorkItemId, from, outcome.AttemptedAct);
+        }
+
+        if (!WorkItemActNotePolicy.IsValid(command.Note))
         {
             return Reject(command.TenantId, command.WorkItemId, from, outcome.AttemptedAct);
         }

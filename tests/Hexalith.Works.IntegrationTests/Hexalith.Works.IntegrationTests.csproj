@@ -88,6 +88,8 @@
     <None Include="SchemaEvolution\EventPersisterGolden\**\*.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- Exact options-free command payload bytes for additive command-contract changes. -->
     <None Include="SchemaEvolution\CommandGolden\**\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Checked-in pre-change migration fixtures (Story 5.3). -->
+    <None Include="MigrationFixtures\**\*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
