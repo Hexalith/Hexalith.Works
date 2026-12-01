@@ -1,5 +1,6 @@
 using System.Text.Json;
 
+using Hexalith.EventStore.Client.Handlers;
 using Hexalith.EventStore.Contracts.Commands;
 using Hexalith.EventStore.Contracts.Events;
 using Hexalith.EventStore.Contracts.Results;
@@ -122,8 +123,10 @@ public sealed class WorkItemReEstimateRescheduleContractFlowTests
         replay.Sequence.ShouldBe(write.Sequence);
     }
 
-    [Fact]
-    public async Task Historical_over_limit_act_notes_deserialize_and_replay_verbatim_across_aggregate_and_projections()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task HistoricalOverLimitActNotesDecodeAndReplayVerbatimAcrossAggregateAndProjections(bool camelCase)
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string longProgressNote = " " + new string('p', WorkItemActNotePolicy.MaxLength + 250) + " ";
@@ -137,34 +140,26 @@ public sealed class WorkItemReEstimateRescheduleContractFlowTests
         ReEstimated rawReEstimate = new(Item.Value, 5, Tenant, Item, 4m, Hour, longReEstimateNote);
         WorkItemRescheduled rawReschedule = new(Item.Value, 6, Tenant, Item, new WorkItemSchedule(Priority.High, new DateOnly(2026, 8, 1)), longRescheduleNote);
 
-        // Both EventPersister PascalCase bytes and Web camelCase bytes must remain replayable verbatim,
-        // including through the production WorksRecoveryEventDecoder.
-        byte[] progressBytes = JsonSerializer.SerializeToUtf8Bytes(rawProgress);
-        byte[] reEstimateBytes = JsonSerializer.SerializeToUtf8Bytes(rawReEstimate);
-        byte[] rescheduleBytes = JsonSerializer.SerializeToUtf8Bytes(rawReschedule);
+        JsonSerializerOptions? writerOptions = camelCase ? JsonOptions : null;
+        byte[] progressBytes = JsonSerializer.SerializeToUtf8Bytes(rawProgress, writerOptions);
+        byte[] reEstimateBytes = JsonSerializer.SerializeToUtf8Bytes(rawReEstimate, writerOptions);
+        byte[] rescheduleBytes = JsonSerializer.SerializeToUtf8Bytes(rawReschedule, writerOptions);
 
-        ProgressReported progressPascal = WorksRecoveryEventDecoder.Decode(nameof(ProgressReported), progressBytes)
+        ProgressReported progress = WorksRecoveryEventDecoder.Decode(nameof(ProgressReported), progressBytes)
             .ShouldBeOfType<ProgressReported>();
-        ReEstimated reEstimatePascal = WorksRecoveryEventDecoder.Decode(nameof(ReEstimated), reEstimateBytes)
+        ReEstimated reEstimate = WorksRecoveryEventDecoder.Decode(nameof(ReEstimated), reEstimateBytes)
             .ShouldBeOfType<ReEstimated>();
-        WorkItemRescheduled reschedulePascal = WorksRecoveryEventDecoder.Decode(nameof(WorkItemRescheduled), rescheduleBytes)
+        WorkItemRescheduled reschedule = WorksRecoveryEventDecoder.Decode(nameof(WorkItemRescheduled), rescheduleBytes)
             .ShouldBeOfType<WorkItemRescheduled>();
 
-        ProgressReported progressWeb = RoundTrip(rawProgress);
-        ReEstimated reEstimateWeb = RoundTrip(rawReEstimate);
-        WorkItemRescheduled rescheduleWeb = RoundTrip(rawReschedule);
-
-        progressPascal.Note.ShouldBe(longProgressNote);
-        reEstimatePascal.Note.ShouldBe(longReEstimateNote);
-        reschedulePascal.Note.ShouldBe(longRescheduleNote);
-        progressWeb.Note.ShouldBe(longProgressNote);
-        reEstimateWeb.Note.ShouldBe(longReEstimateNote);
-        rescheduleWeb.Note.ShouldBe(longRescheduleNote);
+        progress.Note.ShouldBe(longProgressNote);
+        reEstimate.Note.ShouldBe(longReEstimateNote);
+        reschedule.Note.ShouldBe(longRescheduleNote);
 
         var state = new WorkItemState();
         var rollUp = new WorkItemRollUpProjection();
         var queue = new WhatsNextQueueProjection();
-        IEventPayload[] history = [created, assigned, claimed, progressPascal, reEstimatePascal, reschedulePascal];
+        IEventPayload[] history = [created, assigned, claimed, progress, reEstimate, reschedule];
 
         for (int index = 0; index < history.Length; index++)
         {
@@ -278,44 +273,66 @@ public sealed class WorkItemReEstimateRescheduleContractFlowTests
 
         // 1. Pre-change clamped snapshot (Est=4, Done=4) + tail ReEstimate(10) leaves Remaining=6,
         //    so ReportProgress(3) does NOT complete (demonstrating lost progress if clamped snapshots are not rebuilt).
-        DomainResult fromClampedSnapshot = await aggregate.ProcessAsync(
-            report3,
-            new DomainServiceCurrentState(
-                SnapshotState: legacyClampedSnapshot,
-                Events: [tailEvent6],
-                LastSnapshotSequence: 5,
-                CurrentSequence: 6),
-            ct).ConfigureAwait(true);
+        var clampedCurrentState = new DomainServiceCurrentState(
+            SnapshotState: legacyClampedSnapshot,
+            Events: [tailEvent6],
+            LastSnapshotSequence: 5,
+            CurrentSequence: 6);
+        WorkItemState clampedState = DomainStateReplay.Rehydrate<WorkItemState>(clampedCurrentState).ShouldNotBeNull();
+        clampedState.InitialEffort.ShouldBe(new WorkItemEffort(10m, Hour, 4m));
+        clampedState.Remaining.ShouldBe(6m);
+        clampedState.Status.ShouldBe(WorkItemStatus.InProgress);
+        clampedState.Sequence.ShouldBe(6);
+
+        DomainResult fromClampedSnapshot = await aggregate.ProcessAsync(report3, clampedCurrentState, ct).ConfigureAwait(true);
 
         fromClampedSnapshot.IsSuccess.ShouldBeTrue();
-        fromClampedSnapshot.Events.ShouldHaveSingleItem().ShouldBeOfType<ProgressReported>();
+        ProgressReported clampedProgress = fromClampedSnapshot.Events.ShouldHaveSingleItem().ShouldBeOfType<ProgressReported>();
+        clampedProgress.Sequence.ShouldBe(7);
 
         // 2. Raw-stream replay from sequence 1 (bypassing the clamped snapshot) recovers Done=7, Remaining=3,
         //    so ReportProgress(3) emits ProgressReported + WorkItemCompleted.
-        DomainResult fromRawStream = await aggregate.ProcessAsync(
-            report3,
-            new DomainServiceCurrentState(
-                SnapshotState: null,
-                Events: rawEnvelopes,
-                LastSnapshotSequence: 0,
-                CurrentSequence: 6),
-            ct).ConfigureAwait(true);
+        var rawCurrentState = new DomainServiceCurrentState(
+            SnapshotState: null,
+            Events: rawEnvelopes,
+            LastSnapshotSequence: 0,
+            CurrentSequence: 6);
+        DomainResult fromRawStream = await aggregate.ProcessAsync(report3, rawCurrentState, ct).ConfigureAwait(true);
 
         fromRawStream.IsSuccess.ShouldBeTrue();
         fromRawStream.Events.Count.ShouldBe(2);
         fromRawStream.Events[0].ShouldBeOfType<ProgressReported>().Sequence.ShouldBe(7);
         fromRawStream.Events[1].ShouldBeOfType<WorkItemCompleted>().Sequence.ShouldBe(8);
 
+        // Replaying the event actually emitted from the clamped snapshot recovers all effort, but no completion.
+        WorkItemState recoveredState = DomainStateReplay.Rehydrate<WorkItemState>(rawCurrentState).ShouldNotBeNull();
+        recoveredState.Apply(clampedProgress);
+        recoveredState.InitialEffort.ShouldBe(new WorkItemEffort(10m, Hour, 10m));
+        recoveredState.Remaining.ShouldBe(0m);
+        recoveredState.Status.ShouldBe(WorkItemStatus.InProgress);
+        recoveredState.Sequence.ShouldBe(7);
+
         // 3. Post-migration overrun snapshot (Est=4, Done=7) + tail ReEstimate(10) rehydrates Done=7 intact,
         //    matching raw-stream replay exactly.
-        DomainResult fromOverrunSnapshot = await aggregate.ProcessAsync(
-            report3,
-            new DomainServiceCurrentState(
-                SnapshotState: postMigrationOverrunSnapshot,
-                Events: [tailEvent6],
-                LastSnapshotSequence: 5,
-                CurrentSequence: 6),
-            ct).ConfigureAwait(true);
+        var overrunSnapshotOnly = new DomainServiceCurrentState(
+            SnapshotState: postMigrationOverrunSnapshot,
+            Events: [],
+            LastSnapshotSequence: 5,
+            CurrentSequence: 5);
+        WorkItemState overrunStateAtSeq5 = DomainStateReplay.Rehydrate<WorkItemState>(overrunSnapshotOnly).ShouldNotBeNull();
+        overrunStateAtSeq5.InitialEffort.ShouldBe(new WorkItemEffort(4m, Hour, 7m));
+        overrunStateAtSeq5.Remaining.ShouldBe(0m);
+        overrunStateAtSeq5.Status.ShouldBe(WorkItemStatus.InProgress);
+        overrunStateAtSeq5.Sequence.ShouldBe(5);
+
+        var overrunSnapshotWithTail = overrunSnapshotOnly with { Events = [tailEvent6], CurrentSequence = 6 };
+        WorkItemState overrunStateAtSeq6 = DomainStateReplay.Rehydrate<WorkItemState>(overrunSnapshotWithTail).ShouldNotBeNull();
+        overrunStateAtSeq6.InitialEffort.ShouldBe(new WorkItemEffort(10m, Hour, 7m));
+        overrunStateAtSeq6.Remaining.ShouldBe(3m);
+        overrunStateAtSeq6.Status.ShouldBe(WorkItemStatus.InProgress);
+        overrunStateAtSeq6.Sequence.ShouldBe(6);
+
+        DomainResult fromOverrunSnapshot = await aggregate.ProcessAsync(report3, overrunSnapshotWithTail, ct).ConfigureAwait(true);
 
         fromOverrunSnapshot.IsSuccess.ShouldBeTrue();
         fromOverrunSnapshot.Events.Count.ShouldBe(2);
@@ -330,26 +347,12 @@ public sealed class WorkItemReEstimateRescheduleContractFlowTests
             workItem.Value,
             new RescheduleWorkItem(tenant, workItem, new WorkItemSchedule(Priority.High), "non-completing act on overrun"));
         DomainResult nonCompleting = await aggregate.ProcessAsync(
-            rescheduleAtOverrun,
-            new DomainServiceCurrentState(
-                SnapshotState: postMigrationOverrunSnapshot,
-                Events: [],
-                LastSnapshotSequence: 5,
-                CurrentSequence: 5),
-            ct).ConfigureAwait(true);
+            rescheduleAtOverrun, overrunSnapshotOnly, ct).ConfigureAwait(true);
 
         nonCompleting.IsSuccess.ShouldBeTrue();
         WorkItemRescheduled rescheduledOnOverrun = nonCompleting.Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemRescheduled>();
         rescheduledOnOverrun.Sequence.ShouldBe(6);
         nonCompleting.Events.OfType<WorkItemCompleted>().ShouldBeEmpty();
-
-        var overrunStateAtSeq5 = new WorkItemState();
-        foreach (JsonElement entry in root.GetProperty("stream").EnumerateArray().Take(5))
-        {
-            string eventType = entry.GetProperty("eventTypeName").GetString().ShouldNotBeNull();
-            byte[] payloadBytes = JsonSerializer.SerializeToUtf8Bytes(entry.GetProperty("payload"));
-            Apply(overrunStateAtSeq5, WorksRecoveryEventDecoder.Decode(eventType, payloadBytes));
-        }
 
         overrunStateAtSeq5.Apply(rescheduledOnOverrun);
         overrunStateAtSeq5.Status.ShouldBe(WorkItemStatus.InProgress);
@@ -359,13 +362,7 @@ public sealed class WorkItemReEstimateRescheduleContractFlowTests
 
         CommandEnvelope report1AtOverrun = CreateCommandEnvelope(tenant.Value, workItem.Value, new ReportProgress(tenant, workItem, 1m, Hour));
         DomainResult overrunComplete = await aggregate.ProcessAsync(
-            report1AtOverrun,
-            new DomainServiceCurrentState(
-                SnapshotState: postMigrationOverrunSnapshot,
-                Events: [],
-                LastSnapshotSequence: 5,
-                CurrentSequence: 5),
-            ct).ConfigureAwait(true);
+            report1AtOverrun, overrunSnapshotOnly, ct).ConfigureAwait(true);
 
         overrunComplete.IsSuccess.ShouldBeTrue();
         overrunComplete.Events.Count.ShouldBe(2);
@@ -374,14 +371,7 @@ public sealed class WorkItemReEstimateRescheduleContractFlowTests
         overrunReported.Sequence.ShouldBe(6);
         overrunCompleted.Sequence.ShouldBe(7);
 
-        var completedFromOverrun = new WorkItemState();
-        foreach (JsonElement entry in root.GetProperty("stream").EnumerateArray().Take(5))
-        {
-            string eventType = entry.GetProperty("eventTypeName").GetString().ShouldNotBeNull();
-            byte[] payloadBytes = JsonSerializer.SerializeToUtf8Bytes(entry.GetProperty("payload"));
-            Apply(completedFromOverrun, WorksRecoveryEventDecoder.Decode(eventType, payloadBytes));
-        }
-
+        WorkItemState completedFromOverrun = DomainStateReplay.Rehydrate<WorkItemState>(overrunSnapshotOnly).ShouldNotBeNull();
         completedFromOverrun.Apply(overrunReported);
         completedFromOverrun.Apply(overrunCompleted);
         completedFromOverrun.InitialEffort.ShouldBe(new WorkItemEffort(4m, Hour, 7m));

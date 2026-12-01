@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 
 using Hexalith.EventStore.Contracts.Events;
 using Hexalith.EventStore.Contracts.Serialization;
+using Hexalith.Works.Contracts.Commands;
 using Hexalith.Works.Contracts.Events;
 using Hexalith.Works.Contracts.Events.Rejections;
 using Hexalith.Works.Contracts.ValueObjects;
@@ -26,6 +27,41 @@ public sealed class SchemaEvolutionGoldenCorpusTests
 
     private static readonly string GoldenDirectory =
         Path.Combine(AppContext.BaseDirectory, "SchemaEvolution", "Golden");
+
+    /// <summary>Checks current samples against the same note policy as command admission.</summary>
+    [Fact]
+    public void CatalogSamplesAndFrozenActNotesSatisfyTheSharedPolicy()
+    {
+        var noteSamples = WorkItemV1Catalog.All
+            .Select(payload => (Payload: payload, Note: payload.GetType().GetProperty(nameof(ProgressReported.Note))))
+            .Where(sample => sample.Note is not null)
+            .ToArray();
+
+        noteSamples.Select(sample => sample.Payload.GetType()).ShouldBe(
+            [typeof(ReportProgress), typeof(ReEstimate), typeof(RescheduleWorkItem),
+                typeof(ProgressReported), typeof(ReEstimated), typeof(WorkItemRescheduled)],
+            ignoreOrder: true);
+
+        foreach (var (payload, note) in noteSamples)
+        {
+            string contractName = payload.GetType().Name;
+            WorkItemActNotePolicy.IsValid((string?)note!.GetValue(payload)).ShouldBeTrue(
+                $"The {contractName} catalog sample must satisfy the shared act-note policy.");
+
+            if (payload is IEventPayload)
+            {
+                string fileName = $"{contractName}.v1.json";
+                using JsonDocument readerGolden = JsonDocument.Parse(ReadGolden(fileName));
+                using JsonDocument writerGolden = JsonDocument.Parse(
+                    File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "SchemaEvolution", "EventPersisterGolden", fileName)));
+
+                WorkItemActNotePolicy.IsValid(readerGolden.RootElement.GetProperty("note").GetString()).ShouldBeTrue(
+                    $"The {fileName} Web reader fixture must satisfy the shared act-note policy.");
+                WorkItemActNotePolicy.IsValid(writerGolden.RootElement.GetProperty("Note").GetString()).ShouldBeTrue(
+                    $"The {fileName} EventPersister writer fixture must satisfy the shared act-note policy.");
+            }
+        }
+    }
 
     [Fact]
     public void WebCompatibilityCorpusMatchesEveryFrozenV1EventPayloadBidirectionally()

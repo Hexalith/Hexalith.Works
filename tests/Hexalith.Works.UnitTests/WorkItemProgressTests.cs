@@ -399,7 +399,7 @@ public sealed class WorkItemProgressTests
                 : sentinel + new string('p', WorkItemActNotePolicy.MaxLength + 1 - sentinel.Length);
         overLimitNote.Length.ShouldBe(WorkItemActNotePolicy.MaxLength + 1);
 
-        DomainResult result = WorkItemAggregate.Handle(new ReportProgress(Tenant, Item, 1m, Hour, overLimitNote), state);
+        DomainResult result = WorkItemAggregate.Handle(new ReportProgress(Tenant, Item, 1m, null!, overLimitNote), state);
 
         result.IsRejection.ShouldBeTrue();
         WorkItemProgressRejected rejection = result.Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemProgressRejected>();
@@ -416,6 +416,9 @@ public sealed class WorkItemProgressTests
             rejection.Reason.ShouldNotContain(sentinel, Case.Insensitive);
             JsonSerializer.Serialize(rejection).ShouldNotContain(sentinel, Case.Insensitive);
         }
+
+        Should.Throw<ArgumentNullException>(() => WorkItemAggregate.Handle(new ReportProgress(Tenant, Item, 1m, null!), state))
+            .ParamName.ShouldBe("command.Unit");
     }
 
     [Theory]
@@ -428,7 +431,7 @@ public sealed class WorkItemProgressTests
     [InlineData(WorkItemStatus.Cancelled)]
     [InlineData(WorkItemStatus.Rejected)]
     [InlineData(WorkItemStatus.Expired)]
-    public void ReportProgress_status_rejection_precedes_over_limit_note_validation(WorkItemStatus status)
+    public void ReportProgress_status_rejection_precedes_over_limit_note_and_payload_validation(WorkItemStatus status)
     {
         WorkItemState? state = status == WorkItemStatus.Unknown
             ? null
@@ -437,14 +440,18 @@ public sealed class WorkItemProgressTests
         const string sentinel = "STATUS-PRECEDENCE-PROGRESS-SECRET";
         string overLimitNote = sentinel + new string('x', WorkItemActNotePolicy.MaxLength + 1 - sentinel.Length);
 
-        DomainResult result = WorkItemAggregate.Handle(new ReportProgress(Tenant, Item, 1m, Hour, overLimitNote), state);
+        Unit[] units = [Hour, null!];
+        foreach (Unit unit in units)
+        {
+            DomainResult result = WorkItemAggregate.Handle(new ReportProgress(Tenant, Item, 1m, unit, overLimitNote), state);
 
-        result.IsRejection.ShouldBeTrue();
-        WorkItemTransitionRejected rejection = result.Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemTransitionRejected>();
-        rejection.FromStatus.ShouldBe(status);
-        rejection.AttemptedAct.ShouldBe(nameof(ReportProgress));
-        (state?.Sequence ?? 0).ShouldBe(sequenceBefore);
-        JsonSerializer.Serialize(rejection).ShouldNotContain(sentinel, Case.Insensitive);
+            result.IsRejection.ShouldBeTrue();
+            WorkItemTransitionRejected rejection = result.Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemTransitionRejected>();
+            rejection.FromStatus.ShouldBe(status);
+            rejection.AttemptedAct.ShouldBe(nameof(ReportProgress));
+            (state?.Sequence ?? 0).ShouldBe(sequenceBefore);
+            JsonSerializer.Serialize(rejection).ShouldNotContain(sentinel, Case.Insensitive);
+        }
     }
 
     public static IEnumerable<object?[]> ValidActNotes()

@@ -984,6 +984,20 @@ public sealed class WorkItemSharedProjectionRebuildHandlerTests
         (ProjectionEventDto Dto, IEventPayload Payload)[] childHistory = ParseFixtureStream(root.GetProperty("stream"));
         childHistory.Length.ShouldBe(6);
 
+        var ordinaryStore = new InMemoryReadModelStore();
+        var ordinaryCoordinator = new SharedProjectionEpochCoordinator(ordinaryStore, ordinaryStore);
+        var ordinaryHandler = new WorkItemSharedProjectionRebuildHandler(Options.Create(new WorksProjectionOptions { UseSdkDelivery = true }));
+        using ServiceProvider ordinaryProvider = WorksSdkProjectionQueryTests.NamedProjectionProvider(
+            ordinaryStore, ordinaryStore, ordinaryCoordinator, ordinaryHandler);
+        var ordinaryIdentity = new DomainProjectionIdentityOptions { AppId = "works-overrun-delivery-test", ServiceVersion = "v1" };
+        string ordinaryFingerprint = ProjectionRouteCatalogFingerprint.Compute(ordinaryIdentity.AppId, ordinaryIdentity.ServiceVersion,
+            [new ProjectionDispatchRoute("work", WorksReadModelKeys.RuntimeFamily)]);
+        foreach (var (dto, _) in parentHistory)
+        {
+            await DeliverAsync(parentId, dto).ConfigureAwait(true);
+        }
+
+        int deliveredChildEvents = 0;
         (int PrefixLength, decimal ExpectedEstimated, decimal ExpectedDone, decimal ExpectedRemaining, decimal ExpectedParentRolled)[] positions =
         [
             (4, 10m, 7m, 3m, 8m),
@@ -1050,6 +1064,15 @@ public sealed class WorkItemSharedProjectionRebuildHandlerTests
             AssertCurrentHealthyMetadata(whatsNextQueryResult.Metadata);
             IReadOnlyList<WhatsNextItem> rebuiltWhatsNext = whatsNextQueryResult.GetPayload()
                 .Deserialize<IReadOnlyList<WhatsNextItem>>(Web).ShouldNotBeNull();
+
+            for (; deliveredChildEvents < prefixLength; deliveredChildEvents++)
+            {
+                await DeliverAsync(childId, childHistory[deliveredChildEvents].Dto).ConfigureAwait(true);
+            }
+
+            AssertOrdinaryQueryParity(await ExecuteWorkItemQueryAsync(ordinaryStore, tenantId, childId).ConfigureAwait(true), childQueryResult);
+            AssertOrdinaryQueryParity(await ExecuteWorkItemQueryAsync(ordinaryStore, tenantId, parentId).ConfigureAwait(true), parentQueryResult);
+            AssertOrdinaryQueryParity(await ExecuteWhatsNextQueryAsync(ordinaryStore, tenantId).ConfigureAwait(true), whatsNextQueryResult);
 
             // Exact parity assertions across live aggregate, live Roll-Up, rebuilt Roll-Up, GetWorkItemView, and WhatsNext
             liveChildRollUp.OwnEffort.ShouldBe(liveChildState.InitialEffort);
@@ -1160,6 +1183,22 @@ public sealed class WorkItemSharedProjectionRebuildHandlerTests
             incParentNext.WorkItemId.ShouldBe(parentWorkItem);
             incParentNext.OwnRemaining.ShouldBe(new OwnRemaining(5m, Hour));
             incParentNext.RolledRemaining.ShouldBe(new RolledRemaining(expectedParentRolled, Hour));
+        }
+
+        async Task DeliverAsync(string aggregateId, ProjectionEventDto dto)
+        {
+            var projection = new ProjectionRequest(tenantId, "work", aggregateId, [dto]);
+            var request = new ProjectionDispatchRequest(projection, [WorksReadModelKeys.RuntimeFamily],
+                $"{aggregateId}-{dto.SequenceNumber}", ordinaryFingerprint);
+            ProjectionDispatchResponse response = await DomainProjectionDispatcher.DispatchAsync(
+                ordinaryProvider, request, new ProjectionDispatchOptions(), ordinaryIdentity, ct).ConfigureAwait(false);
+            response.Outcomes.ShouldHaveSingleItem().Status.ShouldBe(ProjectionDispatchStatus.Completed);
+        }
+
+        static void AssertOrdinaryQueryParity(QueryResult ordinary, QueryResult rebuilt)
+        {
+            AssertCurrentHealthyMetadata(ordinary.Metadata);
+            JsonElement.DeepEquals(ordinary.GetPayload(), rebuilt.GetPayload()).ShouldBeTrue();
         }
     }
 

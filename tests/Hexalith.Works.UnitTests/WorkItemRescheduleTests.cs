@@ -217,7 +217,7 @@ public sealed class WorkItemRescheduleTests
         string overLimitNote = new string('s', WorkItemActNotePolicy.MaxLength + 1);
 
         DomainResult result = WorkItemAggregate.Handle(
-            new RescheduleWorkItem(Tenant, Item, new WorkItemSchedule(Priority.High), overLimitNote),
+            new RescheduleWorkItem(Tenant, Item, null!, overLimitNote),
             state);
 
         result.IsRejection.ShouldBeTrue();
@@ -225,6 +225,9 @@ public sealed class WorkItemRescheduleTests
         rejection.FromStatus.ShouldBe(WorkItemStatus.Assigned);
         rejection.AttemptedAct.ShouldBe(nameof(RescheduleWorkItem));
         state.Sequence.ShouldBe(long.MaxValue);
+
+        Should.Throw<ArgumentNullException>(() => WorkItemAggregate.Handle(new RescheduleWorkItem(Tenant, Item, null!), state))
+            .ParamName.ShouldBe("command.Schedule");
     }
 
     [Theory]
@@ -233,7 +236,7 @@ public sealed class WorkItemRescheduleTests
     [InlineData(WorkItemStatus.Cancelled)]
     [InlineData(WorkItemStatus.Rejected)]
     [InlineData(WorkItemStatus.Expired)]
-    public void Reschedule_status_rejection_precedes_over_limit_note_validation(WorkItemStatus status)
+    public void Reschedule_status_rejection_precedes_over_limit_note_and_payload_validation(WorkItemStatus status)
     {
         WorkItemState? state = status == WorkItemStatus.Unknown
             ? null
@@ -242,16 +245,20 @@ public sealed class WorkItemRescheduleTests
         const string sentinel = "STATUS-PRECEDENCE-RESCHEDULE-SECRET";
         string overLimitNote = sentinel + new string('x', WorkItemActNotePolicy.MaxLength + 1 - sentinel.Length);
 
-        DomainResult result = WorkItemAggregate.Handle(
-            new RescheduleWorkItem(Tenant, Item, new WorkItemSchedule(Priority.Normal), overLimitNote),
-            state);
+        WorkItemSchedule[] schedules = [new WorkItemSchedule(Priority.Normal), null!];
+        foreach (WorkItemSchedule schedule in schedules)
+        {
+            DomainResult result = WorkItemAggregate.Handle(
+                new RescheduleWorkItem(Tenant, Item, schedule, overLimitNote),
+                state);
 
-        result.IsRejection.ShouldBeTrue();
-        WorkItemTransitionRejected rejection = result.Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemTransitionRejected>();
-        rejection.FromStatus.ShouldBe(status);
-        rejection.AttemptedAct.ShouldBe(nameof(RescheduleWorkItem));
-        (state?.Sequence ?? 0).ShouldBe(sequenceBefore);
-        JsonSerializer.Serialize(rejection).ShouldNotContain(sentinel, Case.Insensitive);
+            result.IsRejection.ShouldBeTrue();
+            WorkItemTransitionRejected rejection = result.Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemTransitionRejected>();
+            rejection.FromStatus.ShouldBe(status);
+            rejection.AttemptedAct.ShouldBe(nameof(RescheduleWorkItem));
+            (state?.Sequence ?? 0).ShouldBe(sequenceBefore);
+            JsonSerializer.Serialize(rejection).ShouldNotContain(sentinel, Case.Insensitive);
+        }
     }
 
     public static IEnumerable<object?[]> ValidActNotes()

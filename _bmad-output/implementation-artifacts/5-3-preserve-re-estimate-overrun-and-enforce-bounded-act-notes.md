@@ -1,6 +1,6 @@
 # Story 5.3: Preserve Re-Estimate Overrun and Enforce Bounded Act Notes
 
-Status: backlog
+Status: review
 
 As a Hexalith maintainer,
 I want re-estimation to preserve audited progress and all act notes to follow one bounded policy,
@@ -44,9 +44,9 @@ Integrate after Story 5.2. Story 5.4 gates changed durable evidence. Covers PRD 
 
 ## Implementation tasks
 
-- [ ] Reuse the shipped preserve-Done arithmetic. Replay estimate 10, Done 7, then estimates 4 and 10. Compare the live and rebuilt values at each position across aggregate, roll-up and serialized query. Re-estimation alone preserves Unit and Status.
-- [ ] Inventory command contracts with a Note at the implementation revision. The current commands are `ReportProgress`, `ReEstimate` and `RescheduleWorkItem`. Share admission checks across their validation and handling paths. Exercise null, empty, 1,000 and 1,001 characters, including whitespace. Accepted notes retain their exact text. Refusals carry a bounded reason and exclude the input from diagnostics.
-- [ ] Provide a representative pre-change replay fixture. Record how to find affected snapshots, rebuild from the original stream when Done was lost, invalidate caches and rebuild the selected projections. Compare the served and rebuilt result at quiescence before switching the deployed readers and writers.
+- [x] Reuse the shipped preserve-Done arithmetic. Replay estimate 10, Done 7, then estimates 4 and 10. Compare the live and rebuilt values at each position across aggregate, roll-up and serialized query. Re-estimation alone preserves Unit and Status.
+- [x] Inventory command contracts with a Note at the implementation revision. The current commands are `ReportProgress`, `ReEstimate` and `RescheduleWorkItem`. Share admission checks across their validation and handling paths. Exercise null, empty, 1,000 and 1,001 characters, including whitespace. Accepted notes retain their exact text. Refusals carry a bounded reason and exclude the input from diagnostics.
+- [x] Provide a representative pre-change replay fixture. Record how to find affected snapshots, rebuild from the original stream when Done was lost, invalidate caches and rebuild the selected projections. Compare the served and rebuilt result at quiescence before switching the deployed readers and writers.
 
 ## Compatibility and verification
 

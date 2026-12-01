@@ -25,12 +25,14 @@ using Hexalith.EventStore.Contracts.Events;
 using Hexalith.EventStore.Contracts.Projections;
 using Hexalith.EventStore.Contracts.Queries;
 using Hexalith.EventStore.Contracts.Security;
+using Hexalith.EventStore.Contracts.Serialization;
 using Hexalith.EventStore.ServiceDefaults.Authentication;
 using Hexalith.EventStore.Testing.Fakes;
 using Hexalith.Parties.Client;
 using Hexalith.Parties.Contracts.Models;
 using Hexalith.Parties.Contracts.ValueObjects;
 using Hexalith.Works.Contracts.Events;
+using Hexalith.Works.Contracts.Events.Rejections;
 using Hexalith.Works.Contracts.Models;
 using Hexalith.Works.Contracts.ValueObjects;
 using Hexalith.Works.Projections;
@@ -49,6 +51,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
@@ -68,6 +71,75 @@ public sealed class WorksSdkProtectedHttpTests
     private const string Tenant = "tenant-sdk";
     private const string Actor = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
     private const string HumanBearer = "works-sdk-synthetic-human-bearer";
+
+    /// <summary>Protected command ingress returns bounded note refusals and keeps submitted notes out of diagnostics.</summary>
+    [Fact]
+    public async Task OverLimitActNotesReturnBoundedRejectionsWithoutExposingNotesAsync()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        using var logs = new WorksReminderRecoveryLogCapture();
+        await using WebApplication app = BuildProtectedHost(new InMemoryReadModelStore(), "http://127.0.0.1:8999",
+            settings: ["--Logging:LogLevel:Default=Debug"],
+            configure: services => services.AddLogging(builder => builder.AddProvider(logs)));
+        await app.StartAsync(ct).ConfigureAwait(true);
+        using var client = WorksHttpCatalogFixture.Client(app, Address(app));
+
+        var tenant = new TenantId(Tenant);
+        var item = new WorkItemId("bounded-act-notes");
+        var hour = new Unit("hour");
+        var binding = new ExecutorBinding(new PartyId("executor"), Channel.Mcp, AuthorityLevel.Coordinate);
+        var state = new WorkItemState();
+        state.Apply(new WorkItemCreated(item.Value, 1, tenant, item, new Obligation("Act-note HTTP proof"), new WorkItemEffort(10m, hour)));
+        state.Apply(new WorkItemAssigned(item.Value, 2, tenant, item, binding));
+        state.Apply(new WorkItemClaimed(item.Value, 3, tenant, item, binding));
+
+        const string sentinel = "PROTECTED-ACT-NOTE-SENTINEL";
+        string note = sentinel + new string('x', WorkItemActNotePolicy.MaxLength + 1 - sentinel.Length);
+        (string CommandType, byte[] Payload, IRejectionEvent Expected)[] commands =
+        [
+            (nameof(ReportProgress), JsonSerializer.SerializeToUtf8Bytes(new ReportProgress(tenant, item, 1m, hour, note)),
+                new WorkItemProgressRejected(tenant, item, WorkItemActNotePolicy.TooLongReason)),
+            (nameof(ReEstimate), JsonSerializer.SerializeToUtf8Bytes(new ReEstimate(tenant, item, 12m, hour, note)),
+                new WorkItemReEstimateRejected(tenant, item, WorkItemActNotePolicy.TooLongReason)),
+            (nameof(RescheduleWorkItem), JsonSerializer.SerializeToUtf8Bytes(new RescheduleWorkItem(tenant, item, new WorkItemSchedule(Priority.High), note)),
+                new WorkItemTransitionRejected(tenant, item, WorkItemStatus.InProgress, nameof(RescheduleWorkItem))),
+        ];
+
+        foreach (var (commandType, payload, expected) in commands)
+        {
+            var envelope = new CommandEnvelope(Actor, Tenant, "work", item.Value, commandType, payload, Actor, null, Actor, null);
+            using HttpResponseMessage response = await client.SendAsync(Request("/process", new DomainServiceRequest(envelope, state),
+                channel: true, assertion: Assertion("domain-service:process")), ct).ConfigureAwait(true);
+
+            response.StatusCode.ShouldBe(HttpStatusCode.OK);
+            string body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(true);
+            body.ShouldNotContain(sentinel, Case.Insensitive);
+            DomainServiceWireResult result = JsonSerializer.Deserialize<DomainServiceWireResult>(body, EventStorePayloadSerialization.Options)
+                .ShouldNotBeNull();
+            result.IsRejection.ShouldBeTrue();
+            result.ResultPayload.ShouldBeNull();
+            result.PostCommandStateJson.ShouldBeNull();
+            DomainServiceWireEvent wireEvent = result.Events.ShouldHaveSingleItem();
+            wireEvent.EventTypeName.ShouldBe(expected.GetType().FullName);
+            using JsonDocument document = JsonDocument.Parse(wireEvent.Payload);
+            JsonElement expectedPayload = JsonSerializer.SerializeToElement(expected, expected.GetType());
+            JsonElement.DeepEquals(document.RootElement, expectedPayload).ShouldBeTrue();
+        }
+
+        await app.StopAsync(ct).ConfigureAwait(true);
+        var entries = logs.Entries;
+        entries.ShouldContain(entry => entry.Message.Contains("/process", StringComparison.Ordinal));
+        foreach (var (_, message, exception, properties) in entries)
+        {
+            message.ShouldNotContain(sentinel, Case.Insensitive);
+            exception?.ToString().ShouldNotContain(sentinel, Case.Insensitive);
+            foreach (object? value in properties.Values)
+            {
+                string? rendered = value is byte[] bytes ? Encoding.UTF8.GetString(bytes) : value?.ToString();
+                rendered?.ShouldNotContain(sentinel, Case.Insensitive);
+            }
+        }
+    }
 
     /// <summary>Every SDK store interface uses the request-scoped counter that protects denial assertions.</summary>
     [Fact]

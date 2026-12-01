@@ -27,6 +27,14 @@ public sealed class RuntimeAdapterGovernanceTests
 {
     private const string RunnableHost = "Hexalith.Works";
 
+    // Paired braces escape a literal brace. An odd run can still enclose a placeholder.
+    private static readonly Regex _logPlaceholder = new(
+        @"(?<!\{)(?:\{\{)*(?<placeholder>\{[@$]?(?<name>[A-Za-z_]\w*)(?:,[ \t]*-?\d+)?(?::[^{}\r\n]*)?\})(?:\}\})*(?!\})");
+
+    // Match note names and common compounds while keeping the incidental spelling in NotEligible out.
+    private static readonly Regex _notePlaceholderName = new(
+        @"(?i:notes?$|^act_?note|_notes?_)|^note|(?:Note|NOTE)s?(?=[A-Z_\d])", RegexOptions.CultureInvariant);
+
     [Fact]
     public void P0_RunnableHostIsTheOnlyWorksProjectReferencingEventStoreRuntimeAndDapr()
     {
@@ -696,7 +704,6 @@ public sealed class RuntimeAdapterGovernanceTests
         [
             "{Payload",
             "{Obligation",
-            "{Note",
             "{Command",
             "{Secret",
             "{Token",
@@ -713,14 +720,12 @@ public sealed class RuntimeAdapterGovernanceTests
 
         logLeakViolations.ShouldBeEmpty("Adapter logs must carry only bounded metadata (ids, type names, reason/projection types) — never payloads, obligations, secrets, tokens, or event/command bodies (AC #4 / NFR-6).");
 
-        // Catch compound or destructured note placeholders such as {ActNote}, {@Note}, or {$Note}.
-        var notePlaceholderRegex = new Regex(@"\{[@$]?[^}\r\n]*Note", RegexOptions.IgnoreCase);
-        string[] compoundNoteLogViolations = [.. hostFiles
+        string[] noteLogViolations = [.. hostFiles
             .Select(path => (Path: path, Text: File.ReadAllText(path)))
-            .SelectMany(file => notePlaceholderRegex.Matches(file.Text)
-                .Select(match => $"{Path.GetRelativePath(root, file.Path)} contains forbidden note log placeholder '{match.Value}'"))];
+            .SelectMany(file => FindNoteLogPlaceholders(file.Text)
+                .Select(placeholder => $"{Path.GetRelativePath(root, file.Path)} contains forbidden note log placeholder '{placeholder}'"))];
 
-        compoundNoteLogViolations.ShouldBeEmpty("Adapter logs must never include note-bearing structured log placeholders, including compound or destructured names such as {ActNote} or {@Note}.");
+        noteLogViolations.ShouldBeEmpty("Adapter logs must never include note-bearing structured log placeholders, including compound or destructured names such as {ActNote} or {@Note}.");
 
         // Structured logging only: no interpolated log calls that could embed a payload variable.
         string[] interpolatedLogViolations = [.. hostFiles
@@ -730,6 +735,29 @@ public sealed class RuntimeAdapterGovernanceTests
 
         interpolatedLogViolations.ShouldBeEmpty("The runtime adapter must use compile-time LoggerMessage definitions, never interpolated log calls that can embed payloads.");
     }
+
+    /// <summary>Exercises the template shapes used by the source-level note logging guard.</summary>
+    [Theory]
+    [InlineData("{Note}", true)]
+    [InlineData("{ActNote}", true)]
+    [InlineData("{@Note}", true)]
+    [InlineData("{$note}", true)]
+    [InlineData("{ActNoteText,-12:format}", true)]
+    [InlineData("{notecontent}", true)]
+    [InlineData("{actnotevalue}", true)]
+    [InlineData("{act_note_text}", true)]
+    [InlineData("{NotEligible}", false)]
+    [InlineData("new { Notes = value }", false)]
+    [InlineData("""{"Note":"value"}""", false)]
+    [InlineData("{{Note}}", false)]
+    [InlineData("{{{Note}}}", true)]
+    public void NoteLoggingGuardMatchesStructuredPlaceholderNames(string source, bool expectedMatch)
+        => FindNoteLogPlaceholders(source).Any().ShouldBe(expectedMatch);
+
+    private static IEnumerable<string> FindNoteLogPlaceholders(string source)
+        => _logPlaceholder.Matches(source)
+            .Where(match => _notePlaceholderName.IsMatch(match.Groups["name"].Value))
+            .Select(match => match.Groups["placeholder"].Value);
 
     [Fact]
     public void P0_AllNoteBearingCommandsArePinnedAndEnforceWorkItemActNotePolicy()

@@ -291,7 +291,6 @@ public static class WorkItemAggregate
         ArgumentNullException.ThrowIfNull(command);
         ArgumentNullException.ThrowIfNull(command.TenantId);
         ArgumentNullException.ThrowIfNull(command.WorkItemId);
-        ArgumentNullException.ThrowIfNull(command.Unit);
 
         WorkItemStatus from = CurrentStatus(state);
         LifecycleOutcome statusOutcome = WorkItemLifecycle.Decide(from, LifecycleAct.ReportProgress);
@@ -305,6 +304,7 @@ public static class WorkItemAggregate
             return RejectProgress(command.TenantId, command.WorkItemId, noteRejectionReason);
         }
 
+        ArgumentNullException.ThrowIfNull(command.Unit);
         if (command.DoneDelta <= 0)
         {
             return RejectProgress(command.TenantId, command.WorkItemId, "Done delta must be positive.");
@@ -355,7 +355,6 @@ public static class WorkItemAggregate
         ArgumentNullException.ThrowIfNull(command);
         ArgumentNullException.ThrowIfNull(command.TenantId);
         ArgumentNullException.ThrowIfNull(command.WorkItemId);
-        ArgumentNullException.ThrowIfNull(command.Unit);
 
         WorkItemStatus from = CurrentStatus(state);
         LifecycleOutcome outcome = WorkItemLifecycle.Decide(from, LifecycleAct.ReEstimate);
@@ -369,6 +368,7 @@ public static class WorkItemAggregate
             return RejectReEstimate(command.TenantId, command.WorkItemId, noteRejectionReason);
         }
 
+        ArgumentNullException.ThrowIfNull(command.Unit);
         if (command.Estimated < 0)
         {
             return RejectReEstimate(command.TenantId, command.WorkItemId, "Estimated effort must be non-negative.");
@@ -398,7 +398,6 @@ public static class WorkItemAggregate
         ArgumentNullException.ThrowIfNull(command);
         ArgumentNullException.ThrowIfNull(command.TenantId);
         ArgumentNullException.ThrowIfNull(command.WorkItemId);
-        ArgumentNullException.ThrowIfNull(command.Schedule);
 
         WorkItemStatus from = CurrentStatus(state);
         LifecycleOutcome outcome = WorkItemLifecycle.Decide(from, LifecycleAct.RescheduleWorkItem);
@@ -412,6 +411,7 @@ public static class WorkItemAggregate
             return Reject(command.TenantId, command.WorkItemId, from, outcome.AttemptedAct);
         }
 
+        ArgumentNullException.ThrowIfNull(command.Schedule);
         if (!WorkItemExpirySchedule.IsValidReplacement(state?.Expiry, command.Expiry, command.TenantId, command.WorkItemId))
         {
             return Reject(command.TenantId, command.WorkItemId, from, outcome.AttemptedAct);

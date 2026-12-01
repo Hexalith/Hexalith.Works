@@ -74,7 +74,40 @@ context:
 **Acceptance Criteria:**
 - Given unit, architecture, property, and targeted integration suites (`-c Debug`, `TreatWarningsAsErrors=true`), when run, then all pass with 0 new warnings and 0 skips.
 - Given every `Hexalith.Works.Contracts` command with a `Note` property, when reflected by the architecture test, then the set equals `{ReportProgress, ReEstimate, RescheduleWorkItem}` and all enforce `WorkItemActNotePolicy`.
-- Given the checked-in pre-change stream at each position (`10/7`, `4/7`, `10/7`), when evaluated through live replay, `WorkItemSharedProjectionRebuildHandler`, `GetWorkItemQueryHandler`, and `WhatsNextQueryHandler`, then all report identical `Estimated`, `Done`, `Remaining`, `Unit`, and `Status`.
+- Given the checked-in pre-change stream at each position (`10/7`, `4/7`, `10/7`), when evaluated through live replay, `WorkItemSharedProjectionRebuildHandler`, and `GetWorkItemQueryHandler`, then the child has identical `Estimated`, `Done`, `Remaining`, `Unit`, and `Status`. Live and rebuilt `WhatsNextQueryHandler` results exclude the in-progress child and agree on the eligible parent's own remaining effort, rolled remaining effort, and status.
+
+### Review Findings
+
+Code review of commit `2604069` (2026-12-01; Blind Hunter, Edge Case Hunter, Verification Gap, Acceptance Auditor).
+
+- [x] [Review][Patch] Runbook does not flag items whose completion was missed while a clamped snapshot was live [docs/operations/re-estimate-overrun-migration.md:58-81] — An affected stream that received a `ReportProgress` large enough to complete from raw `Done` emitted only `ProgressReported` (fixture section 1). After rehydration the item is `InProgress` with `Remaining == 0`, a legal state nothing completes. Decision (2026-12-01): flag only — list active items with raw `Remaining == 0` and a `ProgressReported` after the clamped snapshot sequence for owner review; never auto-complete.
+- [x] [Review][Patch] Runbook parity predicate contradicts read-model semantics for terminal and unestimated items [docs/operations/re-estimate-overrun-migration.md:72-81,141-149] — Roll-up `ToOwnRemaining` returns `0` for terminal nodes and `null` when `OwnEffort` is null, while `rawAtHead.Remaining` is `max(Estimated - Done, 0)` regardless of status (and `WorkItemView.Remaining` follows the raw value). A `Cancelled` 10/3 item fails Step 4.1 and is flagged in Step 1.2, and `OwnRemaining.Value` is undefined for unestimated items.
+- [x] [Review][Patch] Runbook deploys and detects before pausing ingress, and never compares served versus rebuilt before cutover [docs/operations/re-estimate-overrun-migration.md:45-48,87-89,136-139] — Ingress pauses only at Step 2.1, so commands keep being decided on clamped snapshots after deployment and detection; story task 3 requires comparing the served and rebuilt results at quiescence before switching readers and writers, but the runbook only compares raw versus staged and then queries after `Commit`.
+- [x] [Review][Patch] Runbook does not name the releases that clamped `Done` [docs/operations/re-estimate-overrun-migration.md:19-22] — Clamping shipped in v1.0.0–v1.0.2 (from `1814301`) and was removed by `5287e18`, first released in v2.0.0; operators cannot tell whether the migration applies.
+- [x] [Review][Patch] Note-placeholder regex matches non-template text [tests/Hexalith.Works.ArchitectureTests/FitnessTests/RuntimeAdapterGovernanceTests.cs:717] — `\{[@$]?[^}\r\n]*Note` with `IgnoreCase` runs over whole host files and matches `{NotEligible…}`, `new { Notes = … }`, or JSON text, so harmless future host code fails the gate. Restrict it to placeholder-shaped tokens.
+- [x] [Review][Patch] No test ties catalog samples and golden notes to `WorkItemActNotePolicy` [tests/Hexalith.Works.IntegrationTests/WorkItemV1Catalog.cs:61-63,78-80] — Story AC 6 requires catalog samples and golden payloads to enforce the same limit; current notes comply only by chance.
+- [x] [Review][Patch] Clamped-snapshot contrast does not prove the lost progress [tests/Hexalith.Works.IntegrationTests/WorkItemReEstimateRescheduleContractFlowTests.cs:279-291] — Section 1 asserts only a single `ProgressReported`; it never shows the clamped rehydration yields `Done=4, Remaining=6` (or that the event is sequence 7).
+- [x] [Review][Patch] camelCase historical long-note bytes never pass through `WorksRecoveryEventDecoder` [tests/Hexalith.Works.IntegrationTests/WorkItemReEstimateRescheduleContractFlowTests.cs:140-160] — The comment claims both encodings replay through the production decoder, but only the PascalCase bytes are decoded.
+- [x] [Review][Defer] Over-limit notes are fully deserialized before the aggregate rejects them [src/Hexalith.Works.Server/Aggregates/WorkItemAggregate.cs:303,367,410] — deferred: pre-existing; notes were unbounded before this story and transport/request size caps belong to the host and Platform boundary (DW-90).
+- [x] [Review][Defer] Runbook detection and snapshot invalidation have no executable tooling [docs/operations/re-estimate-overrun-migration.md:58-99] — deferred: only environments that ran v1.0.0–v1.0.2 with snapshots need it; build tooling when such an environment is identified (DW-91).
+- [x] [Review][Defer] Note-bearing command contracts carry no XML documentation of the 1,000-character limit [src/Hexalith.Works.Contracts/Commands/ReportProgress.cs:7] — deferred: pre-existing; these command records have no XML documentation at all, and caller-facing schemas arrive with McpCli enrollment (DW-92).
+
+**Rejected:**
+
+- `low` Story, spec, and sprint status disagree (`backlog` / `done` / `review`) — the fix edits the spec and tracking artifacts; this review sets the sprint status.
+- `low` Spec Verification section expects 0 warnings and omits `check.py` — the fix edits the spec under review.
+- `low` Review Triage Log has no `verification-gap` rows — the fix edits the spec under review.
+- `low` `CHANGELOG.md` lacks an entry — Stories 5.1 and 5.2 did not maintain it either; release notes derive from the `feat` Conventional Commit.
+- `low` Over-limit `RescheduleWorkItem` refusal is indistinguishable from other reschedule refusals — the frozen spec chose `WorkItemTransitionRejected` and forbids new rejection types; changing it means renegotiating the spec.
+- `false` Re-run detection after pausing ingress — once the new binaries run, no new clamping occurs; any later snapshot can only descend from an already-flagged stream, whose snapshot records Step 2 deletes.
+- `low` Rollback after `Commit` is undocumented — whether the SDK can re-activate a prior generation is unverified, and the runbook already forbids rolling back to a clamping binary without repeating the procedure.
+- `low` Runbook has no documentation guard test and no inbound link — adding a new governance test class is more than a direct correction for a rarely used runbook.
+- `false` Architecture guard is weak (`ShouldContain(nameof(...))`, name-based inventory) — the same test dispatches every inventoried command and asserts acceptance at 1,000 and rejection at 1,001; the inventory matches the spec's definition of a note-bearing command.
+- `false` `TooLongReason` says "characters" while counting UTF-16 units — consistent with the spec's "1,000 characters" and the policy's documented UTF-16 definition; a `const` cannot interpolate `MaxLength`.
+- `false` Rebuild parity bypasses the production decoder — the rebuild handler decodes the DTO bytes itself; the test helper feeds only the live side, using production `EventStorePayloadSerialization.Options`.
+- `low` Precedence between note and other payload refusals is untested — all paths emit the same rejection type and only `Reason` differs.
+- `low` What's Next unit test feeds `ProgressReported` to a `Queued` item — no named harm; projections must fold arbitrary delivery deterministically.
+- `low` What's Next does not report `Estimated`/`Done` as the spec AC states — `WhatsNextItem` has no such fields and progressed items cannot re-enter the pool; fixing the wording edits the spec.
 
 ## Implementation Notes
 
@@ -83,7 +116,13 @@ context:
 - Verified with static-graph Debug restore + `-m:1` Debug build (0 errors, 0 new warnings; only 17 pre-existing Aspire `CS0618` warnings in untouched host/platform test files), `Hexalith.Works.UnitTests` (754/754), `Hexalith.Works.ArchitectureTests` (415/415), `Hexalith.Works.PropertyTests` (3/3), and focused `Hexalith.Works.IntegrationTests` classes (77/77, 0 skips).
 - Completed 3-layer independent review (`blind-hunter`, `edge-case-hunter`, `verification-gap`): triaged 17 findings (0 intent gaps, 0 spec defects, 0 deferred, 4 rejected low-impact, 13 consolidated into 5 surgical patches covering runbook sequencing/keys, zero-Remaining snapshot & `FoldCatchUpAsync`/metadata/non-empty `WhatsNext`/adapter-edge coverage, `{...Note` regex + `Polymorphic` reflection + fail-closed `else` guard, UTF-16 boundary tests, and CRLF/PascalCase). Re-verified full solution build (`-m:1`), UnitTests (759/759), ArchitectureTests (415/415), PropertyTests (3/3), and focused IntegrationTests (77/77, 0 skips).
 
+- Closed the eight follow-up review patches. The runbook covers impacted releases, quiescence, owner review of possible missed completions, and serving-versus-staged validation before cutover. The tests now exercise actual placeholder shapes, bounded notes in catalog samples and both golden corpora, both historical JSON encodings in the production recovery decoder, and effort and event sequencing after clamped snapshot rehydration.
+
+- Closed the independent review patches. Lifecycle and note admission now precede malformed payload field checks. Ordinary SDK dispatch, exact snapshot rehydration, lowercase log placeholders, and protected HTTP responses and captured logs have direct regression coverage. The runbook records the restored-copy rehearsal, exact phased rebuild protocol, and pre-promotion parity checks.
+
 ## Spec Change Log
+
+- Clarified the parity criterion to match the existing query contracts. The detail query exposes the child's full effort, and What's Next exposes remaining effort for the eligible parent. The overrun, membership, and exhaustive per-position checks are preserved.
 
 ## Review Triage Log
 
@@ -107,11 +146,38 @@ context:
 | `edge-case-hunter` | `tests/Hexalith.Works.ArchitectureTests/FitnessTests/RuntimeAdapterGovernanceTests.cs:695-712` | `low` | patch | Literal `"{Note"` misses `{ActNote}` or `{@Note}`; replacing/supplementing with regex `\{[@$]?[^}\r\n]*Note` (case-insensitive) closes compound/destructured note placeholders cleanly. |
 | `edge-case-hunter` | `tests/Hexalith.Works.ArchitectureTests/FitnessTests/RuntimeAdapterGovernanceTests.cs:777-790` | `low` | patch | Rejection assertion `if / else if / else if` chain has no trailing `else` throw, so a future note-bearing command added to inventory + dispatcher could silently skip rejection assertions. |
 
+| `blind-hunter` | `WorkItemAggregate.cs:294,358,401` | `medium` | patch | Missing `Unit` or `Schedule` throws before an ineligible command can return the lifecycle rejection required by the spec. |
+| `blind-hunter` | `re-estimate-overrun-migration.md:45` | `high` | patch | G3 and the approved November 20 rollout require rehearsing raw-event recovery on a restored copy, preserving a matched fleet/store backup, and holding rollout when replay is unavailable. |
+| `blind-hunter` | `re-estimate-overrun-migration.md:92` | `medium` | patch | A later clamped snapshot can include the progress report that should have completed the item and move the detection cutoff past that report. |
+| `blind-hunter` | `re-estimate-overrun-migration.md:137` | `medium` | patch | The SDK source producer finishes inventory paging with `Begin` before accumulating per-owner histories. |
+| `blind-hunter` | `re-estimate-overrun-migration.md:143` | `medium` | patch | Fenced `Verify` returns retryable until promotion and drained delivery, so it cannot prove pre-stage capture. |
+| `blind-hunter` | `re-estimate-overrun-migration.md:130` | `medium` | patch | The one-call source rebuild promotes directly. The runbook needs the action-controlled endpoint and explicit inactive-epoch inspection. |
+| `blind-hunter` | `re-estimate-overrun-migration.md:183` | `medium` | patch | What's Next's priority, due date, and ID comparator makes reordering existing members unexplained drift. |
+| `blind-hunter` | `WorkItemSharedProjectionRebuildHandlerTests.cs:998` | `medium` | patch | A delivery or serialized-read regression in the ordinary SDK path can escape both the pure fold and rebuild-seeded catch-up arms. |
+| `blind-hunter` | `WorkItemReEstimateRescheduleContractFlowTests.cs:315` | `medium` | patch | The emitted event shape proves a completion threshold, while effort assertions on raw-folded copies do not prove snapshot contents. |
+| `blind-hunter` | `RuntimeAdapterGovernanceTests.cs:723` | `medium` | patch | Compound lower-case note names evade the shape guard. Exact placeholder-shaped text in non-template source is considered separately below. |
+| `blind-hunter` | `WorkItemReEstimateRescheduleContractFlowTests.cs:213` | `medium` | patch | Kernel rejection serialization leaves the protected HTTP response and captured log surface unverified. |
+| `edge-case-hunter` | `re-estimate-overrun-migration.md:92-96` | `medium` | patch | A later clamped snapshot moves the scan cutoff past a possible missed completion, even though the raw head still has zero remaining. |
+| `edge-case-hunter` | `re-estimate-overrun-migration.md:137-142` | `medium` | patch | The partitioned inventory must be sealed before accumulation and each paged aggregate history completes individually. |
+| `edge-case-hunter` | `re-estimate-overrun-migration.md:62-67` | `medium` | patch | v1.0.0 can serve legacy roll-ups directly. SDK status requires epoch state, so this topology needs a legacy serving capture and a first-generation rebuild path. |
+| `edge-case-hunter` | `re-estimate-overrun-migration.md:43-55` | `high` | patch | Snapshot invalidation must follow the approved restored-copy proof and raw replay admission gate. |
+| `edge-case-hunter` | `WorkItemSharedProjectionRebuildHandlerTests.cs:1022-1052` | `medium` | patch | The What's Next handler is checked against rebuilt data only in the three-position parity loop. |
+| `edge-case-hunter` | `RuntimeAdapterGovernanceTests.cs:723-728` | `low` | reject | An exact shape such as `{Note}` in a comment can match this conservative source guard. An actual template parser would exceed the correction for the demonstrated anonymous object and JSON false positives. |
+| `edge-case-hunter` | `RuntimeAdapterGovernanceTests.cs:34-36` | `medium` | patch | The named-segment alternatives miss underscore-delimited lower-case note placeholders. |
+| `verification-gap` | `WorkItemReEstimateRescheduleContractFlowTests.cs:315-395` | `medium` | patch | The targeted test still passed when the modern snapshot's `Done` changed to 8. Assert direct snapshot-only and snapshot-plus-tail state. |
+| `verification-gap` | `RuntimeAdapterGovernanceTests.cs:34-36,723-756` | `medium` | patch | A source-generated logger emitted a sentinel through `{actnotevalue}` while the source gate and the matcher cases all passed. |
+
 ## Verification
 
 **Commands:**
-- `dotnet build Hexalith.Works.slnx -c Debug` -- expected: 0 errors, 0 warnings.
+- Restore `Hexalith.Works.slnx` with `Configuration=Debug`, `RestoreUseStaticGraphEvaluation=true` and the explicit source selectors from `scripts/verify-source-debug.py`. Build with the same selectors using `dotnet build Hexalith.Works.slnx -c Debug --no-restore -m:1` -- expected: 0 errors and 0 new warnings.
 - `dotnet test tests/Hexalith.Works.UnitTests/Hexalith.Works.UnitTests.csproj -c Debug --no-build` -- expected: all pass, 0 skips.
 - `dotnet test tests/Hexalith.Works.ArchitectureTests/Hexalith.Works.ArchitectureTests.csproj -c Debug --no-build` -- expected: all pass.
 - `dotnet test tests/Hexalith.Works.PropertyTests/Hexalith.Works.PropertyTests.csproj -c Debug --no-build` -- expected: all pass.
 - Build `Hexalith.Works.IntegrationTests` (`-c Debug`) and run focused classes (`WorkItemReEstimateRescheduleContractFlowTests`, `WorkItemProgressContractFlowTests`, `WorkItemSharedProjectionRebuildHandlerTests`, `SchemaEvolutionGoldenCorpusTests`, `EventPersisterGoldenCorpusTests`) directly via built assembly `-class` -- expected: all pass, 0 skips.
+
+- Run `WorksSdkProtectedHttpTests.OverLimitActNotesReturnBoundedRejectionsWithoutExposingNotesAsync` directly via the built integration test assembly with `-method` to verify all three authenticated command refusals.
+
+**Final verification.** Debug solution build passed with 0 errors and 17 existing Aspire `CS0618` warnings in untouched files. Unit 759/759, architecture 428/428, property 3/3, and focused integration 80/80 passed with zero skips. The unit, architecture, and focused integration runs exercised the full story matrix, including the command inventory, log placeholder shapes, migration replay, and frozen note fixtures. The durable catalog and golden fixture bytes match the baseline.
+
+The plain Debug build encountered `MSB3243` and `CS1704` in EventStore.Contracts from mixed Commons.UniqueIds assemblies. The explicit source graph restore and build resolved that conflict. `run-with-temp python3 references/Hexalith.Builds/check.py` exited 1 because the shared checker requires a clean committed tree. This run verified the local changes with the Story 5.3 Debug suites.

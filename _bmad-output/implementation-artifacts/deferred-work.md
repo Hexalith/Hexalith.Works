@@ -2579,3 +2579,27 @@ location: src/Hexalith.Works.Projections/Strategies/WorkItemRollUpProjection.cs:
 severity: medium
 reason: `WorkItemRollUpProjection.RemainingBuckets.Add` performs `_byUnit[unit] = _byUnit.GetValueOrDefault(unit) + value`, which throws `System.OverflowException` if active items in the same unit sum past `decimal.MaxValue`. Pre-existing projection behavior outside Story 5.1 scope.
 status: open
+
+### DW-90: Over-limit act notes are fully deserialized before the aggregate rejects them
+
+origin: Code review of Story 5.3 (`spec-5-3-preserve-re-estimate-overrun-and-enforce-bounded-act-notes.md`), 2026-12-01
+location: src/Hexalith.Works.Server/Aggregates/WorkItemAggregate.cs:303,367,410
+severity: unverified (medium if no transport cap exists)
+reason: `WorkItemActNotePolicy` runs in `WorkItemAggregate.Handle`, after the command envelope is deserialized and state is rehydrated, so a multi-megabyte note still crosses the transport and is materialized before rejection. Pre-existing: notes were unbounded before Story 5.3. Settle by checking the host and Platform request-size limits and whether EventStore retains the rejected command payload.
+status: open
+
+### DW-91: Re-estimate overrun runbook has no executable detection or invalidation tooling
+
+origin: Code review of Story 5.3 (`spec-5-3-preserve-re-estimate-overrun-and-enforce-bounded-act-notes.md`), 2026-12-01
+location: docs/operations/re-estimate-overrun-migration.md:58-99
+severity: low
+reason: Steps 1 and 2 describe folding raw streams to `LastSnapshotSequence`, comparing snapshots, and deleting snapshot records in prose only, so each operator must write the procedure, including keeping notes and obligations out of diagnostics. Only environments that ran v1.0.0–v1.0.2 with snapshots need it; build the tooling when such an environment is identified.
+status: open
+
+### DW-92: Note-bearing command contracts do not document the 1,000-character act-note limit
+
+origin: Code review of Story 5.3 (`spec-5-3-preserve-re-estimate-overrun-and-enforce-bounded-act-notes.md`), 2026-12-01
+location: src/Hexalith.Works.Contracts/Commands/ReportProgress.cs, ReEstimate.cs, RescheduleWorkItem.cs
+severity: low
+reason: The three command records have no XML documentation, so callers learn the `WorkItemActNotePolicy.MaxLength` limit only from a rejection. Pre-existing: these records were undocumented before Story 5.3; caller-facing schemas arrive with McpCli enrollment.
+status: open
