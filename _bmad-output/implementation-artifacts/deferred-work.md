@@ -2572,6 +2572,10 @@ reason: Two full runs hit the outer 285-second deadline in the isolated proof pr
 status: done 2026-11-30
 resolution: The isolated proof prepares verified published Builds tooling when the caller has none and verifies the consumer DLL against the selected bytes. It retains package, preparation and tamper assertions and the 285-second deadline. The focused run passed in 128.4 seconds with no preset tool root or GitHub credentials. [ed4d02d40](https://github.com/Hexalith/Hexalith.Works/commit/ed4d02d4021bd9ab24bd77d2d88cb2209600e47b).
 
-- source_spec: `spec-5-1-make-progress-and-event-ordinals-overflow-safe.md`
-  summary: Guard `WorkItemRollUpProjection.RemainingBuckets.Add` against `decimal` `OverflowException` when active items in the same unit sum past `decimal.MaxValue`.
-  evidence: Verified in `src/Hexalith.Works.Projections/Strategies/WorkItemRollUpProjection.cs:407-411` (`_byUnit[unit] = _byUnit.GetValueOrDefault(unit) + value` performs overflowing decimal addition). Pre-existing projection behavior outside Story 5.1 scope.
+### DW-89: WorkItemRollUpProjection.RemainingBuckets.Add can overflow decimal when active items sum past decimal.MaxValue
+
+origin: Review of Story 5.1 (`spec-5-1-make-progress-and-event-ordinals-overflow-safe.md`), 2026-12-01
+location: src/Hexalith.Works.Projections/Strategies/WorkItemRollUpProjection.cs:407-411
+severity: medium
+reason: `WorkItemRollUpProjection.RemainingBuckets.Add` performs `_byUnit[unit] = _byUnit.GetValueOrDefault(unit) + value`, which throws `System.OverflowException` if active items in the same unit sum past `decimal.MaxValue`. Pre-existing projection behavior outside Story 5.1 scope.
+status: open

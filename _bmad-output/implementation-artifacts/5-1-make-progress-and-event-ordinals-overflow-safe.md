@@ -1,6 +1,6 @@
 # Story 5.1: Make Progress and Event Ordinals Overflow-Safe
 
-Status: backlog
+Status: done
 
 As a Hexalith maintainer,
 I want progress arithmetic and event ordinal allocation to fail safely at their numeric limits,
