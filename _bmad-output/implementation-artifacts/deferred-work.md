@@ -2611,3 +2611,7 @@ location: tests/Hexalith.Works.ArchitectureTests/FitnessTests/RuntimeAdapterGove
 severity: low
 reason: `forbiddenLogPlaceholders` matches the substrings `"{Command"`, `"{Payload"`, and similar case-insensitively, so destructured placeholders such as `{@Command}` or `{$Payload}` pass the guard. A destructured command would log its `Note`, and the note-name regex does not flag `Command`. Pre-existing: the forbidden-placeholder list predates Story 5.3; reuse the `_logPlaceholder` parser for the forbidden names.
 status: open
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-5-5-enforce-the-obligation-bound-without-rewriting-history.md`
+  summary: Enforce a host/Platform ingress raw-payload size cap for commands carrying whitespace-padded Obligations.
+  evidence: `WorkItemObligationPolicy` intentionally ignores surrounding whitespace when checking the 4,000-character trimmed bound while storing accepted text verbatim; without an ingress/request body cap at the host/Platform boundary (same layer as DW-90), megabytes of surrounding whitespace could bloat persisted events and state.

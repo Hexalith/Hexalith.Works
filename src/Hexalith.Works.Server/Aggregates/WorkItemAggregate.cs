@@ -31,11 +31,16 @@ public static class WorkItemAggregate
             return Reject(command.TenantId, command.WorkItemId, from, outcome.AttemptedAct);
         }
 
-        if (string.IsNullOrWhiteSpace(command.Obligation))
+        if (WorkItemObligationPolicy.IsBlank(command.Obligation))
         {
             return DomainResult.Rejection([
                 new WorkItemCannotBeCreatedWithoutObligation(command.TenantId, command.WorkItemId),
             ]);
+        }
+
+        if (WorkItemObligationPolicy.ExceedsMaxLength(command.Obligation))
+        {
+            return Reject(command.TenantId, command.WorkItemId, from, outcome.AttemptedAct);
         }
 
         if (command.InitialEffort is not null && command.InitialEffort.Done != 0)
@@ -93,11 +98,16 @@ public static class WorkItemAggregate
             return Reject(command.TenantId, command.WorkItemId, from, outcome.AttemptedAct);
         }
 
-        if (string.IsNullOrWhiteSpace(command.Obligation))
+        if (WorkItemObligationPolicy.IsBlank(command.Obligation))
         {
             return DomainResult.Rejection([
                 new WorkItemCannotBeCreatedWithoutObligation(command.TenantId, command.ChildWorkItemId),
             ]);
+        }
+
+        if (WorkItemObligationPolicy.ExceedsMaxLength(command.Obligation))
+        {
+            return Reject(command.TenantId, command.WorkItemId, from, outcome.AttemptedAct);
         }
 
         if (command.InitialEffort is not null && command.InitialEffort.Done != 0)

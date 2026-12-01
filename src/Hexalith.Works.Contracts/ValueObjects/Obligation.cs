@@ -2,15 +2,23 @@ using Hexalith.Works.Contracts.Ports;
 
 namespace Hexalith.Works.Contracts.ValueObjects;
 
+/// <summary>
+/// Represents the verbatim Raw Act obligation carried by a work item. Replay trusts persisted events
+/// without enforcing command-admission length bounds so historical oversized obligations remain replayable.
+/// </summary>
 public sealed record Obligation
 {
+    /// <summary>Initializes an <see cref="Obligation"/> preserving <paramref name="description"/> verbatim.</summary>
+    /// <param name="description">The non-blank obligation text, stored verbatim without trimming.</param>
+    /// <param name="reference">An optional reference-only pointer to an expectation.</param>
     public Obligation(string description, ExpectationReference? reference = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(description);
-        Description = description.Trim();
+        Description = description;
         Reference = reference;
     }
 
+    /// <summary>Gets the verbatim obligation description.</summary>
     public string Description { get; }
 
     /// <summary>

@@ -37,6 +37,11 @@ public sealed class RuntimeAdapterGovernanceTests
         @"(?:^|[._-])(?!not(?:eligible|enabled)(?:[._-]|$))[^._-]*note",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    // Match obligation names within each segment, including compounds or destructured forms such as {ChildObligation} or {@Obligation}.
+    private static readonly Regex _obligationPlaceholderName = new(
+        @"(?:^|[._-])[^._-]*obligation",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     [Fact]
     public void P0_RunnableHostIsTheOnlyWorksProjectReferencingEventStoreRuntimeAndDapr()
     {
@@ -705,7 +710,6 @@ public sealed class RuntimeAdapterGovernanceTests
         string[] forbiddenLogPlaceholders =
         [
             "{Payload",
-            "{Obligation",
             "{Command",
             "{Secret",
             "{Token",
@@ -728,6 +732,13 @@ public sealed class RuntimeAdapterGovernanceTests
                 .Select(placeholder => $"{Path.GetRelativePath(root, file.Path)} contains forbidden note log placeholder '{placeholder}'"))];
 
         noteLogViolations.ShouldBeEmpty("Adapter logs must never include note-bearing structured log placeholders, including compound or destructured names such as {ActNote} or {@Note}.");
+
+        string[] obligationLogViolations = [.. hostFiles
+            .Select(path => (Path: path, Text: File.ReadAllText(path)))
+            .SelectMany(file => FindObligationLogPlaceholders(file.Text)
+                .Select(placeholder => $"{Path.GetRelativePath(root, file.Path)} contains forbidden obligation log placeholder '{placeholder}'"))];
+
+        obligationLogViolations.ShouldBeEmpty("Adapter logs must never include obligation-bearing structured log placeholders, including compound or destructured names such as {ChildObligation} or {@Obligation}.");
 
         // Structured logging only: no interpolated log calls that could embed a payload variable.
         string[] interpolatedLogViolations = [.. hostFiles
@@ -769,6 +780,31 @@ public sealed class RuntimeAdapterGovernanceTests
     private static IEnumerable<string> FindNoteLogPlaceholders(string source)
         => _logPlaceholder.Matches(source)
             .Where(match => _notePlaceholderName.IsMatch(match.Groups["name"].Value))
+            .Select(match => match.Groups["placeholder"].Value);
+
+    /// <summary>Exercises the template shapes used by the source-level obligation logging guard.</summary>
+    [Theory]
+    [InlineData("{Obligation}", true)]
+    [InlineData("{ChildObligation}", true)]
+    [InlineData("{@Obligation}", true)]
+    [InlineData("{$obligation}", true)]
+    [InlineData("{ObligationDescription,-12:format}", true)]
+    [InlineData("{obligationtext}", true)]
+    [InlineData("{work_obligation_text}", true)]
+    [InlineData("{command.Obligation}", true)]
+    [InlineData("{child-obligation}", true)]
+    [InlineData("{@command.Child-Obligation,-12:format}", true)]
+    [InlineData("{WorkItemId}", false)]
+    [InlineData("new { Obligation = value }", false)]
+    [InlineData("""{"Obligation":"value"}""", false)]
+    [InlineData("{{Obligation}}", false)]
+    [InlineData("{{{Obligation}}}", true)]
+    public void ObligationLoggingGuardMatchesStructuredPlaceholderNames(string source, bool expectedMatch)
+        => FindObligationLogPlaceholders(source).Any().ShouldBe(expectedMatch);
+
+    private static IEnumerable<string> FindObligationLogPlaceholders(string source)
+        => _logPlaceholder.Matches(source)
+            .Where(match => _obligationPlaceholderName.IsMatch(match.Groups["name"].Value))
             .Select(match => match.Groups["placeholder"].Value);
 
     [Fact]
@@ -876,6 +912,169 @@ public sealed class RuntimeAdapterGovernanceTests
         }
 
         throw new InvalidOperationException($"Unmapped note-bearing command '{commandType.FullName}'.");
+    }
+
+    [Fact]
+    public void P0_AllObligationBearingCommandsArePinnedAndEnforceWorkItemObligationPolicy()
+    {
+        string commandsNamespace = typeof(AssignWorkItem).Namespace
+            ?? throw new InvalidOperationException("Expected AssignWorkItem to declare a namespace.");
+
+        Type[] allCommands = [.. typeof(AssignWorkItem).Assembly.GetTypes()
+            .Where(type => !type.IsAbstract
+                && (type.IsPublic || type.IsNestedPublic)
+                && typeof(Polymorphic).IsAssignableFrom(type)
+                && (string.Equals(type.Namespace, commandsNamespace, StringComparison.Ordinal)
+                    || (type.Namespace?.StartsWith(commandsNamespace + ".", StringComparison.Ordinal) ?? false)))];
+
+        allCommands.ShouldNotBeEmpty("Expected to discover public polymorphic command contracts in Hexalith.Works.Contracts.Commands.");
+
+        Type[] obligationBearingCommands = [.. allCommands
+            .Where(static type => type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                .Any(static property => property.Name.Contains("Obligation", StringComparison.OrdinalIgnoreCase)
+                    || property.PropertyType == typeof(Obligation)))];
+
+        obligationBearingCommands.ShouldBe(
+            [typeof(CreateWorkItem), typeof(SpawnChild)],
+            ignoreOrder: true,
+            "Every obligation-bearing command in Hexalith.Works.Contracts must be explicitly enrolled in the shared WorkItemObligationPolicy inventory and verified for bounded-obligation enforcement.");
+
+        string root = RepositoryRoot.Locate();
+        string aggregateSource = File.ReadAllText(Path.Combine(root, "src", "Hexalith.Works.Server", "Aggregates", "WorkItemAggregate.cs"));
+        aggregateSource.ShouldContain(nameof(WorkItemObligationPolicy), Case.Sensitive, "WorkItemAggregate must enforce the shared WorkItemObligationPolicy.");
+
+        TenantId tenant = new("tenant-alpha");
+        WorkItemId item = new("work-obligation-guard");
+        WorkItemId child = new("child-obligation-guard");
+
+        string boundaryObligation = "  " + new string('a', WorkItemObligationPolicy.MaxTrimmedLength) + "  ";
+        boundaryObligation.AsSpan().Trim().Length.ShouldBe(WorkItemObligationPolicy.MaxTrimmedLength);
+
+        const string sentinel = "SECRET-OBLIGATION-SENTINEL";
+        string overLimitObligation = "  " + sentinel + new string('z', WorkItemObligationPolicy.MaxTrimmedLength + 1 - sentinel.Length) + "  ";
+        overLimitObligation.AsSpan().Trim().Length.ShouldBe(WorkItemObligationPolicy.MaxTrimmedLength + 1);
+
+        foreach (Type commandType in obligationBearingCommands)
+        {
+            WorkItemState state = commandType == typeof(CreateWorkItem) ? new WorkItemState() : CreateEstablishedState(tenant, item);
+            long sequenceBefore = state.Sequence;
+            WorkItemStatus statusBefore = state.Status;
+
+            DomainResult accepted = DispatchObligationBearingCommand(commandType, tenant, item, child, boundaryObligation, state);
+            accepted.IsSuccess.ShouldBeTrue($"{commandType.Name} must admit a padded {WorkItemObligationPolicy.MaxTrimmedLength}-trimmed-character obligation verbatim.");
+            object successEvent = accepted.Events.ShouldHaveSingleItem();
+            PropertyInfo? obligationProperty = successEvent.GetType().GetProperty("Obligation", BindingFlags.Public | BindingFlags.Instance);
+            Obligation emittedObligation = obligationProperty.ShouldNotBeNull().GetValue(successEvent).ShouldBeOfType<Obligation>();
+            emittedObligation.Description.ShouldBe(boundaryObligation);
+
+            DomainResult blankRejected = DispatchObligationBearingCommand(commandType, tenant, item, child, "   ", state);
+            blankRejected.IsRejection.ShouldBeTrue($"{commandType.Name} must reject a blank obligation.");
+            WorkItemCannotBeCreatedWithoutObligation blankRejection = blankRejected.Events.ShouldHaveSingleItem()
+                .ShouldBeOfType<WorkItemCannotBeCreatedWithoutObligation>();
+            blankRejection.TenantId.ShouldBe(tenant);
+            blankRejection.WorkItemId.ShouldBe(commandType == typeof(CreateWorkItem) ? item : child);
+            state.Apply(blankRejection);
+            state.Sequence.ShouldBe(sequenceBefore);
+            state.Status.ShouldBe(statusBefore);
+
+            DomainResult rejected = DispatchObligationBearingCommand(commandType, tenant, item, child, overLimitObligation, state);
+            rejected.IsRejection.ShouldBeTrue($"{commandType.Name} must reject a {WorkItemObligationPolicy.MaxTrimmedLength + 1}-trimmed-character obligation.");
+            WorkItemTransitionRejected rejectionEvent = rejected.Events.ShouldHaveSingleItem()
+                .ShouldBeOfType<WorkItemTransitionRejected>();
+            rejectionEvent.TenantId.ShouldBe(tenant);
+            rejectionEvent.WorkItemId.ShouldBe(item);
+            if (commandType == typeof(CreateWorkItem))
+            {
+                rejectionEvent.FromStatus.ShouldBe(WorkItemStatus.Unknown);
+                rejectionEvent.AttemptedAct.ShouldBe(nameof(CreateWorkItem));
+            }
+            else if (commandType == typeof(SpawnChild))
+            {
+                rejectionEvent.FromStatus.ShouldBe(WorkItemStatus.Created);
+                rejectionEvent.AttemptedAct.ShouldBe(nameof(SpawnChild));
+            }
+            else
+            {
+                throw new InvalidOperationException($"Unmapped obligation-bearing command rejection assertion for '{commandType.FullName}'.");
+            }
+
+            state.Apply(rejectionEvent);
+            state.Sequence.ShouldBe(sequenceBefore);
+            state.Status.ShouldBe(statusBefore);
+            JsonSerializer.Serialize(rejectionEvent, rejectionEvent.GetType()).ShouldNotContain(sentinel, Case.Insensitive);
+        }
+
+        // Also exercise SpawnChild from InProgress with SuspendParentUntilChildCompletes=true (two-event path).
+        ExecutorBinding binding = new(new PartyId("party-1"), Channel.Mcp, AuthorityLevel.Coordinate);
+        WorkItemState inProgressState = CreateEstablishedState(tenant, item);
+        inProgressState.Apply(new WorkItemAssigned(item.Value, 2, tenant, item, binding));
+        inProgressState.Apply(new WorkItemClaimed(item.Value, 3, tenant, item, binding));
+        long inProgressSequenceBefore = inProgressState.Sequence;
+
+        DomainResult suspendAccepted = WorkItemAggregate.Handle(
+            new SpawnChild(tenant, item, child, boundaryObligation, SuspendParentUntilChildCompletes: true),
+            inProgressState);
+        suspendAccepted.IsSuccess.ShouldBeTrue("SpawnChild(suspendParent: true) from InProgress must admit a padded boundary obligation verbatim.");
+        suspendAccepted.Events.Count.ShouldBe(2);
+        ChildSpawned suspendSpawned = suspendAccepted.Events[0].ShouldBeOfType<ChildSpawned>();
+        suspendSpawned.Obligation.Description.ShouldBe(boundaryObligation);
+        suspendSpawned.Sequence.ShouldBe(inProgressSequenceBefore + 1);
+        suspendAccepted.Events[1].ShouldBeOfType<WorkItemSuspended>().Sequence.ShouldBe(inProgressSequenceBefore + 2);
+
+        DomainResult suspendBlankRejected = WorkItemAggregate.Handle(
+            new SpawnChild(tenant, item, child, "   ", SuspendParentUntilChildCompletes: true),
+            inProgressState);
+        suspendBlankRejected.IsRejection.ShouldBeTrue();
+        WorkItemCannotBeCreatedWithoutObligation suspendBlank = suspendBlankRejected.Events.ShouldHaveSingleItem()
+            .ShouldBeOfType<WorkItemCannotBeCreatedWithoutObligation>();
+        suspendBlank.TenantId.ShouldBe(tenant);
+        suspendBlank.WorkItemId.ShouldBe(child);
+        inProgressState.Apply(suspendBlank);
+        inProgressState.Sequence.ShouldBe(inProgressSequenceBefore);
+        inProgressState.Status.ShouldBe(WorkItemStatus.InProgress);
+
+        DomainResult suspendOverLimitRejected = WorkItemAggregate.Handle(
+            new SpawnChild(tenant, item, child, overLimitObligation, SuspendParentUntilChildCompletes: true),
+            inProgressState);
+        suspendOverLimitRejected.IsRejection.ShouldBeTrue();
+        WorkItemTransitionRejected suspendOverLimit = suspendOverLimitRejected.Events.ShouldHaveSingleItem()
+            .ShouldBeOfType<WorkItemTransitionRejected>();
+        suspendOverLimit.TenantId.ShouldBe(tenant);
+        suspendOverLimit.WorkItemId.ShouldBe(item);
+        suspendOverLimit.FromStatus.ShouldBe(WorkItemStatus.InProgress);
+        suspendOverLimit.AttemptedAct.ShouldBe(nameof(SpawnChild));
+        inProgressState.Apply(suspendOverLimit);
+        inProgressState.Sequence.ShouldBe(inProgressSequenceBefore);
+        inProgressState.Status.ShouldBe(WorkItemStatus.InProgress);
+        JsonSerializer.Serialize(suspendOverLimit, suspendOverLimit.GetType()).ShouldNotContain(sentinel, Case.Insensitive);
+    }
+
+    private static WorkItemState CreateEstablishedState(TenantId tenant, WorkItemId item)
+    {
+        WorkItemState state = new();
+        state.Apply(new WorkItemCreated(item.Value, 1, tenant, item, new Obligation("Verify obligation policy")));
+        return state;
+    }
+
+    private static DomainResult DispatchObligationBearingCommand(
+        Type commandType,
+        TenantId tenant,
+        WorkItemId item,
+        WorkItemId child,
+        string obligation,
+        WorkItemState? state)
+    {
+        if (commandType == typeof(CreateWorkItem))
+        {
+            return WorkItemAggregate.Handle(new CreateWorkItem(tenant, item, obligation), state);
+        }
+
+        if (commandType == typeof(SpawnChild))
+        {
+            return WorkItemAggregate.Handle(new SpawnChild(tenant, item, child, obligation), state);
+        }
+
+        throw new InvalidOperationException($"Unmapped obligation-bearing command '{commandType.FullName}'.");
     }
 
     // One build-output exclusion rule for every gate: delegate instead of keeping a second copy.

@@ -1,5 +1,8 @@
+using System.Text.Json;
+
 using Hexalith.EventStore.Contracts.Events;
 using Hexalith.EventStore.Contracts.Identity;
+using Hexalith.EventStore.Contracts.Results;
 using Hexalith.Works.Contracts.Commands;
 using Hexalith.Works.Contracts.Events;
 using Hexalith.Works.Contracts.Events.Rejections;
@@ -421,6 +424,7 @@ public sealed class WorkItemCreateTests
     [InlineData(null)]
     [InlineData("")]
     [InlineData("   ")]
+    [InlineData("\t\r\n")]
     public void CreateWorkItem_without_obligation_returns_rejection_only_and_does_not_mutate_state(string? obligation)
     {
         CreateWorkItem command = CreateCommand(obligation: obligation);
@@ -439,7 +443,243 @@ public sealed class WorkItemCreateTests
         state.Apply(rejection);
 
         state.Status.ShouldBe(WorkItemStatus.Unknown);
+        state.Sequence.ShouldBe(0);
         state.AggregateIdentity.ShouldBeNull();
+    }
+
+    [Fact]
+    public void CreateWorkItem_with_overlong_whitespace_only_obligation_returns_missing_obligation_rejection()
+    {
+        string whitespaceOnly = new(' ', WorkItemObligationPolicy.MaxTrimmedLength + 1);
+        CreateWorkItem command = CreateCommand(obligation: whitespaceOnly);
+
+        DomainResult result = WorkItemAggregate.Handle(command, null);
+
+        result.IsRejection.ShouldBeTrue();
+        WorkItemCannotBeCreatedWithoutObligation rejection = result.Events.ShouldHaveSingleItem()
+            .ShouldBeOfType<WorkItemCannotBeCreatedWithoutObligation>();
+        rejection.TenantId.ShouldBe(command.TenantId);
+        rejection.WorkItemId.ShouldBe(command.WorkItemId);
+    }
+
+    [Theory]
+    [MemberData(nameof(ValidBoundedObligations))]
+    public void CreateWorkItem_accepts_bounded_obligations_verbatim_and_advances_ordinal(string obligation)
+    {
+        CreateWorkItem command = CreateCommand(obligation: obligation);
+
+        DomainResult result = WorkItemAggregate.Handle(command, null);
+
+        result.IsSuccess.ShouldBeTrue();
+        WorkItemCreated created = result.Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemCreated>();
+        created.Sequence.ShouldBe(1);
+        created.Obligation.Description.ShouldBe(obligation);
+
+        var state = new WorkItemState();
+        state.Apply(created);
+
+        state.Status.ShouldBe(WorkItemStatus.Created);
+        state.Sequence.ShouldBe(1);
+        state.Obligation.ShouldNotBeNull().Description.ShouldBe(obligation);
+    }
+
+    [Fact]
+    public void CreateWorkItem_against_uncreated_state_accepts_padded_obligation_verbatim_at_sequence_1()
+    {
+        string padded = "  " + new string('u', WorkItemObligationPolicy.MaxTrimmedLength) + "  ";
+        var uncreated = new WorkItemState();
+
+        DomainResult result = WorkItemAggregate.Handle(CreateCommand(obligation: padded), uncreated);
+
+        result.IsSuccess.ShouldBeTrue();
+        WorkItemCreated created = result.Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemCreated>();
+        created.Sequence.ShouldBe(1);
+        created.Obligation.Description.ShouldBe(padded);
+
+        uncreated.Apply(created);
+        uncreated.Status.ShouldBe(WorkItemStatus.Created);
+        uncreated.Sequence.ShouldBe(1);
+        uncreated.Obligation.ShouldNotBeNull().Description.ShouldBe(padded);
+    }
+
+    [Theory]
+    [MemberData(nameof(OverLimitObligations))]
+    public void CreateWorkItem_rejects_over_limit_obligation_without_mutation_ordinal_consumption_or_echo(string obligation, string sentinel)
+    {
+        obligation.AsSpan().Trim().Length.ShouldBe(WorkItemObligationPolicy.MaxTrimmedLength + 1);
+        CreateWorkItem command = CreateCommand(obligation: obligation);
+        var state = new WorkItemState();
+
+        DomainResult rejected = WorkItemAggregate.Handle(command, state);
+
+        rejected.IsRejection.ShouldBeTrue();
+        rejected.IsSuccess.ShouldBeFalse();
+        WorkItemTransitionRejected rejection = rejected.Events.ShouldHaveSingleItem()
+            .ShouldBeOfType<WorkItemTransitionRejected>();
+        rejection.TenantId.ShouldBe(command.TenantId);
+        rejection.WorkItemId.ShouldBe(command.WorkItemId);
+        rejection.FromStatus.ShouldBe(WorkItemStatus.Unknown);
+        rejection.AttemptedAct.ShouldBe(nameof(CreateWorkItem));
+        JsonSerializer.Serialize(rejection).ShouldNotContain(sentinel, Case.Insensitive);
+
+        state.Apply(rejection);
+        state.Status.ShouldBe(WorkItemStatus.Unknown);
+        state.Sequence.ShouldBe(0);
+        state.Obligation.ShouldBeNull();
+
+        // Rejections consume zero Works payload ordinals: a subsequent valid Create still gets Sequence 1.
+        DomainResult accepted = WorkItemAggregate.Handle(CreateCommand(obligation: "Valid after over-limit create"), state);
+        accepted.IsSuccess.ShouldBeTrue();
+        accepted.Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemCreated>().Sequence.ShouldBe(1);
+    }
+
+    [Theory]
+    [InlineData(WorkItemStatus.Created, null)]
+    [InlineData(WorkItemStatus.Created, "   ")]
+    [InlineData(WorkItemStatus.Completed, "")]
+    public void CreateWorkItem_ineligible_status_precedes_blank_obligation(WorkItemStatus status, string? obligation)
+    {
+        TenantId tenantId = new("tenant-alpha");
+        WorkItemId workItemId = new("work-001");
+        WorkItemState state = WorkItemStateBuilder.InStatus(status, tenantId, workItemId);
+        long sequenceBefore = state.Sequence;
+
+        DomainResult result = WorkItemAggregate.Handle(
+            CreateCommand(tenantId: tenantId, workItemId: workItemId, obligation: obligation),
+            state);
+
+        result.IsRejection.ShouldBeTrue();
+        WorkItemTransitionRejected rejection = result.Events.ShouldHaveSingleItem()
+            .ShouldBeOfType<WorkItemTransitionRejected>();
+        rejection.FromStatus.ShouldBe(status);
+        rejection.AttemptedAct.ShouldBe(nameof(CreateWorkItem));
+        state.Sequence.ShouldBe(sequenceBefore);
+    }
+
+    [Fact]
+    public void CreateWorkItem_ineligible_status_precedes_over_limit_obligation_without_echo()
+    {
+        TenantId tenantId = new("tenant-alpha");
+        WorkItemId workItemId = new("work-001");
+        WorkItemState state = WorkItemStateBuilder.InStatus(WorkItemStatus.Created, tenantId, workItemId);
+        const string sentinel = "STATUS-PRECEDENCE-SECRET";
+        string overLimit = sentinel + new string('x', WorkItemObligationPolicy.MaxTrimmedLength + 1 - sentinel.Length);
+
+        DomainResult result = WorkItemAggregate.Handle(
+            CreateCommand(tenantId: tenantId, workItemId: workItemId, obligation: overLimit),
+            state);
+
+        result.IsRejection.ShouldBeTrue();
+        WorkItemTransitionRejected rejection = result.Events.ShouldHaveSingleItem()
+            .ShouldBeOfType<WorkItemTransitionRejected>();
+        rejection.FromStatus.ShouldBe(WorkItemStatus.Created);
+        rejection.AttemptedAct.ShouldBe(nameof(CreateWorkItem));
+        JsonSerializer.Serialize(rejection).ShouldNotContain(sentinel, Case.Insensitive);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("   ")]
+    public void CreateWorkItem_invalid_expiry_precedes_blank_obligation(string? obligation)
+    {
+        WorkItemExpirySchedule invalidExpiry = new(new DateTimeOffset(2026, 10, 1, 12, 0, 0, TimeSpan.Zero), "invalid-token", 1);
+        CreateWorkItem command = CreateCommand(obligation: obligation, expiry: invalidExpiry);
+
+        DomainResult result = WorkItemAggregate.Handle(command, null);
+
+        result.IsRejection.ShouldBeTrue();
+        WorkItemTransitionRejected rejection = result.Events.ShouldHaveSingleItem()
+            .ShouldBeOfType<WorkItemTransitionRejected>();
+        rejection.FromStatus.ShouldBe(WorkItemStatus.Unknown);
+        rejection.AttemptedAct.ShouldBe(nameof(CreateWorkItem));
+    }
+
+    [Fact]
+    public void CreateWorkItem_invalid_expiry_precedes_over_limit_obligation_without_echo()
+    {
+        WorkItemExpirySchedule invalidExpiry = new(new DateTimeOffset(2026, 10, 1, 12, 0, 0, TimeSpan.Zero), "invalid-token", 1);
+        const string sentinel = "EXPIRY-PRECEDENCE-SECRET";
+        string overLimit = sentinel + new string('x', WorkItemObligationPolicy.MaxTrimmedLength + 1 - sentinel.Length);
+
+        DomainResult result = WorkItemAggregate.Handle(CreateCommand(obligation: overLimit, expiry: invalidExpiry), null);
+
+        result.IsRejection.ShouldBeTrue();
+        WorkItemTransitionRejected rejection = result.Events.ShouldHaveSingleItem()
+            .ShouldBeOfType<WorkItemTransitionRejected>();
+        rejection.FromStatus.ShouldBe(WorkItemStatus.Unknown);
+        rejection.AttemptedAct.ShouldBe(nameof(CreateWorkItem));
+        JsonSerializer.Serialize(rejection).ShouldNotContain(sentinel, Case.Insensitive);
+    }
+
+    [Fact]
+    public void CreateWorkItem_blank_obligation_precedes_initial_effort_done_validation()
+    {
+        CreateWorkItem command = CreateCommand(
+            obligation: "   ",
+            initialEffort: new WorkItemEffort(8m, new Unit("hour"), 2m));
+
+        DomainResult result = WorkItemAggregate.Handle(command, null);
+
+        result.IsRejection.ShouldBeTrue();
+        result.Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemCannotBeCreatedWithoutObligation>();
+    }
+
+    [Fact]
+    public void CreateWorkItem_over_limit_obligation_precedes_initial_effort_and_cross_tenant_parent()
+    {
+        const string sentinel = "LATER-PRECEDENCE-CREATE-SECRET";
+        string overLimit = sentinel + new string('x', WorkItemObligationPolicy.MaxTrimmedLength + 1 - sentinel.Length);
+
+        DomainResult vsEffort = WorkItemAggregate.Handle(
+            CreateCommand(
+                obligation: overLimit,
+                initialEffort: new WorkItemEffort(8m, new Unit("hour"), 2m)),
+            null);
+        vsEffort.IsRejection.ShouldBeTrue();
+        WorkItemTransitionRejected effortRejection = vsEffort.Events.ShouldHaveSingleItem()
+            .ShouldBeOfType<WorkItemTransitionRejected>();
+        effortRejection.FromStatus.ShouldBe(WorkItemStatus.Unknown);
+        effortRejection.AttemptedAct.ShouldBe(nameof(CreateWorkItem));
+        JsonSerializer.Serialize(effortRejection).ShouldNotContain(sentinel, Case.Insensitive);
+
+        DomainResult vsParent = WorkItemAggregate.Handle(
+            CreateCommand(
+                obligation: overLimit,
+                tenantId: new TenantId("tenant-alpha"),
+                parent: new ParentWorkItemReference(new TenantId("tenant-beta"), new WorkItemId("parent-001"))),
+            null);
+        vsParent.IsRejection.ShouldBeTrue();
+        WorkItemTransitionRejected parentRejection = vsParent.Events.ShouldHaveSingleItem()
+            .ShouldBeOfType<WorkItemTransitionRejected>();
+        parentRejection.FromStatus.ShouldBe(WorkItemStatus.Unknown);
+        parentRejection.AttemptedAct.ShouldBe(nameof(CreateWorkItem));
+        JsonSerializer.Serialize(parentRejection).ShouldNotContain(sentinel, Case.Insensitive);
+    }
+
+    public static TheoryData<string> ValidBoundedObligations()
+        => new()
+        {
+            "a",
+            "  a  ",
+            new string('a', WorkItemObligationPolicy.MaxTrimmedLength),
+            "  " + new string('b', WorkItemObligationPolicy.MaxTrimmedLength) + "  ",
+            "\t\r\n" + new string('c', WorkItemObligationPolicy.MaxTrimmedLength) + "\r\n\t",
+            string.Concat(Enumerable.Repeat("\U0001F600", 2_000)),
+        };
+
+    public static TheoryData<string, string> OverLimitObligations()
+    {
+        const string exactSentinel = "EXACT-OVERLIMIT-CREATE";
+        const string paddedSentinel = "PADDED-OVERLIMIT-CREATE";
+        const string crlfSentinel = "CRLF-OVERLIMIT-CREATE";
+        const string surrogateSentinel = "SURROGATE-OVERLIMIT-CREATE";
+        return new TheoryData<string, string>
+        {
+            { exactSentinel + new string('a', WorkItemObligationPolicy.MaxTrimmedLength + 1 - exactSentinel.Length), exactSentinel },
+            { "  " + paddedSentinel + new string('b', WorkItemObligationPolicy.MaxTrimmedLength + 1 - paddedSentinel.Length) + "  ", paddedSentinel },
+            { "\t\r\n" + crlfSentinel + new string('c', WorkItemObligationPolicy.MaxTrimmedLength + 1 - crlfSentinel.Length) + "\r\n\t", crlfSentinel },
+            { surrogateSentinel + string.Concat(Enumerable.Repeat("\U0001F600", (WorkItemObligationPolicy.MaxTrimmedLength + 1 - surrogateSentinel.Length) / 2)) + "x", surrogateSentinel },
+        };
     }
 
     private static CreateWorkItem CreateCommand(
@@ -453,7 +693,8 @@ public sealed class WorkItemCreateTests
         ConversationCorrelationId? conversationCorrelationId = null,
         IReadOnlyList<ParentWorkItemReference>? proposedParentAncestors = null,
         int proposedParentDepth = 1,
-        int maxDepth = 32)
+        int maxDepth = 32,
+        WorkItemExpirySchedule? expiry = null)
         => new(
             tenantId ?? new TenantId("tenant-alpha"),
             workItemId ?? new WorkItemId("work-001"),
@@ -465,5 +706,6 @@ public sealed class WorkItemCreateTests
             conversationCorrelationId,
             proposedParentAncestors,
             proposedParentDepth,
-            maxDepth);
+            maxDepth,
+            expiry);
 }

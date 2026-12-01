@@ -63,6 +63,55 @@ public sealed class SchemaEvolutionGoldenCorpusTests
         }
     }
 
+    /// <summary>Checks current catalog samples and frozen golden payloads against the shared obligation policy.</summary>
+    [Fact]
+    public void CatalogSamplesAndFrozenObligationsSatisfyTheSharedPolicy()
+    {
+        WorkItemV1Catalog.Count.ShouldBe(40);
+        WorkItemV1Catalog.All.Count.ShouldBe(40);
+
+        var obligationSamples = WorkItemV1Catalog.All
+            .SelectMany(payload => payload.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                .Where(property => property.Name.Contains("Obligation", StringComparison.OrdinalIgnoreCase)
+                    || property.PropertyType == typeof(Obligation))
+                .Select(property => (Payload: payload, Property: property)))
+            .ToArray();
+
+        obligationSamples.Select(sample => sample.Payload.GetType()).ShouldBe(
+            [typeof(CreateWorkItem), typeof(SpawnChild), typeof(WorkItemCreated), typeof(ChildSpawned)],
+            ignoreOrder: true);
+
+        foreach (var (payload, property) in obligationSamples)
+        {
+            string contractName = payload.GetType().Name;
+            string? description = property.GetValue(payload) switch
+            {
+                Obligation obligation => obligation.Description,
+                string text => text,
+                _ => throw new InvalidOperationException($"Unexpected obligation property type '{property.PropertyType.FullName}' on '{contractName}'."),
+            };
+
+            WorkItemObligationPolicy.IsValid(description).ShouldBeTrue(
+                $"The {contractName} catalog sample must satisfy the shared obligation policy.");
+        }
+
+        int checkedReaderFixtures = 0;
+        int checkedWriterFixtures = 0;
+        foreach (IEventPayload payload in WorkItemV1Catalog.All.OfType<IEventPayload>())
+        {
+            string fileName = $"{payload.GetType().Name}.v1.json";
+            using JsonDocument readerGolden = JsonDocument.Parse(ReadGolden(fileName));
+            using JsonDocument writerGolden = JsonDocument.Parse(
+                File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "SchemaEvolution", "EventPersisterGolden", fileName)));
+
+            checkedReaderFixtures += AssertBoundedObligationProperties(readerGolden.RootElement, $"Golden/{fileName}");
+            checkedWriterFixtures += AssertBoundedObligationProperties(writerGolden.RootElement, $"EventPersisterGolden/{fileName}");
+        }
+
+        checkedReaderFixtures.ShouldBe(2, "Expected both WorkItemCreated and ChildSpawned reader goldens to carry bounded obligations.");
+        checkedWriterFixtures.ShouldBe(2, "Expected both WorkItemCreated and ChildSpawned writer goldens to carry bounded obligations.");
+    }
+
     [Fact]
     public void WebCompatibilityCorpusMatchesEveryFrozenV1EventPayloadBidirectionally()
     {
@@ -484,6 +533,49 @@ public sealed class SchemaEvolutionGoldenCorpusTests
             WorkItemActNotePolicy.IsValid(property.Value.GetString()).ShouldBeTrue(
                 $"The {fixture} field '{property.Name}' must satisfy the shared act-note policy.");
         }
+    }
+
+    private static int AssertBoundedObligationProperties(JsonElement payload, string fixture)
+    {
+        int checkedCount = 0;
+        foreach (JsonProperty property in payload.EnumerateObject()
+            .Where(property => property.Name.Contains("Obligation", StringComparison.OrdinalIgnoreCase)))
+        {
+            string? description;
+            if (property.Value.ValueKind == JsonValueKind.String)
+            {
+                description = property.Value.GetString();
+            }
+            else if (property.Value.ValueKind == JsonValueKind.Object)
+            {
+                JsonProperty? descriptionField = null;
+                foreach (JsonProperty field in property.Value.EnumerateObject())
+                {
+                    if (string.Equals(field.Name, "Description", StringComparison.OrdinalIgnoreCase))
+                    {
+                        descriptionField = field;
+                        break;
+                    }
+                }
+
+                descriptionField.HasValue.ShouldBeTrue(
+                    $"The {fixture} field '{property.Name}' must contain a 'Description' property.");
+                descriptionField.Value.Value.ValueKind.ShouldBe(
+                    JsonValueKind.String,
+                    $"The {fixture} field '{property.Name}.Description' must be a JSON string.");
+                description = descriptionField.Value.Value.GetString();
+            }
+            else
+            {
+                throw new InvalidOperationException($"Unexpected obligation JSON kind '{property.Value.ValueKind}' in '{fixture}' field '{property.Name}'.");
+            }
+
+            WorkItemObligationPolicy.IsValid(description).ShouldBeTrue(
+                $"The {fixture} field '{property.Name}' must satisfy the shared obligation policy.");
+            checkedCount++;
+        }
+
+        return checkedCount;
     }
 
     /// <summary>

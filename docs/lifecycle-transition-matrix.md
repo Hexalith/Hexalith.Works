@@ -30,6 +30,22 @@ state — "not created") is **rejected** except `CreateWorkItem`, which transiti
 > extended the catalog additively from 36 to 37 types. Story 1.5 then added `LinkConversation`,
 > `ConversationLinked`, and `WorkItemConversationLinkRejected`; the implemented catalog is now **40**
 > types (15 success events + 15 commands + 10 rejection events) without changing existing payloads.
+>
+> **Obligation admission (Story 5.5).** Both `CreateWorkItem` and `SpawnChild` enforce the shared
+> `WorkItemObligationPolicy` (`MinTrimmedLength = 1`, `MaxTrimmedLength = 4,000` UTF-16 characters,
+> measured via `obligation.AsSpan().Trim().Length`). Surrounding whitespace is ignored only for
+> emptiness and length checks; accepted text is stored verbatim in `Obligation.Description` as the
+> Raw Act. Blank or whitespace-only Obligations on eligible commands retain
+> `WorkItemCannotBeCreatedWithoutObligation` (carrying `WorkItemId` on `CreateWorkItem` and
+> `ChildWorkItemId` on `SpawnChild`). Over-limit Obligations (> 4,000 trimmed UTF-16 characters)
+> reuse `WorkItemTransitionRejected(FromStatus, AttemptedAct)` (`Unknown` / `"CreateWorkItem"` on
+> `CreateWorkItem`; parent `WorkItemId`, `FromStatus` / `"SpawnChild"` on `SpawnChild`), keeping the
+> durable catalog at **40** with zero state mutation and zero Works payload ordinal consumption.
+> Exact guard precedence is: `WorkItemLifecycle` → `Expiry` (on `CreateWorkItem`) → blank
+> Obligation → over-limit Obligation → `InitialEffort` → `WorkTreeAttachmentGuard`.
+> Rejected Obligations are never echoed in rejections, logs, diagnostics, or `ProblemDetails`.
+> Historical `WorkItemCreated` and `ChildSpawned` events carrying Obligations longer than 4,000
+> characters remain deserializable and replayable verbatim without rewriting streams.
 
 ## Lifecycle commands → events
 

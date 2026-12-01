@@ -141,6 +141,142 @@ public sealed class WorksSdkProtectedHttpTests
         }
     }
 
+    /// <summary>Protected command ingress returns bounded obligation refusals and keeps submitted obligations out of responses and logs.</summary>
+    [Fact]
+    public async Task OverLimitObligationsReturnBoundedRejectionsWithoutExposingObligationsAsync()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        using var logs = new WorksReminderRecoveryLogCapture();
+        await using WebApplication app = BuildProtectedHost(new InMemoryReadModelStore(), "http://127.0.0.1:8999",
+            settings: ["--Logging:LogLevel:Default=Debug"],
+            configure: services => services.AddLogging(builder => builder.AddProvider(logs)));
+        await app.StartAsync(ct).ConfigureAwait(true);
+        using var client = WorksHttpCatalogFixture.Client(app, Address(app));
+
+        var tenant = new TenantId(Tenant);
+        var createItem = new WorkItemId("bounded-obligation-create");
+        var acceptedItem = new WorkItemId("bounded-obligation-accepted");
+        var mismatchItem = new WorkItemId("bounded-obligation-mismatch");
+        var parentItem = new WorkItemId("bounded-obligation-parent");
+        var childItem = new WorkItemId("bounded-obligation-child");
+        var parentState = new WorkItemState();
+        parentState.Apply(new WorkItemCreated(parentItem.Value, 1, tenant, parentItem, new Obligation("Parent obligation HTTP proof")));
+
+        const string createSentinel = "PROTECTED-CREATE-OBLIGATION-SENTINEL";
+        const string spawnSentinel = "PROTECTED-SPAWN-OBLIGATION-SENTINEL";
+        const string acceptedSentinel = "PROTECTED-ACCEPTED-OBLIGATION-SENTINEL";
+        const string errorSentinel = "PROTECTED-ERROR-OBLIGATION-SENTINEL";
+        string overLimitCreateObligation = "  " + createSentinel
+            + new string('x', WorkItemObligationPolicy.MaxTrimmedLength + 1 - createSentinel.Length) + "  ";
+        string overLimitSpawnObligation = "  " + spawnSentinel
+            + new string('y', WorkItemObligationPolicy.MaxTrimmedLength + 1 - spawnSentinel.Length) + "  ";
+        string acceptedPaddedMaxObligation = "  " + acceptedSentinel
+            + new string('a', WorkItemObligationPolicy.MaxTrimmedLength - acceptedSentinel.Length) + "  ";
+        string errorPathObligation = "  " + errorSentinel + " mismatch payload  ";
+
+        (string AggregateId, string CommandType, byte[] Payload, object? State, IRejectionEvent Expected, string? Sentinel)[] commands =
+        [
+            (createItem.Value, nameof(CreateWorkItem),
+                JsonSerializer.SerializeToUtf8Bytes(new CreateWorkItem(tenant, createItem, overLimitCreateObligation)),
+                null,
+                new WorkItemTransitionRejected(tenant, createItem, WorkItemStatus.Unknown, nameof(CreateWorkItem)),
+                createSentinel),
+            (parentItem.Value, nameof(SpawnChild),
+                JsonSerializer.SerializeToUtf8Bytes(new SpawnChild(tenant, parentItem, childItem, overLimitSpawnObligation)),
+                parentState,
+                new WorkItemTransitionRejected(tenant, parentItem, WorkItemStatus.Created, nameof(SpawnChild)),
+                spawnSentinel),
+            (createItem.Value, nameof(CreateWorkItem),
+                JsonSerializer.SerializeToUtf8Bytes(new CreateWorkItem(tenant, createItem, "   ")),
+                null,
+                new WorkItemCannotBeCreatedWithoutObligation(tenant, createItem),
+                null),
+            (parentItem.Value, nameof(SpawnChild),
+                JsonSerializer.SerializeToUtf8Bytes(new SpawnChild(tenant, parentItem, childItem, "\t\r\n")),
+                parentState,
+                new WorkItemCannotBeCreatedWithoutObligation(tenant, childItem),
+                null),
+        ];
+
+        foreach (var (aggregateId, commandType, payload, state, expected, sentinel) in commands)
+        {
+            var envelope = new CommandEnvelope(Actor, Tenant, "work", aggregateId, commandType, payload, Actor, null, Actor, null);
+            using HttpResponseMessage response = await client.SendAsync(Request("/process", new DomainServiceRequest(envelope, state),
+                channel: true, assertion: Assertion("domain-service:process")), ct).ConfigureAwait(true);
+
+            response.StatusCode.ShouldBe(HttpStatusCode.OK);
+            string body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(true);
+            body.ShouldNotContain(createSentinel, Case.Insensitive);
+            body.ShouldNotContain(spawnSentinel, Case.Insensitive);
+            if (sentinel is not null)
+            {
+                body.ShouldNotContain(sentinel, Case.Insensitive);
+            }
+
+            DomainServiceWireResult result = JsonSerializer.Deserialize<DomainServiceWireResult>(body, EventStorePayloadSerialization.Options)
+                .ShouldNotBeNull();
+            result.IsRejection.ShouldBeTrue();
+            result.ResultPayload.ShouldBeNull();
+            result.PostCommandStateJson.ShouldBeNull();
+            DomainServiceWireEvent wireEvent = result.Events.ShouldHaveSingleItem();
+            wireEvent.EventTypeName.ShouldBe(expected.GetType().FullName);
+            using JsonDocument document = JsonDocument.Parse(wireEvent.Payload);
+            JsonElement expectedPayload = JsonSerializer.SerializeToElement(expected, expected.GetType());
+            JsonElement.DeepEquals(document.RootElement, expectedPayload).ShouldBeTrue();
+        }
+
+        // Accepted padded 4,000-trimmed-char CreateWorkItem returns verbatim Obligation.Description without logging the sentinel at Debug.
+        var acceptedEnvelope = new CommandEnvelope(
+            Actor, Tenant, "work", acceptedItem.Value, nameof(CreateWorkItem),
+            JsonSerializer.SerializeToUtf8Bytes(new CreateWorkItem(tenant, acceptedItem, acceptedPaddedMaxObligation)),
+            Actor, null, Actor, null);
+        using (HttpResponseMessage acceptedResponse = await client.SendAsync(Request("/process", new DomainServiceRequest(acceptedEnvelope, null),
+            channel: true, assertion: Assertion("domain-service:process")), ct).ConfigureAwait(true))
+        {
+            acceptedResponse.StatusCode.ShouldBe(HttpStatusCode.OK);
+            string acceptedBody = await acceptedResponse.Content.ReadAsStringAsync(ct).ConfigureAwait(true);
+            DomainServiceWireResult acceptedResult = JsonSerializer.Deserialize<DomainServiceWireResult>(acceptedBody, EventStorePayloadSerialization.Options)
+                .ShouldNotBeNull();
+            acceptedResult.IsRejection.ShouldBeFalse();
+            DomainServiceWireEvent createdWire = acceptedResult.Events.ShouldHaveSingleItem();
+            createdWire.EventTypeName.ShouldBe(typeof(WorkItemCreated).FullName);
+            WorkItemCreated createdEvent = JsonSerializer.Deserialize<WorkItemCreated>(createdWire.Payload, EventStorePayloadSerialization.Options)
+                .ShouldNotBeNull();
+            createdEvent.Obligation.Description.ShouldBe(acceptedPaddedMaxObligation);
+        }
+
+        // Non-200 error path (envelope/payload identity mismatch carrying an Obligation sentinel) never echoes the sentinel in response or Debug logs.
+        var mismatchEnvelope = new CommandEnvelope(
+            Actor, Tenant, "work", "other-work-item", nameof(CreateWorkItem),
+            JsonSerializer.SerializeToUtf8Bytes(new CreateWorkItem(tenant, mismatchItem, errorPathObligation)),
+            Actor, null, Actor, null);
+        using (HttpResponseMessage errorResponse = await client.SendAsync(Request("/process", new DomainServiceRequest(mismatchEnvelope, null),
+            channel: true, assertion: Assertion("domain-service:process")), ct).ConfigureAwait(true))
+        {
+            errorResponse.StatusCode.ShouldNotBe(HttpStatusCode.OK);
+            string errorBody = await errorResponse.Content.ReadAsStringAsync(ct).ConfigureAwait(true);
+            errorBody.ShouldNotContain(errorSentinel, Case.Insensitive);
+        }
+
+        await app.StopAsync(ct).ConfigureAwait(true);
+        var entries = logs.Entries;
+        entries.ShouldContain(entry => entry.Message.Contains("/process", StringComparison.Ordinal));
+        string[] allSentinels = [createSentinel, spawnSentinel, acceptedSentinel, errorSentinel];
+        foreach (var (_, message, exception, properties) in entries)
+        {
+            foreach (string secret in allSentinels)
+            {
+                message.ShouldNotContain(secret, Case.Insensitive);
+                exception?.ToString().ShouldNotContain(secret, Case.Insensitive);
+                foreach (object? value in properties.Values)
+                {
+                    string? rendered = value is byte[] bytes ? Encoding.UTF8.GetString(bytes) : value?.ToString();
+                    rendered?.ShouldNotContain(secret, Case.Insensitive);
+                }
+            }
+        }
+    }
+
     /// <summary>Every SDK store interface uses the request-scoped counter that protects denial assertions.</summary>
     [Fact]
     public async Task QueryObservationCountsSingleBulkAndBatchStoresThroughHostBindings()
