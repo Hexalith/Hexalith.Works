@@ -1,5 +1,5 @@
 # generated: 2026-06-15T18:47:50+02:00
-# last_updated: 12-02-2026 01:49 (Europe/Paris)
+# last_updated: 12-03-2026 00:49 (Europe/Paris)
 # Previous checkpoint: 2026-10-31 (Story 4.9: source-compatible .129 build and 112 scripts pass; unit 597, property 3, architecture 404 pass; integration 1089 pass/71 fail/7 explicit not-run; missing SDK/Platform route-catalog prerequisite blocks fresh full/CI; in-progress)
 # project: works
 # project_key: NOKEY
@@ -105,7 +105,7 @@ development_status:
   epic-5: in-progress
   5-1-make-progress-and-event-ordinals-overflow-safe: done
   5-2-make-the-lifecycle-authority-executable-and-singular: done
-  5-4-derive-durable-catalog-completeness-from-contracts: backlog
+  5-4-derive-durable-catalog-completeness-from-contracts: review
   5-3-preserve-re-estimate-overrun-and-enforce-bounded-act-notes: done
   5-5-enforce-the-obligation-bound-without-rewriting-history: review
   epic-5-retrospective: optional

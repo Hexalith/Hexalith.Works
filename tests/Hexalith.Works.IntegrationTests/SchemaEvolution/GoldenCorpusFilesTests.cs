@@ -1,5 +1,8 @@
 using System.IO;
 
+using Hexalith.Works.Contracts.Commands;
+using Hexalith.Works.Contracts.Events;
+
 using Shouldly;
 
 namespace Hexalith.Works.IntegrationTests.SchemaEvolution;
@@ -11,6 +14,7 @@ public sealed class GoldenCorpusFilesTests
     [Theory]
     [InlineData("Golden")]
     [InlineData("EventPersisterGolden")]
+    [InlineData("CommandGolden")]
     public void DeletedSourceFixtureCannotBeSatisfiedByCopiedOutput(string corpusName)
     {
         DirectoryInfo temporary = Directory.CreateTempSubdirectory("works-golden-membership-");
@@ -18,15 +22,22 @@ public sealed class GoldenCorpusFilesTests
         {
             string source = Directory.CreateDirectory(Path.Combine(temporary.FullName, "source", corpusName)).FullName;
             string output = Directory.CreateDirectory(Path.Combine(temporary.FullName, "output", corpusName)).FullName;
-            const string fileName = "WorkItemCreated.v1.json";
-            File.WriteAllText(Path.Combine(source, fileName), "{}");
-            File.WriteAllText(Path.Combine(output, fileName), "{}");
-            GoldenCorpusFiles.AssertMembership([fileName], source, output);
+            bool commandCorpus = corpusName == "CommandGolden";
+            IReadOnlyList<Type> contracts = commandCorpus ? WorkItemDurableCatalog.ExactCommands : WorkItemDurableCatalog.Events;
+            string[] expected = [.. contracts.Select(WorkItemDurableCatalog.FixtureName)];
+            string fileName = WorkItemDurableCatalog.FixtureName(commandCorpus ? typeof(LinkConversation) : typeof(WorkItemCreated));
+            foreach (string fixture in expected)
+            {
+                File.WriteAllText(Path.Combine(source, fixture), "{}");
+                File.WriteAllText(Path.Combine(output, fixture), "{}");
+            }
+
+            GoldenCorpusFiles.AssertMatches(expected, source, output);
 
             File.Delete(Path.Combine(source, fileName));
 
             File.Exists(Path.Combine(output, fileName)).ShouldBeTrue();
-            Should.Throw<ShouldAssertException>(() => GoldenCorpusFiles.AssertMembership([fileName], source, output))
+            Should.Throw<ShouldAssertException>(() => GoldenCorpusFiles.AssertMatches(expected, source, output))
                 .Message.ShouldContain("source filenames must match");
         }
         finally
@@ -51,7 +62,29 @@ public sealed class GoldenCorpusFilesTests
             File.WriteAllText(Path.Combine(output, fileName), "{}");
             File.WriteAllText(Path.Combine(extraInSource ? source : output, "Unexpected.v1.json"), "{}");
 
-            Should.Throw<ShouldAssertException>(() => GoldenCorpusFiles.AssertMembership([fileName], source, output));
+            Should.Throw<ShouldAssertException>(() => GoldenCorpusFiles.AssertMatches([fileName], source, output));
+        }
+        finally
+        {
+            temporary.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>A stale file with the correct name cannot stand in for changed source bytes.</summary>
+    [Fact]
+    public void StaleCopiedFixtureCannotHideChangedSourceBytes()
+    {
+        DirectoryInfo temporary = Directory.CreateTempSubdirectory("works-golden-stale-");
+        try
+        {
+            string source = Directory.CreateDirectory(Path.Combine(temporary.FullName, "source")).FullName;
+            string output = Directory.CreateDirectory(Path.Combine(temporary.FullName, "output")).FullName;
+            string fileName = WorkItemDurableCatalog.FixtureName(typeof(LinkConversation));
+            File.WriteAllText(Path.Combine(source, fileName), "{}");
+            File.WriteAllText(Path.Combine(output, fileName), """{"WorkItemId":{"Value":"work-001"}}""");
+
+            Should.Throw<ShouldAssertException>(() => GoldenCorpusFiles.AssertMatches([fileName], source, output))
+                .Message.ShouldContain($"'{fileName}' must match its source bytes");
         }
         finally
         {

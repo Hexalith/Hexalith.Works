@@ -39,9 +39,8 @@ public sealed class EventPersisterGoldenCorpusTests
     [Fact]
     public void ExactCorpusMembershipMatchesEveryFrozenV1EventPayloadBidirectionally()
     {
-        IReadOnlyDictionary<string, IEventPayload> catalog = CatalogByFileName();
-        catalog.Count.ShouldBe(25, "The frozen v1 catalog must contain 15 success and 10 rejection event payloads.");
-        GoldenCorpusFiles.AssertMembership(catalog.Keys, GoldenCorpusFiles.SourceDirectory("EventPersisterGolden"), GoldenDirectory);
+        GoldenCorpusFiles.AssertMatches(WorkItemDurableCatalog.Events.Select(WorkItemDurableCatalog.FixtureName),
+            GoldenCorpusFiles.SourceDirectory("EventPersisterGolden"), GoldenDirectory);
     }
 
     [Fact]
@@ -123,7 +122,7 @@ public sealed class EventPersisterGoldenCorpusTests
 
             using (JsonDocument document = JsonDocument.Parse(fixture))
             {
-                AssertPascalCaseProperties(document.RootElement, fileName);
+                GoldenPayloadJson.AssertPropertyCasing(document.RootElement, char.IsUpper, "options-free PascalCase writer", fileName);
             }
 
             JsonSerializer
@@ -153,22 +152,10 @@ public sealed class EventPersisterGoldenCorpusTests
 
     private static IReadOnlyDictionary<string, IEventPayload> CatalogByFileName()
     {
-        IEventPayload[] payloads = [.. WorkItemV1Catalog.All.OfType<IEventPayload>()];
-
-        // Assert before ToDictionary: a duplicated catalog sample would otherwise throw an opaque duplicate-key
-        // ArgumentException instead of naming the type that broke one-fixture-per-event-type.
-        payloads
-            .Select(static payload => payload.GetType())
-            .Distinct()
-            .Count()
-            .ShouldBe(
-                payloads.Length,
-                "Each frozen v1 event type must appear exactly once in the catalog: " +
-                string.Join(", ", payloads.Select(static payload => payload.GetType().Name).Order(StringComparer.Ordinal)));
-
-        return payloads.ToDictionary(
-            static payload => $"{payload.GetType().Name}.v1.json",
-            static payload => payload,
+        var samples = WorkItemDurableCatalog.IndexSamples(WorkItemV1Catalog.All);
+        return WorkItemDurableCatalog.Events.ToDictionary(
+            WorkItemDurableCatalog.FixtureName,
+            type => (IEventPayload)samples[type],
             StringComparer.Ordinal);
     }
 
@@ -185,23 +172,4 @@ public sealed class EventPersisterGoldenCorpusTests
             UserId: "golden-corpus-proof",
             Extensions: null);
 
-    private static void AssertPascalCaseProperties(JsonElement element, string fileName)
-    {
-        if (element.ValueKind == JsonValueKind.Object)
-        {
-            foreach (JsonProperty property in element.EnumerateObject())
-            {
-                char.IsUpper(property.Name[0]).ShouldBeTrue(
-                    $"{fileName} property '{property.Name}' must use the options-free PascalCase writer form.");
-                AssertPascalCaseProperties(property.Value, fileName);
-            }
-        }
-        else if (element.ValueKind == JsonValueKind.Array)
-        {
-            foreach (JsonElement item in element.EnumerateArray())
-            {
-                AssertPascalCaseProperties(item, fileName);
-            }
-        }
-    }
 }

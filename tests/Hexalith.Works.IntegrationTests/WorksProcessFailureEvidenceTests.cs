@@ -35,7 +35,7 @@ public sealed class WorksProcessFailureEvidenceTests
         var options = Options.Create(new EventStoreProcessOptions());
         var sweep = await new ProcessSweepStore(new InMemoryReadModelStore(), options, TimeProvider.System)
             .GetAsync(TestContext.Current.CancellationToken).ConfigureAwait(true);
-        sweep = sweep with { Cycle = 1, Generation = 1, CycleStartedAt = DateTimeOffset.UtcNow, CatalogAfterKey = "private-cursor",
+        sweep = sweep with { Cycle = 1, Generation = 1, CycleStartedAt = DateTimeOffset.UtcNow, CatalogAfterKey = source.CatalogKey,
             Reasons = new Dictionary<string, int> { ["private-reason"] = 1 }, Unresolved = 1 };
         var fault = new WorksSdkProofFaultState(true, "private-effect-id") { CausationId = "private-causation", EffectKind = "private-kind" };
         string projection = JsonSerializer.Serialize(WorksProcessFailureEvidence.Project(state, fault, sweep));

@@ -36,17 +36,13 @@ public sealed class LinkConversationRuntimeAdapterTests
     private static readonly ConversationCorrelationId Conversation = new("conversation-456");
     private static readonly ConversationCorrelationId ConflictingConversation = new("conversation-789");
 
-    /// <summary>The canonical fifteen-command catalog, labelled for individual theory diagnostics.</summary>
+    /// <summary>The reflected durable commands, labelled for individual theory diagnostics.</summary>
     public static TheoryData<string, Polymorphic> CommandFixtures
     {
         get
         {
             var data = new TheoryData<string, Polymorphic>();
-            Polymorphic[] commands = WorkItemV1Catalog.All
-                .Where(value => value.GetType().Namespace == typeof(CreateWorkItem).Namespace)
-                .ToArray();
-            commands.Length.ShouldBe(15);
-            foreach (Polymorphic command in commands)
+            foreach (Polymorphic command in DurableCommandSamples())
             {
                 data.Add(command.GetType().Name, command);
             }
@@ -56,19 +52,14 @@ public sealed class LinkConversationRuntimeAdapterTests
     }
 
     /// <summary>
-    /// The fourteen ordinary adapters paired with malformed envelope fields for address validation.
+    /// The ordinary adapters paired with malformed envelope fields for address validation.
     /// </summary>
     public static TheoryData<string, Polymorphic, string, string> OrdinaryMalformedEnvelopeFixtures
     {
         get
         {
             var data = new TheoryData<string, Polymorphic, string, string>();
-            Polymorphic[] commands = WorkItemV1Catalog.All
-                .Where(value => value.GetType().Namespace == typeof(CreateWorkItem).Namespace
-                    && value is not LinkConversation)
-                .ToArray();
-            commands.Length.ShouldBe(14);
-            foreach (Polymorphic command in commands)
+            foreach (Polymorphic command in DurableCommandSamples().Where(value => value is not LinkConversation))
             {
                 data.Add($"{command.GetType().Name}-domain", command, "party", Item.Value);
                 data.Add($"{command.GetType().Name}-aggregate", command, Domain, "work-002");
@@ -79,7 +70,7 @@ public sealed class LinkConversationRuntimeAdapterTests
     }
 
     /// <summary>
-    /// The fourteen ordinary adapters paired with tenant values that the data-contract path can deserialize
+    /// The ordinary adapters paired with tenant values that the data-contract path can deserialize
     /// without running <see cref="CommandEnvelope"/>'s constructor validation.
     /// </summary>
     public static TheoryData<string, Polymorphic, string?> OrdinaryMalformedEnvelopeTenantFixtures
@@ -87,11 +78,6 @@ public sealed class LinkConversationRuntimeAdapterTests
         get
         {
             var data = new TheoryData<string, Polymorphic, string?>();
-            Polymorphic[] commands = WorkItemV1Catalog.All
-                .Where(value => value.GetType().Namespace == typeof(CreateWorkItem).Namespace
-                    && value is not LinkConversation)
-                .ToArray();
-            commands.Length.ShouldBe(14);
             (string Name, string? Value)[] malformedTenants =
             [
                 ("null", null),
@@ -101,7 +87,7 @@ public sealed class LinkConversationRuntimeAdapterTests
                 ("non-ascii", "ténant"),
                 ("invalid-shape", "not valid!"),
             ];
-            foreach (Polymorphic command in commands)
+            foreach (Polymorphic command in DurableCommandSamples().Where(value => value is not LinkConversation))
             {
                 foreach ((string name, string? value) in malformedTenants)
                 {
@@ -111,6 +97,12 @@ public sealed class LinkConversationRuntimeAdapterTests
 
             return data;
         }
+    }
+
+    private static IEnumerable<Polymorphic> DurableCommandSamples()
+    {
+        var samples = WorkItemDurableCatalog.IndexSamples(WorkItemV1Catalog.All);
+        return WorkItemDurableCatalog.Commands.Select(type => samples[type]);
     }
 
     [Fact]

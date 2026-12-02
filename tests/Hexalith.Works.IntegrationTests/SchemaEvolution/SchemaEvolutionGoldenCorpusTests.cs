@@ -67,10 +67,7 @@ public sealed class SchemaEvolutionGoldenCorpusTests
     [Fact]
     public void CatalogSamplesAndFrozenObligationsSatisfyTheSharedPolicy()
     {
-        WorkItemV1Catalog.Count.ShouldBe(40);
-        WorkItemV1Catalog.All.Count.ShouldBe(40);
-
-        var obligationSamples = WorkItemV1Catalog.All
+        var obligationSamples = WorkItemDurableCatalog.IndexSamples(WorkItemV1Catalog.All).Values
             .SelectMany(payload => payload.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance)
                 .Where(property => property.Name.Contains("Obligation", StringComparison.OrdinalIgnoreCase)
                     || property.PropertyType == typeof(Obligation))
@@ -116,36 +113,30 @@ public sealed class SchemaEvolutionGoldenCorpusTests
     [Fact]
     public void WebCompatibilityCorpusMatchesEveryFrozenV1EventPayloadBidirectionally()
     {
-        IEventPayload[] payloads = [.. WorkItemV1Catalog.All.OfType<IEventPayload>()];
+        GoldenCorpusFiles.AssertMatches(WorkItemDurableCatalog.Events.Select(WorkItemDurableCatalog.FixtureName),
+            GoldenCorpusFiles.SourceDirectory("Golden"), GoldenDirectory);
+        var samples = WorkItemDurableCatalog.IndexSamples(WorkItemV1Catalog.All);
 
-        // Assert before ToDictionary: a duplicated catalog sample would otherwise throw an opaque duplicate-key
-        // ArgumentException instead of naming the type that broke one-fixture-per-event-type.
-        payloads
-            .Select(static payload => payload.GetType())
-            .Distinct()
-            .Count()
-            .ShouldBe(
-                payloads.Length,
-                "Each frozen v1 event type must appear exactly once in the catalog: " +
-                string.Join(", ", payloads.Select(static payload => payload.GetType().Name).Order(StringComparer.Ordinal)));
-
-        IReadOnlyDictionary<string, IEventPayload> catalog = payloads.ToDictionary(
-            static payload => $"{payload.GetType().Name}.v1.json",
-            static payload => payload,
-            StringComparer.Ordinal);
-        catalog.Count.ShouldBe(25, "The frozen v1 catalog must contain 15 success and 10 rejection event payloads.");
-        GoldenCorpusFiles.AssertMembership(catalog.Keys, GoldenCorpusFiles.SourceDirectory("Golden"), GoldenDirectory);
-
-        foreach ((string fileName, IEventPayload catalogPayload) in catalog)
+        foreach (Type eventType in WorkItemDurableCatalog.Events)
         {
+            string fileName = WorkItemDurableCatalog.FixtureName(eventType);
+            var catalogPayload = samples[eventType];
             string frozen = ReadGolden(fileName);
             frozen.ShouldNotContain("$type", Case.Sensitive);
             using (JsonDocument document = JsonDocument.Parse(frozen))
             {
-                AssertCamelCaseProperties(document.RootElement, fileName);
+                GoldenPayloadJson.AssertPropertyCasing(document.RootElement, char.IsLower, "Web camelCase", fileName);
+                if (catalogPayload is not IRejectionEvent)
+                {
+                    document.RootElement.TryGetProperty("aggregateId", out JsonElement aggregateId)
+                        .ShouldBeTrue($"{fileName} must contain a historical aggregate identity.");
+                    aggregateId.GetString().ShouldNotBeNullOrWhiteSpace(fileName);
+                    document.RootElement.TryGetProperty("sequence", out JsonElement sequence)
+                        .ShouldBeTrue($"{fileName} must contain a historical payload ordinal.");
+                    sequence.GetInt64().ShouldBeGreaterThan(0, fileName);
+                }
             }
 
-            Type eventType = catalogPayload.GetType();
             object deserialized = JsonSerializer
                 .Deserialize(frozen, eventType, EventStorePayloadSerialization.Options)
                 .ShouldNotBeNull();
@@ -160,7 +151,7 @@ public sealed class SchemaEvolutionGoldenCorpusTests
                 .ShouldBe(deserialized);
 
             JsonObject withFutureField = JsonNode.Parse(frozen).ShouldNotBeNull().AsObject();
-            InjectFutureField(withFutureField);
+            GoldenPayloadJson.InjectFutureField(withFutureField);
             object withUnknownField = JsonSerializer
                 .Deserialize(withFutureField.ToJsonString(), eventType, EventStorePayloadSerialization.Options)
                 .ShouldNotBeNull();
@@ -579,59 +570,4 @@ public sealed class SchemaEvolutionGoldenCorpusTests
         return checkedCount;
     }
 
-    /// <summary>
-    /// Adds an unknown field to the payload root AND to every nested object, including objects inside
-    /// arrays. Additive evolution lands on nested value objects (parent, binding, schedule, await
-    /// conditions) at least as often as on the payload root, so root-only injection would leave the
-    /// tolerance claim unproven exactly where the contract records are most likely to grow.
-    /// </summary>
-    private static void InjectFutureField(JsonNode node)
-    {
-        switch (node)
-        {
-            case JsonObject jsonObject:
-                foreach (JsonNode? child in jsonObject.Select(static pair => pair.Value).ToArray())
-                {
-                    if (child is not null)
-                    {
-                        InjectFutureField(child);
-                    }
-                }
-
-                jsonObject["futureField"] = "ignored";
-                break;
-            case JsonArray jsonArray:
-                foreach (JsonNode? item in jsonArray.ToArray())
-                {
-                    if (item is not null)
-                    {
-                        InjectFutureField(item);
-                    }
-                }
-
-                break;
-            default:
-                break;
-        }
-    }
-
-    private static void AssertCamelCaseProperties(JsonElement element, string fileName)
-    {
-        if (element.ValueKind == JsonValueKind.Object)
-        {
-            foreach (JsonProperty property in element.EnumerateObject())
-            {
-                char.IsLower(property.Name[0]).ShouldBeTrue(
-                    $"{fileName} property '{property.Name}' must use the camelCase Web compatibility form.");
-                AssertCamelCaseProperties(property.Value, fileName);
-            }
-        }
-        else if (element.ValueKind == JsonValueKind.Array)
-        {
-            foreach (JsonElement item in element.EnumerateArray())
-            {
-                AssertCamelCaseProperties(item, fileName);
-            }
-        }
-    }
 }

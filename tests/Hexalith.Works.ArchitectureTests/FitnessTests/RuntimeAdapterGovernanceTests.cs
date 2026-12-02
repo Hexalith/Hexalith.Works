@@ -632,10 +632,15 @@ public sealed class RuntimeAdapterGovernanceTests
     [Fact]
     public void P0_RuntimeSubscriptionAndRecoveryRecordsDoNotExpandDurablePolymorphicCatalog()
     {
-        int polymorphicCatalogCount = typeof(AssignWorkItem).Assembly.GetTypes()
-            .Count(type => !type.IsAbstract && type != typeof(Polymorphic) && typeof(Polymorphic).IsAssignableFrom(type));
+        string root = RepositoryRoot.Locate();
+        string[] runtimeProjects = ["Hexalith.Works", "Hexalith.Works.Reactor"];
+        string[] decoratedRuntimeFiles = [.. runtimeProjects
+            .SelectMany(project => Directory.GetFiles(Path.Combine(root, "src", project), "*.cs", SearchOption.AllDirectories))
+            .Where(path => !IsBuildOutput(path))
+            .Where(path => Regex.IsMatch(File.ReadAllText(path), @"^\s*\[[^\]\r\n]*\bPolymorphicSerialization(?:Attribute)?\s*(?:\(|,|\])", RegexOptions.Multiline))
+            .Select(path => Path.GetRelativePath(root, path))];
 
-        polymorphicCatalogCount.ShouldBe(40, "Subscription envelopes, reminder/checkpoint/index records, and source records are host-edge runtime records, not durable polymorphic command/event/rejection catalog types.");
+        decoratedRuntimeFiles.ShouldBeEmpty("Subscription, reminder, checkpoint, index, and source records at the host edge must not declare durable polymorphic contracts.");
     }
 
 

@@ -32,9 +32,7 @@ public sealed class WorkItemRawActAdditivityTests
     [Fact]
     public void Concrete_type_serialization_emits_no_polymorphic_discriminator()
     {
-        WorkItemV1Catalog.All.Count.ShouldBe(WorkItemV1Catalog.Count); // Guard: never iterate an empty catalog.
-
-        foreach (Polymorphic payload in WorkItemV1Catalog.All)
+        foreach (Polymorphic payload in WorkItemDurableCatalog.IndexSamples(WorkItemV1Catalog.All).Values)
         {
             // Serialize the CONCRETE runtime type (payload.GetType()), not the Polymorphic base. This mirrors
             // EventPersister for events and the Works options-free command builders for commands.
@@ -50,9 +48,7 @@ public sealed class WorkItemRawActAdditivityTests
     [Fact]
     public void Concrete_type_serialization_carries_no_eventstore_envelope_fields()
     {
-        WorkItemV1Catalog.All.Count.ShouldBe(WorkItemV1Catalog.Count); // Guard: never iterate an empty catalog.
-
-        foreach (Polymorphic payload in WorkItemV1Catalog.All)
+        foreach (Polymorphic payload in WorkItemDurableCatalog.IndexSamples(WorkItemV1Catalog.All).Values)
         {
             string concreteJson = JsonSerializer.Serialize(payload, payload.GetType());
 

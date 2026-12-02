@@ -1,6 +1,6 @@
 # Story 5.4: Derive Durable Catalog Completeness from Contracts
 
-Status: backlog
+Status: review
 
 As a Hexalith quality maintainer,
 I want durable-catalog completeness derived from the Contracts assembly,
@@ -39,13 +39,15 @@ Can start independently of Story 5.1. Supplies the evidence gate for Story 5.3 c
 
 ## Implementation tasks
 
-- [ ] Reflect over the built Works Contracts assembly. Inventory concrete decorated commands, success events and rejections. Classify each type once, including rejections that implement the event payload interface. Fail if an expected category is empty.
-- [ ] Compare that inventory in both directions with serialized samples and registered discriminators. Detect missing and extra entries and duplicate discriminators or samples. Verify each policy-required representation for each contract category.
-- [ ] Exercise a missing sample and a missing or orphaned fixture. A test with the same hand-maintained list on both sides cannot detect an omitted contract. Keep fixtures checked into source and test copied-output membership where the corpus requires it.
+- [x] Reflect over the built Works Contracts assembly. Inventory concrete decorated commands, success events and rejections. Classify each type once, including rejections that implement the event payload interface. Fail if an expected category is empty.
+- [x] Compare that inventory in both directions with serialized samples and registered discriminators. Detect missing and extra entries and duplicate discriminators or samples. Verify each policy-required representation for each contract category.
+- [x] Exercise a missing sample and a missing or orphaned fixture. A test with the same hand-maintained list on both sides cannot detect an omitted contract. Keep fixtures checked into source and test copied-output membership where the corpus requires it.
 
 ## Compatibility and verification
 
 The current catalog lists 15 commands, 15 success events and 10 rejections by hand. Events require the tolerant Web-reader corpus and exact EventPersister writer bytes. Commands follow the command corpus policy, including exact command bytes where specified. Use the repository's representative command samples for all decorated commands. Preserve historical bytes and discriminators. This story builds the verification gate and introduces no product command or event.
+
+The assembly-derived gate is implemented. The Debug solution build and all 2,982 default tests passed. The runner did not execute 24 explicit integration tests. Existing JSON fixtures and production contracts are unchanged. See the [implementation spec](spec-5-4-derive-durable-catalog-completeness-from-contracts.md) for the focused verification and review findings.
 
 ## Source and test entry points
 

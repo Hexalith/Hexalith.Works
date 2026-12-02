@@ -1,6 +1,6 @@
 # Works v1 exact EventPersister corpus
 
-The 25 `*.v1.json` files in this directory are raw event payload bytes returned by the pinned
+The `*.v1.json` files in this directory are raw event payload bytes returned by the pinned
 `EventPersister` when it persists one `WorkItemV1Catalog` event in an isolated `DomainResult` with
 payload protection disabled. They use compact options-free PascalCase JSON, contain no UTF-8 BOM or
 trailing newline, and never contain a polymorphic `$type` discriminator.
@@ -10,14 +10,14 @@ The original corpus was produced at EventStore pin `c61739206fd89619b7d29dfb0812
 the currently selected persister. The original `EventPersister.cs` was unchanged from the earlier
 `b43e963403efa848eda9621b5e3e7e446c7faa2d`.
 
-`EventPersisterGoldenCorpusTests` binds filenames bidirectionally to all 15 success and 10 rejection
-event types, then compares each file byte-for-byte with the real persister output. The separate
-`../Golden/` directory preserves camelCase Web-reader compatibility history and is not a writer-byte
-corpus.
+`EventPersisterGoldenCorpusTests` binds filenames bidirectionally to the success and rejection events
+reflected from the Works Contracts assembly, then compares each file byte-for-byte with the real
+persister output. The separate `../Golden/` directory preserves camelCase Web-reader compatibility
+history and is not a writer-byte corpus.
 
-Membership checks inspect both repository source and copied test output, so stale build output cannot
-conceal a removed source fixture. Run from a repository checkout; for output outside the repository,
-use a working directory inside the checkout.
+Membership and byte parity checks inspect source and copied output, so stale build output cannot
+conceal a removed or changed source fixture. For external test output, use
+`WORKS_GOLDEN_SOURCE_ROOT` to point to the checkout.
 Conflicting checkouts above the output and working directories are refused.
 
 On 2026-10-22, the Created sample was enriched with a non-null expectation reference, initial effort,

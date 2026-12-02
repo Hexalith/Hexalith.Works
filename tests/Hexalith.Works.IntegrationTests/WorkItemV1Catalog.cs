@@ -15,9 +15,6 @@ namespace Hexalith.Works.IntegrationTests;
 /// </summary>
 internal static class WorkItemV1Catalog
 {
-    /// <summary>15 success events + 15 commands + 10 rejection events.</summary>
-    internal const int Count = 40;
-
     /// <summary>
     /// Envelope / transport fields owned by EventStore that must never leak into a domain payload
     /// (NFR-2 / NFR-8) — asserted absent from the concrete serialized form.

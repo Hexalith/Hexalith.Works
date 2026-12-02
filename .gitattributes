@@ -143,3 +143,12 @@ tests/Hexalith.Works.IntegrationTests/WorksProcessSweepSerializationTests.cs whi
 
 # Recognize authored CRLF in partitioned rebuild checkpoint coverage.
 tests/Hexalith.Works.IntegrationTests/WorksSdkPartitionedRebuildTests.cs whitespace=cr-at-eol
+
+# Recognize authored CRLF in the contract-derived compatibility gate.
+tests/Hexalith.Works.ArchitectureTests/FitnessTests/RuntimeAdapterGovernanceTests.cs whitespace=cr-at-eol
+tests/Hexalith.Works.ArchitectureTests/FitnessTests/ScaffoldGovernanceTests.cs whitespace=cr-at-eol
+tests/Hexalith.Works.IntegrationTests/SchemaEvolution/CommandGoldenCorpusTests.cs whitespace=cr-at-eol
+tests/Hexalith.Works.IntegrationTests/SchemaEvolution/GoldenPayloadJson.cs whitespace=cr-at-eol
+tests/Hexalith.Works.IntegrationTests/UncatalogedDurableCommand.cs whitespace=cr-at-eol
+tests/Hexalith.Works.IntegrationTests/WorkItemDurableCatalog.cs whitespace=cr-at-eol
+tests/Hexalith.Works.IntegrationTests/WorksProcessFailureEvidenceTests.cs whitespace=cr-at-eol

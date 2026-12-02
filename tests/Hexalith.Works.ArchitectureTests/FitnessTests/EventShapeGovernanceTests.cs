@@ -1,6 +1,6 @@
+using Hexalith.EventStore.Contracts.Events;
 using Hexalith.PolymorphicSerializations;
-using Hexalith.Works.Contracts.Commands;
-using Hexalith.Works.Contracts.Events;
+using Hexalith.Works.Contracts;
 
 using Shouldly;
 
@@ -10,24 +10,17 @@ namespace Hexalith.Works.ArchitectureTests.FitnessTests;
 /// Wire-shape governance for the durable v1 catalog. Every non-rejection domain event must be sealed,
 /// carry the <c>AggregateId</c> + <c>Sequence</c> stream-correlation properties, and follow the
 /// past-tense naming rule (no "Event" suffix); every command must be sealed and never carry a
-/// "Command" suffix. Discovery reflects over the Contracts assembly and keeps only Polymorphic catalog
-/// members in the exact target namespace, so the generated <c>*Mapper</c> records (which live in the
-/// same namespaces) and the <c>.Rejections</c> sub-namespace are excluded. Each scan pins the expected
-/// catalog size so a discovery regression cannot pass vacuously.
+/// "Command" suffix. Discovery reflects over the Contracts assembly, using event interfaces and
+/// the command decoration instead of a fixed catalog size. Neither scan may be empty.
 /// </summary>
 public sealed class EventShapeGovernanceTests
 {
-    private const int NonRejectionEventCatalogSize = 15;
-    private const int CommandCatalogSize = 15;
-
     [Fact]
     public void P0_NonRejectionDomainEventsAreSealedCarryAggregateIdAndSequenceAndAvoidEventSuffix()
     {
-        Type[] eventTypes = CatalogTypesIn(typeof(WorkItemCreated).Namespace!);
-
-        eventTypes.Length.ShouldBe(
-            NonRejectionEventCatalogSize,
-            "The non-rejection domain event catalog is frozen at 15; a different count is either a discovery regression or an undeclared catalog change.");
+        Type[] eventTypes = [.. ConcreteContracts()
+            .Where(type => typeof(IEventPayload).IsAssignableFrom(type) && !typeof(IRejectionEvent).IsAssignableFrom(type))];
+        eventTypes.ShouldNotBeEmpty("Expected to discover concrete non-rejection domain events.");
 
         string[] violations = [.. eventTypes.SelectMany(EventShapeViolations)];
 
@@ -37,21 +30,18 @@ public sealed class EventShapeGovernanceTests
     [Fact]
     public void P0_CommandsAreSealedAndAvoidCommandSuffix()
     {
-        Type[] commandTypes = CatalogTypesIn(typeof(AssignWorkItem).Namespace!);
-
-        commandTypes.Length.ShouldBe(
-            CommandCatalogSize,
-            "The command catalog is frozen at 15; a different count is either a discovery regression or an undeclared catalog change.");
+        Type[] commandTypes = [.. ConcreteContracts().Where(type => !typeof(IEventPayload).IsAssignableFrom(type)
+            && type.IsDefined(typeof(PolymorphicSerializationAttribute), inherit: false))];
+        commandTypes.ShouldNotBeEmpty("Expected to discover concrete decorated commands.");
 
         string[] violations = [.. commandTypes.SelectMany(CommandShapeViolations)];
 
         violations.ShouldBeEmpty("Every command must be sealed and use an imperative name without a 'Command' suffix.");
     }
 
-    private static Type[] CatalogTypesIn(string catalogNamespace)
-        => [.. typeof(AssignWorkItem).Assembly.GetTypes()
-            .Where(type => string.Equals(type.Namespace, catalogNamespace, StringComparison.Ordinal))
-            .Where(type => !type.IsAbstract && type != typeof(Polymorphic) && typeof(Polymorphic).IsAssignableFrom(type))];
+    private static IEnumerable<Type> ConcreteContracts()
+        => typeof(WorksContractsAssembly).Assembly.GetTypes()
+            .Where(type => !type.IsInterface && !type.IsAbstract && !type.ContainsGenericParameters);
 
     private static IEnumerable<string> EventShapeViolations(Type eventType)
     {

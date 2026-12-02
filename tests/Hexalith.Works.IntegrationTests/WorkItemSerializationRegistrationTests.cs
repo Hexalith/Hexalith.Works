@@ -1,8 +1,12 @@
+using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 
 using Hexalith.PolymorphicSerializations;
+using Hexalith.Works.Contracts;
+using Hexalith.Works.Contracts.Commands;
 using Hexalith.Works.Contracts.Extensions;
+using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 
 namespace Hexalith.Works.IntegrationTests;
@@ -22,31 +26,70 @@ public sealed class WorkItemSerializationRegistrationTests
         // Idempotent; safe to call from every test class that exercises the catalog.
         => HexalithWorksContractsSerialization.RegisterPolymorphicMappers();
 
+    /// <summary>Checks the undeduplicated Works registrations and the actual base resolver against Contracts.</summary>
     [Fact]
-    public void RegisterPolymorphicMappers_populates_the_default_resolver_with_the_whole_v1_catalog()
+    public void EveryDurableContractHasOneStableDiscriminator()
     {
-        // Vacuous-pass guard #1: the sample catalog under test is itself non-empty and the expected size.
-        WorkItemV1Catalog.All.Count.ShouldBe(WorkItemV1Catalog.Count);
+        // The resolver deduplicates entries. Inspect the module's own DI registrations first so a
+        // duplicate mapper cannot be hidden and a mapper contributed by another module cannot fill a gap.
+        using ServiceProvider provider = new ServiceCollection()
+            .AddHexalithWorksContractsPolymorphicMappers()
+            .BuildServiceProvider();
+        IPolymorphicSerializationMapper[] mappers = [.. provider.GetServices<IPolymorphicSerializationMapper>()];
+        AssertDiscriminators(mappers.Select(mapper => mapper.JsonDerivedType));
+        AssertFrozenDiscriminators(mappers.Select(mapper => mapper.JsonDerivedType));
+        foreach (IPolymorphicSerializationMapper mapper in mappers)
+        {
+            Type contract = mapper.JsonDerivedType.DerivedType;
+            mapper.Base.ShouldBe(typeof(Polymorphic), $"{contract.Name} must register on the durable payload base.");
+            contract.IsDefined(typeof(PolymorphicSerializationAttribute), inherit: false)
+                .ShouldBeTrue($"{contract.Name} must declare its polymorphic wire contract.");
+        }
 
-        // Vacuous-pass guard #2: registration actually populated the static resolver registry. A no-op
-        // RegisterPolymorphicMappers would leave zero derived types on the Polymorphic base, and the
-        // per-type loop below would then fail-closed — but we assert the registry directly so the
-        // emptiness is reported as the root cause, not as a downstream serialization failure.
-        var probeOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-        JsonTypeInfo baseTypeInfo = new PolymorphicSerializationResolver().GetTypeInfo(typeof(Polymorphic), probeOptions);
+        JsonTypeInfo baseTypeInfo = new PolymorphicSerializationResolver()
+            .GetTypeInfo(typeof(Polymorphic), new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        AssertDiscriminators(baseTypeInfo.PolymorphismOptions.ShouldNotBeNull().DerivedTypes
+            .Where(entry => entry.DerivedType.Assembly == typeof(WorksContractsAssembly).Assembly));
+    }
 
-        baseTypeInfo.PolymorphismOptions.ShouldNotBeNull();
-        baseTypeInfo.PolymorphismOptions!.DerivedTypes.Count.ShouldBeGreaterThanOrEqualTo(WorkItemV1Catalog.Count);
+    /// <summary>Uses the real inventory to detect missing, duplicate, and orphaned sample evidence.</summary>
+    [Fact]
+    public void ReflectedContractsRejectMissingDuplicateAndOrphanedSamples()
+    {
+        IReadOnlyList<Polymorphic> complete = WorkItemV1Catalog.All;
+        Type omitted = typeof(CreateWorkItem);
+        _ = WorkItemDurableCatalog.IndexSamples(complete);
+        Should.Throw<ShouldAssertException>(() =>
+                WorkItemDurableCatalog.IndexSamples(complete.Where(sample => sample.GetType() != omitted)))
+            .Message.ShouldContain($"Missing: {omitted.FullName}");
+        Should.Throw<ShouldAssertException>(() => WorkItemDurableCatalog.IndexSamples([.. complete, complete.First()]))
+            .Message.ShouldContain($"Duplicate: {complete.First().GetType().FullName}");
+        Should.Throw<ShouldAssertException>(() => WorkItemDurableCatalog.IndexSamples([.. complete, new Polymorphic()]))
+            .Message.ShouldContain($"Orphaned: {typeof(Polymorphic).FullName}");
+    }
+
+    /// <summary>Exposes a real new decoration to the same reflection and sample-coverage checks.</summary>
+    [Fact]
+    public void NewDecoratedCommandWithoutASampleFailsCompleteness()
+    {
+        Type newCommand = typeof(UncatalogedDurableCommand);
+        var fixtureCommands = WorkItemDurableCatalog.DiscoverCommands(newCommand.Assembly);
+        fixtureCommands.ShouldContain(newCommand);
+        var expected = WorkItemDurableCatalog.All.Concat(fixtureCommands);
+
+        Should.Throw<ShouldAssertException>(() => WorkItemDurableCatalog.AssertExactTypes(
+                expected, WorkItemV1Catalog.All.Select(sample => sample.GetType()), "catalog samples"))
+            .Message.ShouldContain($"Missing: {newCommand.FullName}");
     }
 
     [Fact]
     public void Every_registered_event_and_command_resolves_through_the_polymorphic_base()
     {
-        WorkItemV1Catalog.All.Count.ShouldBe(WorkItemV1Catalog.Count); // Guard: never iterate an empty catalog.
+        IReadOnlyDictionary<Type, Polymorphic> samples = WorkItemDurableCatalog.IndexSamples(WorkItemV1Catalog.All);
 
-        foreach (Polymorphic payload in WorkItemV1Catalog.All)
+        foreach (Type concreteType in WorkItemDurableCatalog.All)
         {
-            Type concreteType = payload.GetType();
+            Polymorphic payload = samples[concreteType];
 
             // Serialize THROUGH the base: this is the path that exercises PolymorphicSerializations'
             // resolver and emits the discriminator.
@@ -58,6 +101,9 @@ public sealed class WorkItemSerializationRegistrationTests
 
             // v1 discriminator == type name (NFR-12: no "Vn" suffix below version 2).
             typeElement.GetString().ShouldBe(concreteType.Name);
+            document.RootElement.EnumerateObject().Any(property =>
+                property.Name != PolymorphicHelper.Discriminator && property.Value.ValueKind != JsonValueKind.Null)
+                .ShouldBeTrue($"{concreteType.Name} must exercise payload fields, not just its discriminator.");
 
             // Deserialize THROUGH the base resolves the discriminator back to the concrete type.
             Polymorphic roundTripped = JsonSerializer.Deserialize<Polymorphic>(json, PolymorphicHelper.DefaultJsonSerializerOptions)
@@ -67,6 +113,34 @@ public sealed class WorkItemSerializationRegistrationTests
             roundTripped.ShouldBe(payload); // record value-equality over every reported field.
         }
     }
+
+    private static void AssertDiscriminators(IEnumerable<JsonDerivedType> registrations)
+    {
+        JsonDerivedType[] entries = [.. registrations];
+        WorkItemDurableCatalog.AssertExactTypes(WorkItemDurableCatalog.All, entries.Select(entry => entry.DerivedType), "registrations");
+        foreach (JsonDerivedType entry in entries)
+        {
+            entry.TypeDiscriminator.ShouldBe(entry.DerivedType.Name,
+                $"{entry.DerivedType.FullName} must keep its v1 discriminator.");
+        }
+
+        string[] duplicates = [.. entries.GroupBy(entry => entry.TypeDiscriminator)
+            .Where(group => group.Count() > 1).Select(group => $"{group.Key}")];
+        duplicates.ShouldBeEmpty("Works durable discriminators must be unique.");
+    }
+
+    private static void AssertFrozenDiscriminators(IEnumerable<JsonDerivedType> registrations)
+    {
+        using Stream manifest = typeof(WorkItemSerializationRegistrationTests).Assembly
+            .GetManifestResourceStream("WorksV1Discriminators").ShouldNotBeNull();
+        using var reader = new StreamReader(manifest);
+        string[] frozen = reader.ReadToEnd().Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+        frozen.ShouldNotBeEmpty("The historical wire identity baseline must not be empty.");
+
+        registrations.Select(entry => $"{entry.DerivedType.FullName}|{entry.TypeDiscriminator}").Order(StringComparer.Ordinal)
+            .ShouldBe(frozen, ignoreOrder: false, customMessage: "Preserve frozen wire identities. Add a row only for a new durable type.");
+    }
+
     /// <summary>Additive witnesses survive the actual polymorphic transport for all six changed durable records.</summary>
     [Fact]
     public void ExpiryFieldsRoundTripThroughPolymorphicDomainCatalog()

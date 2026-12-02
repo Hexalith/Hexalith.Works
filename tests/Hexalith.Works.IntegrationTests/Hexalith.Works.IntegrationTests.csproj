@@ -81,6 +81,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="SchemaEvolution\DiscriminatorGolden\Works.v1.txt" LogicalName="WorksV1Discriminators" />
     <!-- Frozen Web-reader compatibility corpus (RR-6 / NFR-12): copied verbatim so the
          schema-evolution tests read the exact checked-in historical bytes from test output. -->
     <None Include="SchemaEvolution\Golden\**\*.json" CopyToOutputDirectory="PreserveNewest" />

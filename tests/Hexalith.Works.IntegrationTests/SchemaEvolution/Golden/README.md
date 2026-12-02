@@ -16,13 +16,14 @@ Rules:
 - **Never mint a `…V2` type.** A version suffix is forbidden below version 2 by design; back-compat is
   achieved by additive fields, not new types.
 
-`SchemaEvolutionGoldenCorpusTests` binds filenames bidirectionally to all 25 catalog event payload
-types, deserializes each frozen file, round-trips it, and injects an unknown field to prove additive
-tolerance. To add a new event to the compatibility corpus, serialize a representative instance with
+`SchemaEvolutionGoldenCorpusTests` binds filenames bidirectionally to the success and rejection
+events reflected from the Works Contracts assembly, deserializes each frozen file, round-trips it,
+and injects an unknown field to prove additive tolerance. To add a new event to the compatibility
+corpus, serialize a representative instance with
 `new JsonSerializerOptions(JsonSerializerDefaults.Web)` and freeze the output here.
 
-Membership checks inspect both repository source and copied test output. A repository checkout must
-be available above the test output or working directory; missing source is an error, even if copied
+Membership and byte parity checks inspect source and copied output. For external test output, use
+`WORKS_GOLDEN_SOURCE_ROOT` to point to the checkout. Missing source is an error, even if copied
 fixtures remain. On 2026-10-22, the cross-tenant rejection sample's erroneous same-tenant parent was
 corrected to `tenant-beta`. Its contract shape is unchanged, and all other historical Web fixtures,
 including the rich Created sample, remain unchanged.
