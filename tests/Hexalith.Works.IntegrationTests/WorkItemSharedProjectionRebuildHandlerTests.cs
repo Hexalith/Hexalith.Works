@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 
 using Hexalith.EventStore.Client.Discovery;
@@ -1301,6 +1302,116 @@ public sealed class WorkItemSharedProjectionRebuildHandlerTests
         nextItem.LatestAcceptedSourceSequence.ShouldBe(4);
     }
 
+    /// <summary>Rebuilds historical oversized obligations while keeping their descriptions out of query payloads.</summary>
+    [Theory]
+    [InlineData("pascalCaseStream", false)]
+    [InlineData("pascalCaseStream", true)]
+    [InlineData("camelCaseStream", false)]
+    [InlineData("camelCaseStream", true)]
+    public async Task HistoricalOversizedObligationsRebuildAndQueryWithoutExposingDescriptions(
+        string streamPropertyName, bool fullTypeNames)
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string fixturePath = Path.Combine(AppContext.BaseDirectory, "MigrationFixtures", "OversizedObligationPreChangeStream.v1.json");
+        using JsonDocument fixture = JsonDocument.Parse(await File.ReadAllTextAsync(fixturePath, ct).ConfigureAwait(true));
+        JsonElement root = fixture.RootElement;
+        var tenant = new TenantId(root.GetProperty("tenantId").GetString().ShouldNotBeNull());
+        var parent = new WorkItemId(root.GetProperty("workItemId").GetString().ShouldNotBeNull());
+        var child = new WorkItemId(root.GetProperty("childWorkItemId").GetString().ShouldNotBeNull());
+        var history = ParseFixtureStream(root.GetProperty(streamPropertyName));
+        WorkItemCreated created = history[0].Payload.ShouldBeOfType<WorkItemCreated>();
+        ChildSpawned spawned = history[1].Payload.ShouldBeOfType<ChildSpawned>();
+        WorkItemObligationPolicy.ExceedsMaxLength(created.Obligation.Description).ShouldBeTrue();
+        WorkItemObligationPolicy.ExceedsMaxLength(spawned.Obligation.Description).ShouldBeTrue();
+
+        var store = new InMemoryReadModelStore();
+        ProjectionEventDto[] events =
+        [
+            .. history.Select(entry => fullTypeNames
+                ? entry.Dto with { EventTypeName = entry.Payload.GetType().FullName! }
+                : entry.Dto),
+            Dto(new WorkItemAssigned(parent.Value, 3, tenant, parent, Binding), 3),
+        ];
+        var parentReference = new ParentWorkItemReference(tenant, parent);
+        var childCreated = new WorkItemCreated(child.Value, 1, tenant, child, spawned.Obligation, Parent: parentReference);
+        ProjectionEventDto childEvent = Dto(childCreated, 1) with
+        {
+            GlobalPosition = 4,
+            EventTypeName = fullTypeNames ? typeof(WorkItemCreated).FullName! : nameof(WorkItemCreated),
+        };
+        ProjectionEventDto childAssigned = Dto(new WorkItemAssigned(child.Value, 2, tenant, child, Binding), 2) with
+        {
+            GlobalPosition = 5,
+            EventTypeName = fullTypeNames ? typeof(WorkItemAssigned).FullName! : nameof(WorkItemAssigned),
+        };
+        await RebuildAsync(store, tenant.Value, "historical-oversized-obligations",
+            [(parent.Value, events), (child.Value, [childEvent, childAssigned])]).ConfigureAwait(true);
+
+        WorkItemRollUp parentRollUp = await ReadCurrentRollUpAsync(store, tenant.Value, parent.Value).ConfigureAwait(true);
+        parentRollUp.ChildWorkItemIds.ShouldBe([child]);
+        parentRollUp.Status.ShouldBe(WorkItemStatus.Assigned);
+        parentRollUp.LatestAcceptedSourceSequence.ShouldBe(3);
+        parentRollUp.Degraded.ShouldBeFalse();
+        parentRollUp.ProjectionDiagnostics.ShouldBeEmpty();
+
+        WorkItemRollUp childRollUp = await ReadCurrentRollUpAsync(store, tenant.Value, child.Value).ConfigureAwait(true);
+        childRollUp.Parent.ShouldBe(parentReference);
+        childRollUp.Status.ShouldBe(WorkItemStatus.Assigned);
+        childRollUp.LatestAcceptedSourceSequence.ShouldBe(2);
+        childRollUp.Degraded.ShouldBeFalse();
+        childRollUp.ProjectionDiagnostics.ShouldBeEmpty();
+
+        QueryResult parentQuery = await ExecuteWorkItemQueryAsync(store, tenant.Value, parent.Value).ConfigureAwait(true);
+        AssertCurrentHealthyMetadata(parentQuery.Metadata);
+        WorkItemView parentView = parentQuery.GetPayload().Deserialize<WorkItemView>(Web).ShouldNotBeNull();
+        parentView.Found.ShouldBeTrue();
+        parentView.WorkItemId.ShouldBe(parent);
+        parentView.Status.ShouldBe(WorkItemStatus.Assigned);
+        parentView.LatestAcceptedSourceSequence.ShouldBe(3);
+
+        QueryResult childQuery = await ExecuteWorkItemQueryAsync(store, tenant.Value, child.Value).ConfigureAwait(true);
+        AssertCurrentHealthyMetadata(childQuery.Metadata);
+        WorkItemView childView = childQuery.GetPayload().Deserialize<WorkItemView>(Web).ShouldNotBeNull();
+        childView.Found.ShouldBeTrue();
+        childView.WorkItemId.ShouldBe(child);
+        childView.Parent.ShouldBe(parentReference);
+        childView.Status.ShouldBe(WorkItemStatus.Assigned);
+        childView.LatestAcceptedSourceSequence.ShouldBe(2);
+
+        QueryResult queueQuery = await ExecuteWhatsNextQueryAsync(store, tenant.Value).ConfigureAwait(true);
+        AssertCurrentHealthyMetadata(queueQuery.Metadata);
+        IReadOnlyList<WhatsNextItem> queue = queueQuery.GetPayload().Deserialize<IReadOnlyList<WhatsNextItem>>(Web).ShouldNotBeNull();
+        queue.Select(item => item.WorkItemId).ShouldBe([parent, child], ignoreOrder: true);
+        queue.ShouldAllBe(item => item.Status == WorkItemStatus.Assigned);
+        queue.Single(item => item.WorkItemId == parent).LatestAcceptedSourceSequence.ShouldBe(3);
+        queue.Single(item => item.WorkItemId == child).LatestAcceptedSourceSequence.ShouldBe(2);
+
+        string[] sentinels = ["Historical pre-change", created.Obligation.Description[^128..], spawned.Obligation.Description[^128..]];
+        foreach (QueryResult result in new[] { parentQuery, childQuery, queueQuery })
+        {
+            AssertNoDescription(result.GetPayload().GetRawText());
+        }
+
+        IReadOnlyDictionary<string, byte[]> documents = store.SnapshotRawEntries(WorksReadModelKeys.StateStoreName);
+        documents.ShouldNotBeEmpty();
+        foreach (var (key, bytes) in documents)
+        {
+            AssertNoDescription(key);
+            AssertNoDescription(Encoding.UTF8.GetString(bytes));
+        }
+
+        void AssertNoDescription(string body)
+        {
+            foreach (string sentinel in sentinels)
+            {
+                body.ShouldNotContain(sentinel, Case.Insensitive);
+            }
+
+            body.ShouldNotContain("\"obligation\"", Case.Insensitive);
+            body.ShouldNotContain("\"description\"", Case.Insensitive);
+        }
+    }
+
     private static void AssertCurrentHealthyMetadata(QueryResponseMetadata? metadata)
     {
         QueryResponseMetadata actual = metadata.ShouldNotBeNull();
@@ -1374,6 +1485,7 @@ public sealed class WorkItemSharedProjectionRebuildHandlerTests
         Type eventType = eventTypeName switch
         {
             nameof(WorkItemCreated) => typeof(WorkItemCreated),
+            nameof(ChildSpawned) => typeof(ChildSpawned),
             nameof(WorkItemAssigned) => typeof(WorkItemAssigned),
             nameof(WorkItemClaimed) => typeof(WorkItemClaimed),
             nameof(ProgressReported) => typeof(ProgressReported),

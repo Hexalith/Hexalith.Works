@@ -14,6 +14,17 @@ namespace Hexalith.Works.Contracts.Commands;
 /// literals are duplicated here because Contracts must not depend on the Server-side policy constant,
 /// and must stay in sync with it.
 /// </summary>
+/// <remarks>
+/// <paramref name="Obligation"/> is the Raw Act stored verbatim on success.
+/// After the lifecycle and expiry checks, and before validating <paramref name="InitialEffort"/>
+/// or the work tree, admission requires a trimmed length between
+/// <see cref="WorkItemObligationPolicy.MinTrimmedLength"/> and
+/// <see cref="WorkItemObligationPolicy.MaxTrimmedLength"/> UTF-16 code units, inclusive.
+/// Blank input returns <see cref="Events.Rejections.WorkItemCannotBeCreatedWithoutObligation"/>
+/// with <paramref name="WorkItemId"/>. Over-limit input returns <see cref="Events.Rejections.WorkItemTransitionRejected"/>
+/// with <paramref name="WorkItemId"/> and <c>CreateWorkItem</c> as the attempted act.
+/// Neither rejection includes the submitted obligation text.
+/// </remarks>
 [PolymorphicSerialization]
 [method: System.Text.Json.Serialization.JsonConstructor]
 public sealed partial record CreateWorkItem(

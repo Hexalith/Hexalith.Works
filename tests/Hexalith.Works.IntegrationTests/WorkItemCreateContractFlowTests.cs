@@ -1,5 +1,6 @@
 using System.Text.Json;
 
+using Hexalith.EventStore.Client.Handlers;
 using Hexalith.EventStore.Contracts.Commands;
 using Hexalith.EventStore.Contracts.Events;
 using Hexalith.EventStore.Contracts.Projections;
@@ -316,20 +317,60 @@ public sealed class WorkItemCreateContractFlowTests
         state.Apply(roundTripped);
 
         state.Obligation.ShouldNotBeNull().Description.ShouldBe(padded);
+    }
 
-        string paddedAtMax = "  " + new string('m', WorkItemObligationPolicy.MaxTrimmedLength) + "  ";
-        WorkItemCreated maxCreated = WorkItemAggregate.Handle(CreateCommand(obligation: paddedAtMax), null)
-            .Events
-            .Single()
-            .ShouldBeOfType<WorkItemCreated>();
+    [Fact]
+    public async Task PaddedBoundaryObligationsSurviveProductionDecodersAndAggregateReplayAsync()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string paddedCreate = "  " + new string('p', WorkItemObligationPolicy.MaxTrimmedLength) + "  ";
+        string paddedSpawn = "\t" + new string('c', WorkItemObligationPolicy.MaxTrimmedLength) + "\r\n";
+        CreateWorkItem create = CreateCommand(obligation: paddedCreate);
+        TenantId tenant = create.TenantId;
+        WorkItemId parent = create.WorkItemId;
+        var child = new WorkItemId("padded-child");
+        var aggregate = new WorkItemEventStoreAggregate();
 
-        string maxJson = JsonSerializer.Serialize(maxCreated, JsonOptions);
-        WorkItemCreated maxRoundTripped = JsonSerializer.Deserialize<WorkItemCreated>(maxJson, JsonOptions)
-            .ShouldNotBeNull();
-        var maxState = new WorkItemState();
-        maxState.Apply(maxRoundTripped);
+        DomainResult creation = await aggregate.ProcessAsync(CreateCommandEnvelope(tenant.Value, parent.Value, create), null, ct)
+            .ConfigureAwait(true);
+        WorkItemCreated created = creation.Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemCreated>();
+        created.Sequence.ShouldBe(1);
+        created.Obligation.Description.ShouldBe(paddedCreate);
+        byte[] createBytes = JsonSerializer.SerializeToUtf8Bytes(created);
+        AssertProductionObligationDecoders(createBytes, typeof(WorkItemCreated), tenant, parent, 1).ShouldBe(created);
+        EventEnvelope createdEnvelope = CreateEventEnvelope(tenant.Value, parent.Value, 1, typeof(WorkItemCreated).FullName!, createBytes);
 
-        maxState.Obligation.ShouldNotBeNull().Description.ShouldBe(paddedAtMax);
+        var parentHistory = new DomainServiceCurrentState(null, [createdEnvelope], 0, 1);
+        WorkItemState replayedParent = DomainStateReplay.Rehydrate<WorkItemState>(parentHistory).ShouldNotBeNull();
+        replayedParent.Obligation.ShouldNotBeNull().Description.ShouldBe(paddedCreate);
+
+        JsonElement snapshotJson = JsonSerializer.SerializeToElement(replayedParent, EventStorePayloadSerialization.Options);
+        var snapshotOnly = new DomainServiceCurrentState(snapshotJson, [], 1, 1);
+        WorkItemState restoredParent = DomainStateReplay.Rehydrate<WorkItemState>(snapshotOnly).ShouldNotBeNull();
+        restoredParent.Sequence.ShouldBe(1);
+        restoredParent.Obligation.ShouldNotBeNull().Description.ShouldBe(paddedCreate);
+
+        var command = new SpawnChild(tenant, parent, child, paddedSpawn);
+        DomainResult spawn = await aggregate.ProcessAsync(CreateCommandEnvelope(tenant.Value, parent.Value, command), parentHistory, ct)
+            .ConfigureAwait(true);
+        ChildSpawned spawned = spawn.Events.ShouldHaveSingleItem().ShouldBeOfType<ChildSpawned>();
+        spawned.Sequence.ShouldBe(2);
+        spawned.Obligation.Description.ShouldBe(paddedSpawn);
+        byte[] spawnBytes = JsonSerializer.SerializeToUtf8Bytes(spawned);
+        AssertProductionObligationDecoders(spawnBytes, typeof(ChildSpawned), tenant, parent, 2).ShouldBe(spawned);
+        EventEnvelope spawnedEnvelope = CreateEventEnvelope(tenant.Value, parent.Value, 2, typeof(ChildSpawned).FullName!, spawnBytes);
+        var fullHistory = new DomainServiceCurrentState(null, [createdEnvelope, spawnedEnvelope], 0, 2);
+        WorkItemState replayed = DomainStateReplay.Rehydrate<WorkItemState>(fullHistory).ShouldNotBeNull();
+        replayed.Sequence.ShouldBe(2);
+        replayed.Obligation.ShouldNotBeNull().Description.ShouldBe(paddedCreate);
+        replayed.SpawnedChildWorkItemIds.ShouldBe([child]);
+
+        JsonElement snapshotWithTail = JsonSerializer.SerializeToElement(
+            new DomainServiceCurrentState(snapshotJson, [spawnedEnvelope], 1, 2), JsonOptions);
+        WorkItemState restoredWithTail = DomainStateReplay.Rehydrate<WorkItemState>(snapshotWithTail).ShouldNotBeNull();
+        restoredWithTail.Sequence.ShouldBe(2);
+        restoredWithTail.Obligation.ShouldNotBeNull().Description.ShouldBe(paddedCreate);
+        restoredWithTail.SpawnedChildWorkItemIds.ShouldBe([child]);
     }
 
     [Theory]
@@ -348,11 +389,13 @@ public sealed class WorkItemCreateContractFlowTests
         var childWorkItem = new WorkItemId(root.GetProperty("childWorkItemId").GetString().ShouldNotBeNull());
 
         List<EventEnvelope> rawEnvelopes = [];
+        List<EventEnvelope> fullNameEnvelopes = [];
         var state = new WorkItemState();
         var rollUp = new WorkItemRollUpProjection();
         var queue = new WhatsNextQueueProjection();
         string? expectedCreatedObligation = null;
         string? expectedSpawnedObligation = null;
+        JsonElement snapshotAtCreate = default;
 
         foreach (JsonElement entry in root.GetProperty(streamPropertyName).EnumerateArray())
         {
@@ -368,7 +411,8 @@ public sealed class WorkItemCreateContractFlowTests
                 .Value.GetString()
                 .ShouldNotBeNull();
             WorkItemObligationPolicy.ExceedsMaxLength(rawDescription).ShouldBeTrue();
-            rawDescription.AsSpan().Trim().Length.ShouldBe(WorkItemObligationPolicy.MaxTrimmedLength + 1);
+            rawDescription.ShouldBe(rawDescription.Trim(), "The previous writer trimmed the description before persisting it.");
+            rawDescription.Length.ShouldBe(WorkItemObligationPolicy.MaxTrimmedLength + 1);
 
             Type expectedType = eventTypeName switch
             {
@@ -377,36 +421,15 @@ public sealed class WorkItemCreateContractFlowTests
                 _ => throw new InvalidOperationException($"Unexpected fixture event type '{eventTypeName}'."),
             };
 
-            // 1. EventStorePayloadSerialization.Options
-            IEventPayload viaEventStoreOptions = (IEventPayload)JsonSerializer
-                .Deserialize(payloadBytes, expectedType, EventStorePayloadSerialization.Options)
-                .ShouldNotBeNull();
+            IEventPayload viaEventStoreOptions = AssertProductionObligationDecoders(payloadBytes, expectedType, tenant, workItem, sequence);
 
-            // 2. WorksEventDecoder
-            IEventPayload viaWorksDecoder = WorksEventDecoder.Decode(eventTypeName, payloadBytes).ShouldNotBeNull();
-            viaWorksDecoder.ShouldBe(viaEventStoreOptions);
-
-            // 3. WorksRecoveryEventDecoder (short and full type names)
-            IEventPayload viaRecoveryDecoder = WorksRecoveryEventDecoder.Decode(eventTypeName, payloadBytes);
-            viaRecoveryDecoder.ShouldBe(viaEventStoreOptions);
-            IEventPayload viaRecoveryDecoderFullName = WorksRecoveryEventDecoder.Decode(expectedType.FullName!, payloadBytes);
-            viaRecoveryDecoderFullName.ShouldBe(viaEventStoreOptions);
-
-            // 4. WorkItemProjectionEventDecoder
-            var projectionDto = new ProjectionEventDto(eventTypeName, payloadBytes, "json", sequence, DateTimeOffset.UnixEpoch, "corr-legacy");
-            WorkItemProjectionEventDecodeResult projectionResult = WorkItemProjectionEventDecoder.Decode(
-                projectionDto, tenant, workItem, "corr-legacy", null);
-            projectionResult.KnownEventType.ShouldBeTrue();
-            projectionResult.Malformed.ShouldBeFalse();
-            projectionResult.Payload.ShouldBe(viaEventStoreOptions);
-
-            // 5. WorkItemState.Apply and read-model projections
             switch (viaEventStoreOptions)
             {
                 case WorkItemCreated created:
                     created.Obligation.Description.ShouldBe(rawDescription);
                     expectedCreatedObligation = rawDescription;
                     state.Apply(created);
+                    snapshotAtCreate = JsonSerializer.SerializeToElement(state, EventStorePayloadSerialization.Options);
                     break;
                 case ChildSpawned spawned:
                     spawned.Obligation.Description.ShouldBe(rawDescription);
@@ -422,6 +445,7 @@ public sealed class WorkItemCreateContractFlowTests
             _ = queue.Project(delivery);
 
             rawEnvelopes.Add(CreateEventEnvelope(tenant.Value, workItem.Value, sequence, eventTypeName, payloadBytes));
+            fullNameEnvelopes.Add(CreateEventEnvelope(tenant.Value, workItem.Value, sequence, expectedType.FullName!, payloadBytes));
         }
 
         expectedCreatedObligation.ShouldNotBeNull();
@@ -436,37 +460,75 @@ public sealed class WorkItemCreateContractFlowTests
         projected.LatestAcceptedSourceSequence.ShouldBe(2);
         projected.Degraded.ShouldBeFalse();
         projected.ProjectionDiagnostics.ShouldBeEmpty();
+        projected.ChildWorkItemIds.ShouldBe([childWorkItem]);
+
+        WorkItemRollUp child = rollUp.Get(tenant, childWorkItem).ShouldNotBeNull();
+        child.Status.ShouldBe(WorkItemStatus.Created);
+        child.Parent.ShouldBe(new ParentWorkItemReference(tenant, workItem));
+        child.LatestAcceptedSourceSequence.ShouldBe(1);
+        child.Degraded.ShouldBeFalse();
+        child.ProjectionDiagnostics.ShouldBeEmpty();
         queue.WhatsNext(tenant).ShouldBeEmpty();
 
+        var binding = new ExecutorBinding(new PartyId("party-legacy"), Channel.Mcp, AuthorityLevel.Coordinate);
+        var assigned = new WorkItemAssigned(workItem.Value, 3, tenant, workItem, binding);
+        var assignment = new WorkItemRollUpEvent(tenant, workItem, 3, assigned);
+        rollUp.Project(assignment);
+        _ = queue.Project(assignment);
+        WhatsNextItem next = queue.WhatsNext(tenant, rollUp.Get).ShouldHaveSingleItem();
+        next.WorkItemId.ShouldBe(workItem);
+        next.Status.ShouldBe(WorkItemStatus.Assigned);
+        next.LatestAcceptedSourceSequence.ShouldBe(3);
+
         // Rehydrate the historical oversized stream through WorkItemEventStoreAggregate.ProcessAsync
-        // (both raw-event replay and SnapshotState carrying the 4,001-char Obligation):
-        // a valid follow-up SpawnChild succeeds, while a new over-limit SpawnChild rejects without echoing.
+        // (raw-event replay, a snapshot alone, and a wire snapshot with a committed tail).
+        // New SpawnChild commands still apply the current admission policy after each replay path.
         var currentState = new DomainServiceCurrentState(
             SnapshotState: null,
             Events: rawEnvelopes,
             LastSnapshotSequence: 0,
             CurrentSequence: 2);
+        var fullNameState = currentState with { Events = fullNameEnvelopes };
         var snapshotState = new DomainServiceCurrentState(
-            SnapshotState: state,
+            SnapshotState: JsonSerializer.SerializeToElement(state, EventStorePayloadSerialization.Options),
             Events: [],
             LastSnapshotSequence: 2,
             CurrentSequence: 2);
+        JsonElement snapshotWithTail = JsonSerializer.SerializeToElement(new DomainServiceCurrentState(
+            SnapshotState: snapshotAtCreate,
+            Events: [fullNameEnvelopes[1]],
+            LastSnapshotSequence: 1,
+            CurrentSequence: 2), JsonOptions);
         var aggregate = new WorkItemEventStoreAggregate();
         var nextChild = new WorkItemId("child-after-legacy-002");
 
         const string secretSentinel = "POST-HISTORICAL-OVERLIMIT-OBLIGATION-SECRET";
         string overLimitObligation = secretSentinel + new string('z', WorkItemObligationPolicy.MaxTrimmedLength + 1 - secretSentinel.Length);
 
-        foreach (DomainServiceCurrentState rehydratedState in new[] { currentState, snapshotState })
+        string paddedFollowUp = "\t" + new string('f', WorkItemObligationPolicy.MaxTrimmedLength) + "\r\n";
+        foreach (object rehydratedState in new object[] { currentState, fullNameState, snapshotState, snapshotWithTail })
         {
+            WorkItemState replayed = DomainStateReplay.Rehydrate<WorkItemState>(rehydratedState).ShouldNotBeNull();
+            replayed.Obligation.ShouldNotBeNull().Description.ShouldBe(expectedCreatedObligation);
+            replayed.Sequence.ShouldBe(2);
+            replayed.SpawnedChildWorkItemIds.ShouldBe([childWorkItem]);
+
             DomainResult validFollowUp = await aggregate.ProcessAsync(
-                CreateCommandEnvelope(tenant.Value, workItem.Value, new SpawnChild(tenant, workItem, nextChild, "  Valid post-historical child  ")),
+                CreateCommandEnvelope(tenant.Value, workItem.Value, new SpawnChild(tenant, workItem, nextChild, paddedFollowUp)),
                 rehydratedState,
                 ct).ConfigureAwait(true);
             validFollowUp.IsSuccess.ShouldBeTrue();
             ChildSpawned followUpEvent = validFollowUp.Events.ShouldHaveSingleItem().ShouldBeOfType<ChildSpawned>();
             followUpEvent.Sequence.ShouldBe(3);
-            followUpEvent.Obligation.Description.ShouldBe("  Valid post-historical child  ");
+            followUpEvent.Obligation.Description.ShouldBe(paddedFollowUp);
+
+            DomainResult blankFollowUp = await aggregate.ProcessAsync(
+                CreateCommandEnvelope(tenant.Value, workItem.Value, new SpawnChild(tenant, workItem, nextChild, "\t\r\n")),
+                rehydratedState,
+                ct).ConfigureAwait(true);
+            blankFollowUp.IsRejection.ShouldBeTrue();
+            blankFollowUp.Events.ShouldHaveSingleItem()
+                .ShouldBe(new WorkItemCannotBeCreatedWithoutObligation(tenant, nextChild));
 
             DomainResult rejectedFollowUp = await aggregate.ProcessAsync(
                 CreateCommandEnvelope(tenant.Value, workItem.Value, new SpawnChild(tenant, workItem, nextChild, overLimitObligation)),
@@ -481,6 +543,48 @@ public sealed class WorkItemCreateContractFlowTests
             rejection.AttemptedAct.ShouldBe(nameof(SpawnChild));
             JsonSerializer.Serialize(rejection).ShouldNotContain(secretSentinel, Case.Insensitive);
         }
+
+        // Older producers could also persist the oversized description in the child's own create stream.
+        var parent = new ParentWorkItemReference(tenant, workItem);
+        var childCreated = new WorkItemCreated(childWorkItem.Value, 1, tenant, childWorkItem,
+            new Obligation(expectedSpawnedObligation.ShouldNotBeNull()), Parent: parent);
+        byte[] childBytes = streamPropertyName == "camelCaseStream"
+            ? JsonSerializer.SerializeToUtf8Bytes(childCreated, JsonOptions)
+            : JsonSerializer.SerializeToUtf8Bytes(childCreated);
+        var childHistory = new DomainServiceCurrentState(null,
+            [CreateEventEnvelope(tenant.Value, childWorkItem.Value, 1, typeof(WorkItemCreated).FullName!, childBytes)], 0, 1);
+        WorkItemState replayedChild = DomainStateReplay.Rehydrate<WorkItemState>(childHistory).ShouldNotBeNull();
+        replayedChild.Sequence.ShouldBe(1);
+        replayedChild.Obligation.ShouldNotBeNull().Description.ShouldBe(expectedSpawnedObligation);
+        replayedChild.Parent.ShouldBe(parent);
+
+        // A subsequent non-obligation act can proceed without revalidating the child's history.
+        DomainResult childAssignment = await aggregate.ProcessAsync(
+            CreateCommandEnvelope(tenant.Value, childWorkItem.Value, new AssignWorkItem(tenant, childWorkItem, binding)),
+            childHistory, ct).ConfigureAwait(true);
+        childAssignment.IsSuccess.ShouldBeTrue();
+        childAssignment.Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemAssigned>().Sequence.ShouldBe(2);
+    }
+
+    private static IEventPayload AssertProductionObligationDecoders(
+        byte[] payloadBytes, Type expectedType, TenantId tenant, WorkItemId aggregateId, long sequence)
+    {
+        IEventPayload expected = (IEventPayload)JsonSerializer
+            .Deserialize(payloadBytes, expectedType, EventStorePayloadSerialization.Options)
+            .ShouldNotBeNull();
+        foreach (string discriminator in new[] { expectedType.Name, expectedType.FullName! })
+        {
+            WorksEventDecoder.Decode(discriminator, payloadBytes).ShouldBe(expected);
+            WorksRecoveryEventDecoder.Decode(discriminator, payloadBytes).ShouldBe(expected);
+            var projectionDto = new ProjectionEventDto(discriminator, payloadBytes, "json", sequence, DateTimeOffset.UnixEpoch, "corr-replay");
+            WorkItemProjectionEventDecodeResult projectionResult = WorkItemProjectionEventDecoder.Decode(
+                projectionDto, tenant, aggregateId, "corr-replay", null);
+            projectionResult.KnownEventType.ShouldBeTrue();
+            projectionResult.Malformed.ShouldBeFalse();
+            projectionResult.Payload.ShouldBe(expected);
+        }
+
+        return expected;
     }
 
     [Fact]

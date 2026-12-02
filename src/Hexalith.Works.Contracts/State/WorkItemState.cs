@@ -45,7 +45,17 @@ public sealed class WorkItemState
 
     public ConversationCorrelationId? ConversationCorrelationId { get; private set; }
 
-    public IReadOnlyList<WorkItemId> SpawnedChildWorkItemIds => _spawnedChildWorkItemIds;
+    /// <summary>Gets the child work items recorded by this aggregate.</summary>
+    public IReadOnlyList<WorkItemId> SpawnedChildWorkItemIds
+    {
+        get => _spawnedChildWorkItemIds;
+        // EventStore restores snapshot properties through their setters, including private setters.
+        private set
+        {
+            _spawnedChildWorkItemIds.Clear();
+            _spawnedChildWorkItemIds.AddRange(value ?? []);
+        }
+    }
 
     public IReadOnlyList<AwaitCondition> AwaitConditions => _awaitConditions;
 

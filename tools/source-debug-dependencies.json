@@ -7,9 +7,9 @@
       "releaseVersion": "5.8.0"
     },
     "references/Hexalith.PolymorphicSerializations": {
-      "sourceRevision": "881453f064e99f8b942d3299331b2ea6e2cc0d24",
+      "sourceRevision": "dd42b8d09685ad1cc39845e97404a472546d655e",
       "releaseProperty": "HexalithPolymorphicSerializationsVersion",
-      "releaseVersion": "2.0.4"
+      "releaseVersion": "2.0.5"
     }
   }
 }

@@ -44,6 +44,8 @@ public sealed class WorkItemObligationPolicyTests
     [Theory]
     [InlineData("a")]
     [InlineData("  a  ")]
+    [InlineData("  a")]
+    [InlineData("a  ")]
     [InlineData("\t\r\nKeep surrounding whitespace\r\n\t")]
     public void ObligationValueObjectPreservesDescriptionVerbatim(string description)
     {
@@ -107,6 +109,8 @@ public sealed class WorkItemObligationPolicyTests
             "\t\r\na\r\n\t",
             "\u00A0a\u3000",
             new string('a', WorkItemObligationPolicy.MaxTrimmedLength),
+            "  " + new string('a', WorkItemObligationPolicy.MaxTrimmedLength),
+            new string('a', WorkItemObligationPolicy.MaxTrimmedLength) + "  ",
             "  " + new string('b', WorkItemObligationPolicy.MaxTrimmedLength) + "  ",
             "\t\r\n" + new string('c', WorkItemObligationPolicy.MaxTrimmedLength) + "\r\n\t",
             "\u00A0\u3000" + new string('d', WorkItemObligationPolicy.MaxTrimmedLength) + "\u3000\u00A0",
@@ -132,6 +136,8 @@ public sealed class WorkItemObligationPolicyTests
         => new()
         {
             new string('a', WorkItemObligationPolicy.MaxTrimmedLength + 1),
+            "  " + new string('a', WorkItemObligationPolicy.MaxTrimmedLength + 1),
+            new string('a', WorkItemObligationPolicy.MaxTrimmedLength + 1) + "  ",
             "  " + new string('b', WorkItemObligationPolicy.MaxTrimmedLength + 1) + "  ",
             "\t\r\n" + new string('c', WorkItemObligationPolicy.MaxTrimmedLength + 1) + "\r\n\t",
             "\u00A0\u3000" + new string('d', WorkItemObligationPolicy.MaxTrimmedLength + 1) + "\u3000\u00A0",

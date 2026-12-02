@@ -2612,11 +2612,26 @@ severity: low
 reason: `forbiddenLogPlaceholders` matches the substrings `"{Command"`, `"{Payload"`, and similar case-insensitively, so destructured placeholders such as `{@Command}` or `{$Payload}` pass the guard. A destructured command would log its `Note`, and the note-name regex does not flag `Command`. Pre-existing: the forbidden-placeholder list predates Story 5.3; reuse the `_logPlaceholder` parser for the forbidden names.
 status: open
 
-- source_spec: `_bmad-output/implementation-artifacts/spec-5-5-enforce-the-obligation-bound-without-rewriting-history.md`
-  summary: Enforce a host/Platform ingress raw-payload size cap for commands carrying whitespace-padded Obligations.
-  evidence: `WorkItemObligationPolicy` intentionally ignores surrounding whitespace when checking the 4,000-character trimmed bound while storing accepted text verbatim; without an ingress/request body cap at the host/Platform boundary (same layer as DW-90), megabytes of surrounding whitespace could bloat persisted events and state.
+### DW-94: Raw ingress payloads can carry large whitespace padding around admitted Obligations
 
-## Deferred from: code review of spec-5-5-enforce-the-obligation-bound-without-rewriting-history.md (2026-12-01)
+origin: Code review of Story 5.5 (`spec-5-5-enforce-the-obligation-bound-without-rewriting-history.md`), 2026-12-01
+location: src/Hexalith.Works.Contracts/ValueObjects/WorkItemObligationPolicy.cs:25-46
+severity: medium
+reason: The domain checks trimmed length and persists accepted text verbatim. Check the host and Platform request-size limits alongside DW-90 to determine whether very large padding can reach persistence.
+status: open
 
-- `src/Hexalith.Works.Contracts/ValueObjects/WorkItemObligationPolicy.cs:34-45` (`medium`): Non-blank obligations padded with megabytes of surrounding whitespace pass the trimmed-length check and persist verbatim; enforcing a raw request-body size cap belongs at the host/Platform ingress boundary alongside `DW-90` (already noted in the Story 5.5 entry immediately above).
-- `.gitattributes` (`low`): Newly authored CRLF files (`WorkItemObligationPolicy.cs`, `WorkItemObligationPolicyTests.cs`, `OversizedObligationPreChangeStream.v1.json`) trigger `git diff --check` CR-at-EOL warnings because `.gitattributes` registers individual files rather than glob rules; pre-existing repository-wide debt tracked in `sprint-status.yaml` (`epic-1-retro-item-11`).
+### DW-95: Story 5.5 source verification blocked by the PolymorphicSerializations producer mismatch
+
+origin: Code review of Story 5.5 (`spec-5-5-enforce-the-obligation-bound-without-rewriting-history.md`), 2026-12-02
+location: scripts/verify-source-debug.py; tests/Hexalith.Works.IntegrationTests/WorksSdkProtectedHttpTests.cs
+severity: medium
+reason: `python3 scripts/verify-source-debug.py` exits 1 before compilation because intervening Hexalith.CiCd commit `a39ea1c` advanced `references/Hexalith.Builds` so `PolymorphicSerializations` resolves 2.0.5 while the reviewed source manifest expects 2.0.4, and running the full `WorksSdkProtectedHttpTests` class fails 2 pre-existing baseline rows in `AuthorizedProcessDispositionAuditsBeforeImmediateOrDeferredRevalidation`. The disposition-audit assertions have since been aligned with the SDK's persisted source mutation and later fresh-sweep coverage; both rows pass. The reviewed pair now uses the signed 2.0.5 producer, and the unchanged source gate and the full protected HTTP class pass.
+status: done 2026-12-02
+
+### DW-96: Snapshot-only recovery can omit pending await conditions
+
+origin: Story 5.5 snapshot review, 2026-12-02
+location: src/Hexalith.Works.Contracts/State/WorkItemState.cs; references/Hexalith.EventStore/src/Hexalith.EventStore.Client/Handlers/DomainProcessorStateRehydrator.cs
+severity: medium
+reason: The SDK snapshot rehydrator skips getter-only properties. Story 5.5 restores child IDs, but the separate getter-only AwaitConditions list still has the same pre-existing risk. A suspended parent recovered from a full snapshot can therefore present an empty condition list to the resume guard. Qualify an actual snapshot-only resume and restore the existing array without changing the state wire shape.
+status: open

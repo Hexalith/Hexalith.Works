@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text;
 using System.Text.Json;
 
 using Hexalith.EventStore.Client.Aggregates;
@@ -15,7 +16,6 @@ using Hexalith.Works.Contracts.Events;
 using Hexalith.Works.Contracts.Events.Rejections;
 using Hexalith.Works.Contracts.State;
 using Hexalith.Works.Contracts.ValueObjects;
-using Hexalith.Works.Server.Aggregates;
 
 using Microsoft.Extensions.Logging;
 
@@ -37,6 +37,7 @@ public sealed class EnvelopeCanonicalSequencingTests
     private const string Domain = "work";
     private const string AggregateType = "work-item";
     private const string DomainServiceVersion = "v1";
+    private const string OversizedObligationSentinel = "UNPERSISTED-OVERSIZED-OBLIGATION";
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly TenantId Tenant = new("tenant-alpha");
@@ -47,6 +48,7 @@ public sealed class EnvelopeCanonicalSequencingTests
     [Theory]
     [InlineData("missing-obligation")]
     [InlineData("cross-tenant-parent")]
+    [InlineData("over-limit-obligation")]
     public async Task CommittedRejectionThenCreateUsesEnvelopeCanonicalSequencing(string rejectionLedgerName)
     {
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
@@ -58,7 +60,7 @@ public sealed class EnvelopeCanonicalSequencingTests
         var reader = new EventStreamReader(stateManager, Substitute.For<ILogger<EventStreamReader>>());
 
         CreateWorkItem rejectedCommand = RejectedCreate(rejectionLedgerName);
-        DomainResult rejectionResult = WorkItemAggregate.Handle(rejectedCommand, new WorkItemState());
+        DomainResult rejectionResult = await ProcessAsync(rejectedCommand, "01ARZ3NDEKTSV4RRFFQ69G5FAV", currentStream: null);
 
         rejectionResult.IsRejection.ShouldBeTrue();
         IRejectionEvent rejection = rejectionResult.Events.Single().ShouldBeAssignableTo<IRejectionEvent>();
@@ -86,7 +88,8 @@ public sealed class EnvelopeCanonicalSequencingTests
         AssertUnknownStateIsUnchanged(rejectionTimeline[0].StateJson);
         AssertUnknownStateIsUnchanged(rejectionOnlyReplay.StateJson);
 
-        var acceptedCommand = new CreateWorkItem(Tenant, Item, "Create after the persisted rejection");
+        string paddedObligation = PaddedBoundaryObligation('p');
+        var acceptedCommand = new CreateWorkItem(Tenant, Item, paddedObligation);
         var aggregate = new WorkItemEventStoreAggregate();
         DomainResult createResult = await aggregate.ProcessAsync(
             CommandFor(acceptedCommand, "01ARZ3NDEKTSV4RRFFQ69G5FAW"),
@@ -113,16 +116,18 @@ public sealed class EnvelopeCanonicalSequencingTests
         persistedCreate.EventTypeName.ShouldContain(nameof(WorkItemCreated));
         byte[] expectedRejectionPayload = JsonSerializer.SerializeToUtf8Bytes(rejection, rejection.GetType());
         persistedRejection.Payload.ShouldBe(expectedRejectionPayload);
+        using JsonDocument rejectionJson = JsonDocument.Parse(persistedRejection.Payload);
+        rejectionJson.RootElement.GetRawText().ShouldNotContain(OversizedObligationSentinel, Case.Insensitive);
         IRejectionEvent persistedRejectionPayload = JsonSerializer
             .Deserialize(persistedRejection.Payload, rejection.GetType(), JsonOptions)
             .ShouldNotBeNull()
             .ShouldBeAssignableTo<IRejectionEvent>();
         persistedRejectionPayload.ShouldBe(rejection);
         AssertLedgerEvidence(rejectionLedgerName, persistedRejectionPayload);
-        JsonSerializer.Deserialize<WorkItemCreated>(persistedCreate.Payload, JsonOptions)
-            .ShouldNotBeNull()
-            .Sequence
-            .ShouldBe(1);
+        WorkItemCreated persistedCreated = JsonSerializer.Deserialize<WorkItemCreated>(persistedCreate.Payload, JsonOptions)
+            .ShouldNotBeNull();
+        persistedCreated.Sequence.ShouldBe(1);
+        persistedCreated.Obligation.Description.ShouldBe(paddedObligation);
 
         AggregateReconstructionResult completedReplay = Replay(committedStream, includeTimeline: true);
         completedReplay.Status.ShouldBe(AggregateReconstructionStatus.Succeeded);
@@ -131,7 +136,9 @@ public sealed class EnvelopeCanonicalSequencingTests
         completedTimeline.Select(static entry => entry.SequenceNumber).ShouldBe([1L, 2L]);
         AssertState(completedTimeline[0].StateJson, WorkItemStatus.Unknown, expectedPayloadOrdinal: 0);
         AssertState(completedTimeline[1].StateJson, WorkItemStatus.Created, expectedPayloadOrdinal: 1);
-        AssertState(completedReplay.StateJson, WorkItemStatus.Created, expectedPayloadOrdinal: 1);
+        AssertState(completedReplay.StateJson, WorkItemStatus.Created, expectedPayloadOrdinal: 1, expectedObligation: paddedObligation);
+        AssertNoPersistedObligation(
+            stateManager, CommandFor(rejectedCommand, "01ARZ3NDEKTSV4RRFFQ69G5FAV"), persistedRejection, completedReplay);
     }
 
     [Fact]
@@ -234,8 +241,13 @@ public sealed class EnvelopeCanonicalSequencingTests
             .FromStatus.ShouldBe(WorkItemStatus.Created);
     }
 
-    [Fact]
-    public async Task MidStreamRejectionAdvancesEnvelopeButNotPayloadOrdinal()
+    [Theory]
+    [InlineData("invalid-transition", false)]
+    [InlineData("over-limit-obligation", false)]
+    [InlineData("over-limit-obligation", true)]
+    [InlineData("missing-obligation", false)]
+    [InlineData("missing-obligation", true)]
+    public async Task MidStreamRejectionAdvancesEnvelopeButNotPayloadOrdinal(string rejectionKind, bool suspendParent)
     {
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
         var stateManager = new InMemoryStateManager();
@@ -245,50 +257,135 @@ public sealed class EnvelopeCanonicalSequencingTests
             new NoOpEventPayloadProtectionService());
         var reader = new EventStreamReader(stateManager, Substitute.For<ILogger<EventStreamReader>>());
 
-        var create = new CreateWorkItem(Tenant, Item, "Create before a rejected transition");
-        DomainResult createResult = await ProcessAsync(create, "01ARZ3NDEKTSV4RRFFQ69G5FB2", currentStream: null);
-        await CommitAsync(stateManager, persister, create, "01ARZ3NDEKTSV4RRFFQ69G5FB2", createResult, cancellationToken);
+        string paddedParentObligation = PaddedBoundaryObligation('p');
+        string paddedChildObligation = PaddedBoundaryObligation('c');
+        var create = new CreateWorkItem(Tenant, Item, paddedParentObligation);
+        await CommitNextAsync(create, "01ARZ3NDEKTSV4RRFFQ69G5FB2").ConfigureAwait(true);
+        if (suspendParent)
+        {
+            await CommitNextAsync(new AssignWorkItem(Tenant, Item, WorkItemV1Catalog.Binding),
+                "01ARZ3NDEKTSV4RRFFQ69G5FB9").ConfigureAwait(true);
+            await CommitNextAsync(new ClaimWorkItem(Tenant, Item, WorkItemV1Catalog.Binding),
+                "01ARZ3NDEKTSV4RRFFQ69G5FBA").ConfigureAwait(true);
+        }
 
-        RehydrationResult afterCreate = (await reader.RehydrateAsync(Identity, snapshot: null, cancellationToken)).ShouldNotBeNull();
-        var illegalComplete = new CompleteWorkItem(Tenant, Item);
-        DomainResult rejectionResult = await ProcessAsync(illegalComplete, "01ARZ3NDEKTSV4RRFFQ69G5FB3", afterCreate);
+        WorkItemStatus from = suspendParent ? WorkItemStatus.InProgress : WorkItemStatus.Created;
+        long beforeRejection = suspendParent ? 3 : 1;
+        var child = new WorkItemId("child-midstream-obligation");
+        (object Command, IRejectionEvent Expected) rejection = rejectionKind switch
+        {
+            "invalid-transition" => (new CompleteWorkItem(Tenant, Item), new WorkItemTransitionRejected(Tenant, Item, from, "Complete")),
+            "over-limit-obligation" => (new SpawnChild(Tenant, Item, child, OversizedObligation(), SuspendParentUntilChildCompletes: suspendParent),
+                new WorkItemTransitionRejected(Tenant, Item, from, nameof(SpawnChild))),
+            "missing-obligation" => (new SpawnChild(Tenant, Item, child, "\t\r\n", SuspendParentUntilChildCompletes: suspendParent),
+                new WorkItemCannotBeCreatedWithoutObligation(Tenant, child)),
+            _ => throw new ArgumentOutOfRangeException(nameof(rejectionKind)),
+        };
+
+        var (rejectedCommand, expectedRejection) = rejection;
+        const string rejectedMessageId = "01ARZ3NDEKTSV4RRFFQ69G5FB3";
+        DomainResult rejectionResult = await CommitNextAsync(rejectedCommand, rejectedMessageId).ConfigureAwait(true);
         rejectionResult.IsRejection.ShouldBeTrue();
-        WorkItemTransitionRejected expectedRejection = rejectionResult.Events.Single()
-            .ShouldBeOfType<WorkItemTransitionRejected>();
-        await CommitAsync(
-            stateManager,
-            persister,
-            illegalComplete,
-            "01ARZ3NDEKTSV4RRFFQ69G5FB3",
-            rejectionResult,
-            cancellationToken);
+        rejectionResult.Events.ShouldHaveSingleItem().ShouldBe(expectedRejection);
 
-        RehydrationResult afterRejection = (await reader.RehydrateAsync(Identity, snapshot: null, cancellationToken)).ShouldNotBeNull();
-        var assign = new AssignWorkItem(Tenant, Item, WorkItemV1Catalog.Binding);
-        DomainResult assignResult = await ProcessAsync(assign, "01ARZ3NDEKTSV4RRFFQ69G5FB4", afterRejection);
-        assignResult.Events.Single().ShouldBeOfType<WorkItemAssigned>().Sequence.ShouldBe(2);
-        await CommitAsync(stateManager, persister, assign, "01ARZ3NDEKTSV4RRFFQ69G5FB4", assignResult, cancellationToken);
+        // The next successful act gets the next Works ordinal, despite the rejection envelope.
+        bool assignAfterRejection = rejectionKind == "invalid-transition";
+        object nextCommand = assignAfterRejection
+            ? new AssignWorkItem(Tenant, Item, WorkItemV1Catalog.Binding)
+            : new SpawnChild(Tenant, Item, child, paddedChildObligation);
+        WorkItemStatus finalStatus = assignAfterRejection ? WorkItemStatus.Assigned : from;
+        DomainResult accepted = await CommitNextAsync(nextCommand, "01ARZ3NDEKTSV4RRFFQ69G5FB4").ConfigureAwait(true);
+        accepted.IsSuccess.ShouldBeTrue();
+        if (assignAfterRejection)
+        {
+            accepted.Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemAssigned>().Sequence.ShouldBe(beforeRejection + 1);
+        }
+        else
+        {
+            accepted.Events.ShouldHaveSingleItem().ShouldBeOfType<ChildSpawned>().Sequence.ShouldBe(beforeRejection + 1);
+        }
 
         RehydrationResult committed = (await reader.RehydrateAsync(Identity, snapshot: null, cancellationToken)).ShouldNotBeNull();
-        committed.Events.Select(static envelope => envelope.SequenceNumber).ShouldBe([1L, 2L, 3L]);
+        long[] envelopePositions = [.. Enumerable.Range(1, (int)beforeRejection + 2).Select(position => (long)position)];
+        committed.Events.Select(static envelope => envelope.SequenceNumber).ShouldBe(envelopePositions);
+        int rejectionIndex = (int)beforeRejection;
+        StoredEventEnvelope persistedRejection = committed.Events[rejectionIndex];
+        persistedRejection.EventTypeName.ShouldContain(expectedRejection.GetType().Name);
+        persistedRejection.Payload.ShouldBe(JsonSerializer.SerializeToUtf8Bytes(expectedRejection, expectedRejection.GetType()));
         JsonSerializer.Deserialize<WorkItemCreated>(committed.Events[0].Payload, JsonOptions)
-            .ShouldNotBeNull().Sequence.ShouldBe(1);
-        committed.Events[1].EventTypeName.ShouldContain(nameof(WorkItemTransitionRejected));
-        WorkItemTransitionRejected persistedRejection = JsonSerializer
-            .Deserialize<WorkItemTransitionRejected>(committed.Events[1].Payload, JsonOptions)
-            .ShouldNotBeNull();
-        persistedRejection.ShouldBe(expectedRejection);
-        persistedRejection.FromStatus.ShouldBe(expectedRejection.FromStatus);
-        persistedRejection.AttemptedAct.ShouldBe(expectedRejection.AttemptedAct);
-        JsonSerializer.Deserialize<WorkItemAssigned>(committed.Events[2].Payload, JsonOptions)
-            .ShouldNotBeNull().Sequence.ShouldBe(2);
+            .ShouldNotBeNull().Obligation.Description.ShouldBe(paddedParentObligation);
+        if (assignAfterRejection)
+        {
+            JsonSerializer.Deserialize<WorkItemAssigned>(committed.Events[^1].Payload, JsonOptions)
+                .ShouldNotBeNull().Sequence.ShouldBe(beforeRejection + 1);
+        }
+        else
+        {
+            ChildSpawned persistedSpawn = JsonSerializer.Deserialize<ChildSpawned>(committed.Events[^1].Payload, JsonOptions)
+                .ShouldNotBeNull();
+            persistedSpawn.Sequence.ShouldBe(beforeRejection + 1);
+            persistedSpawn.Obligation.Description.ShouldBe(paddedChildObligation);
+        }
 
         AggregateReconstructionResult replay = Replay(committed, includeTimeline: true);
+        replay.Status.ShouldBe(AggregateReconstructionStatus.Succeeded);
         IReadOnlyList<AggregateReconstructionTimelineEntry> timeline = replay.Timeline.ShouldNotBeNull();
-        timeline.Select(static entry => entry.SequenceNumber).ShouldBe([1L, 2L, 3L]);
-        AssertState(timeline[0].StateJson, WorkItemStatus.Created, expectedPayloadOrdinal: 1);
-        AssertState(timeline[1].StateJson, WorkItemStatus.Created, expectedPayloadOrdinal: 1);
-        AssertState(timeline[2].StateJson, WorkItemStatus.Assigned, expectedPayloadOrdinal: 2);
+        timeline.Select(static entry => entry.SequenceNumber).ShouldBe(envelopePositions);
+        AssertState(timeline[rejectionIndex - 1].StateJson, from, expectedPayloadOrdinal: beforeRejection);
+        AssertState(timeline[rejectionIndex].StateJson, from, expectedPayloadOrdinal: beforeRejection);
+        timeline[rejectionIndex].StateJson.ShouldBe(timeline[rejectionIndex - 1].StateJson);
+        AssertState(timeline[^1].StateJson, finalStatus, expectedPayloadOrdinal: beforeRejection + 1);
+        AssertState(replay.StateJson, finalStatus, expectedPayloadOrdinal: beforeRejection + 1, expectedObligation: paddedParentObligation);
+        AssertNoPersistedObligation(stateManager, CommandFor(rejectedCommand, rejectedMessageId), persistedRejection, replay);
+
+        async Task<DomainResult> CommitNextAsync(object command, string messageId)
+        {
+            RehydrationResult? currentStream = await reader.RehydrateAsync(Identity, snapshot: null, cancellationToken)
+                .ConfigureAwait(false);
+            DomainResult result = await ProcessAsync(command, messageId, currentStream).ConfigureAwait(false);
+            await CommitAsync(stateManager, persister, command, messageId, result, cancellationToken).ConfigureAwait(false);
+            return result;
+        }
+    }
+
+    private static void AssertNoPersistedObligation(
+        InMemoryStateManager store,
+        CommandEnvelope rejectedCommand,
+        StoredEventEnvelope persistedRejection,
+        AggregateReconstructionResult replay)
+    {
+        using JsonDocument payload = JsonDocument.Parse(persistedRejection.Payload);
+        string encodedCommand = Convert.ToBase64String(rejectedCommand.Payload);
+        using JsonDocument command = JsonDocument.Parse(rejectedCommand.Payload);
+        string? encodedObligation = command.RootElement.TryGetProperty(nameof(CreateWorkItem.Obligation), out JsonElement obligation)
+            && obligation.ValueKind == JsonValueKind.String
+            && obligation.GetString() is { } text
+            && WorkItemObligationPolicy.ExceedsMaxLength(text)
+            ? Convert.ToBase64String(Encoding.UTF8.GetBytes(text))
+            : null;
+        AssertBounded(payload.RootElement.GetRawText());
+        AssertBounded(JsonSerializer.Serialize(persistedRejection, JsonOptions));
+        AssertBounded(replay.StateJson);
+        foreach (AggregateReconstructionTimelineEntry entry in replay.Timeline.ShouldNotBeNull())
+        {
+            AssertBounded(entry.StateJson);
+        }
+
+        foreach (var (key, value) in store.CommittedState)
+        {
+            AssertBounded(key);
+            AssertBounded(JsonSerializer.Serialize(value, value.GetType(), JsonOptions));
+        }
+
+        void AssertBounded(string? json)
+        {
+            json?.ShouldNotContain(OversizedObligationSentinel, Case.Insensitive);
+            json?.ShouldNotContain(encodedCommand, Case.Sensitive);
+            if (encodedObligation is not null)
+            {
+                json?.ShouldNotContain(encodedObligation, Case.Sensitive);
+            }
+        }
     }
 
     [Fact]
@@ -386,6 +483,7 @@ public sealed class EnvelopeCanonicalSequencingTests
         => rejectionLedgerName switch
         {
             "missing-obligation" => new CreateWorkItem(Tenant, Item, Obligation: null),
+            "over-limit-obligation" => new CreateWorkItem(Tenant, Item, OversizedObligation()),
             "cross-tenant-parent" => new CreateWorkItem(
                 Tenant,
                 Item,
@@ -401,6 +499,9 @@ public sealed class EnvelopeCanonicalSequencingTests
             case "missing-obligation":
                 _ = rejection.ShouldBeOfType<WorkItemCannotBeCreatedWithoutObligation>();
                 break;
+            case "over-limit-obligation":
+                rejection.ShouldBe(new WorkItemTransitionRejected(Tenant, Item, WorkItemStatus.Unknown, nameof(CreateWorkItem)));
+                break;
             case "cross-tenant-parent":
                 WorkItemCannotReferenceParentFromAnotherTenant crossTenant =
                     rejection.ShouldBeOfType<WorkItemCannotReferenceParentFromAnotherTenant>();
@@ -411,6 +512,12 @@ public sealed class EnvelopeCanonicalSequencingTests
                 throw new ArgumentOutOfRangeException(nameof(rejectionLedgerName), rejectionLedgerName, "Unknown rejection ledger name.");
         }
     }
+
+    private static string PaddedBoundaryObligation(char content)
+        => "\t " + new string(content, WorkItemObligationPolicy.MaxTrimmedLength) + " \r\n";
+
+    private static string OversizedObligation()
+        => OversizedObligationSentinel + new string('x', WorkItemObligationPolicy.MaxTrimmedLength + 1 - OversizedObligationSentinel.Length);
 
     private static CommandEnvelope CommandFor(object command, string messageId)
     {
@@ -568,11 +675,16 @@ public sealed class EnvelopeCanonicalSequencingTests
         document.RootElement.GetProperty("sequence").GetInt64().ShouldBe(0);
     }
 
-    private static void AssertState(string? stateJson, WorkItemStatus expectedStatus, long expectedPayloadOrdinal)
+    private static void AssertState(
+        string? stateJson, WorkItemStatus expectedStatus, long expectedPayloadOrdinal, string? expectedObligation = null)
     {
         using JsonDocument document = JsonDocument.Parse(stateJson.ShouldNotBeNull());
         document.RootElement.GetProperty("status").GetString().ShouldBe(expectedStatus.ToString());
         document.RootElement.GetProperty("sequence").GetInt64().ShouldBe(expectedPayloadOrdinal);
+        if (expectedObligation is not null)
+        {
+            document.RootElement.GetProperty("obligation").GetProperty("description").GetString().ShouldBe(expectedObligation);
+        }
     }
 
 }

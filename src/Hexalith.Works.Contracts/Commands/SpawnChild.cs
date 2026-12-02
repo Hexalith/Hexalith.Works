@@ -15,6 +15,17 @@ namespace Hexalith.Works.Contracts.Commands;
 /// <c>WorkTreeDepthPolicy.DefaultMaxDepth</c> (32) / root-depth (1); the literals are duplicated here
 /// because Contracts must not depend on the Server-side policy constant, and must stay in sync with it.
 /// </summary>
+/// <remarks>
+/// <paramref name="Obligation"/> is the Raw Act stored verbatim on success.
+/// After the lifecycle check, and before validating <paramref name="InitialEffort"/>
+/// or the work tree, admission requires a trimmed length between
+/// <see cref="WorkItemObligationPolicy.MinTrimmedLength"/> and
+/// <see cref="WorkItemObligationPolicy.MaxTrimmedLength"/> UTF-16 code units, inclusive.
+/// Blank input returns <see cref="Events.Rejections.WorkItemCannotBeCreatedWithoutObligation"/>
+/// with <paramref name="ChildWorkItemId"/>. Over-limit input returns <see cref="Events.Rejections.WorkItemTransitionRejected"/>
+/// with <paramref name="WorkItemId"/> and <c>SpawnChild</c> as the attempted act.
+/// Neither rejection includes the submitted obligation text.
+/// </remarks>
 [PolymorphicSerialization]
 public sealed partial record SpawnChild(
     TenantId TenantId,

@@ -27,9 +27,16 @@ public sealed class RuntimeAdapterGovernanceTests
 {
     private const string RunnableHost = "Hexalith.Works";
 
+    // Scan C# string bodies, not object/with initializers or comments. Text preceding a
+    // placeholder (including "new") remains part of the template and cannot hide the name.
+    private static readonly Regex _sourceString = new(
+        """
+        //[^\r\n]*|/\*[\s\S]*?\*/|'(?:\\.|[^'\\\r\n])'|(?<delimiter>"{3,})(?<text>[\s\S]*?)\k<delimiter>|@"(?<text>(?:""|[^"])*)"|"(?<text>(?:\\.|[^"\\\r\n])*)"
+        """);
+
     // Paired braces escape a literal brace. An odd run can still enclose a placeholder.
     private static readonly Regex _logPlaceholder = new(
-        @"(?<!\{)(?:\{\{)*(?<placeholder>\{[@$]?(?<name>[A-Za-z_]\w*(?:[.-]\w+)*)(?:,[ \t]*-?\d+)?(?::[^{}\r\n]*)?\})(?:\}\})*(?!\})");
+        @"(?<!\{)(?:\{\{)*(?<placeholder>\{[@$]?(?<name>[^{}:,""\r\n]+)(?:,\s*[+-]?[0-9]+\s*)?(?::[^{}\r\n]*)?\})(?:\}\})*(?!\})");
 
     // Match note names within each segment, including compounds such as ProgressNoteValue.
     // NotEligible and NotEnabled are boolean metadata whose spelling also contains "note".
@@ -756,6 +763,9 @@ public sealed class RuntimeAdapterGovernanceTests
     [InlineData("{@Note}", true)]
     [InlineData("{$note}", true)]
     [InlineData("{ActNoteText,-12:format}", true)]
+    [InlineData("{ActNote,+12}", true)]
+    [InlineData("{ActNote, -12 }", true)]
+    [InlineData("Recorded new {ActNote}", true)]
     [InlineData("{notecontent}", true)]
     [InlineData("{actnotevalue}", true)]
     [InlineData("{act_note_text}", true)]
@@ -768,24 +778,38 @@ public sealed class RuntimeAdapterGovernanceTests
     [InlineData("{NotEligible}", false)]
     [InlineData("{noteligible}", false)]
     [InlineData("{notenabled}", false)]
+    [InlineData("{NotEnabled }", false)]
+    [InlineData("{NotEligible }", false)]
     [InlineData("{status.NotEnabled}", false)]
     [InlineData("{noteligible.Note}", true)]
-    [InlineData("new { Notes = value }", false)]
-    [InlineData("""{"Note":"value"}""", false)]
     [InlineData("{{Note}}", false)]
     [InlineData("{{{Note}}}", true)]
     public void NoteLoggingGuardMatchesStructuredPlaceholderNames(string source, bool expectedMatch)
-        => FindNoteLogPlaceholders(source).Any().ShouldBe(expectedMatch);
+        => FindNoteLogPlaceholders(AsSourceString(source)).Any().ShouldBe(expectedMatch);
 
     private static IEnumerable<string> FindNoteLogPlaceholders(string source)
-        => _logPlaceholder.Matches(source)
-            .Where(match => _notePlaceholderName.IsMatch(match.Groups["name"].Value))
+        => FindLogPlaceholders(source)
+            .Where(match => _notePlaceholderName.IsMatch(match.Groups["name"].Value.Trim()))
             .Select(match => match.Groups["placeholder"].Value);
 
     /// <summary>Exercises the template shapes used by the source-level obligation logging guard.</summary>
     [Theory]
     [InlineData("{Obligation}", true)]
     [InlineData("{ChildObligation}", true)]
+    [InlineData("{Obligation }", true)]
+    [InlineData("{ Obligation}", true)]
+    [InlineData("{1Obligation}", true)]
+    [InlineData("{ÉchéanceObligation}", true)]
+    [InlineData("{Obligation=Raw}", true)]
+    [InlineData("{Obligation Text}", true)]
+    [InlineData("{Child Obligation}", true)]
+    [InlineData("{Obligation/Raw}", true)]
+    [InlineData("{@Child Obligation/Raw, -12:format}", true)]
+    [InlineData("{Obligation,+12}", true)]
+    [InlineData("{Obligation, -12 }", true)]
+    [InlineData("Rejected new {Obligation}", true)]
+    [InlineData("{{Obligation Text}}", false)]
+    [InlineData("{{{Obligation/Raw}}}", true)]
     [InlineData("{@Obligation}", true)]
     [InlineData("{$obligation}", true)]
     [InlineData("{ObligationDescription,-12:format}", true)]
@@ -795,17 +819,46 @@ public sealed class RuntimeAdapterGovernanceTests
     [InlineData("{child-obligation}", true)]
     [InlineData("{@command.Child-Obligation,-12:format}", true)]
     [InlineData("{WorkItemId}", false)]
-    [InlineData("new { Obligation = value }", false)]
-    [InlineData("""{"Obligation":"value"}""", false)]
     [InlineData("{{Obligation}}", false)]
     [InlineData("{{{Obligation}}}", true)]
     public void ObligationLoggingGuardMatchesStructuredPlaceholderNames(string source, bool expectedMatch)
-        => FindObligationLogPlaceholders(source).Any().ShouldBe(expectedMatch);
+        => FindObligationLogPlaceholders(AsSourceString(source)).Any().ShouldBe(expectedMatch);
 
     private static IEnumerable<string> FindObligationLogPlaceholders(string source)
-        => _logPlaceholder.Matches(source)
+        => FindLogPlaceholders(source)
             .Where(match => _obligationPlaceholderName.IsMatch(match.Groups["name"].Value))
             .Select(match => match.Groups["placeholder"].Value);
+
+    /// <summary>Source code and comments may mention these names without logging them.</summary>
+    [Theory]
+    [InlineData("var args = new { Obligation = value, Notes = note };")]
+    [InlineData("var args = new Report { Obligation = value, Notes = note };")]
+    [InlineData("var copy = report with { Obligation = value, Notes = note };")]
+    [InlineData("// logger.LogWarning(\"Rejected new {Obligation} with {ActNote}\");")]
+    [InlineData("/* logger.LogWarning(\"Rejected new {Obligation} with {ActNote}\"); */")]
+    [InlineData("var json = \"{\\\"Obligation\\\":\\\"value\\\",\\\"Note\\\":\\\"value\\\"}\";")]
+    public void PayloadLoggingGuardIgnoresNonTemplateSource(string source)
+    {
+        FindNoteLogPlaceholders(source).ShouldBeEmpty();
+        FindObligationLogPlaceholders(source).ShouldBeEmpty();
+    }
+
+    /// <summary>Verbatim and raw C# strings also carry structured log templates.</summary>
+    [Theory]
+    [InlineData("logger.LogWarning(@\"Rejected new {Obligation,+12} with {ActNote, -12 }\");")]
+    [InlineData("logger.LogWarning(\"\"\"Rejected new {Obligation,+12} with {ActNote, -12 }\"\"\");")]
+    public void PayloadLoggingGuardScansAlternativeStringLiterals(string source)
+    {
+        FindObligationLogPlaceholders(source).ShouldHaveSingleItem();
+        FindNoteLogPlaceholders(source).ShouldHaveSingleItem();
+    }
+
+    private static IEnumerable<Match> FindLogPlaceholders(string source)
+        => _sourceString.Matches(source)
+            .Where(match => match.Groups["text"].Success)
+            .SelectMany(match => _logPlaceholder.Matches(match.Groups["text"].Value));
+
+    private static string AsSourceString(string template) => "\"" + template + "\"";
 
     [Fact]
     public void P0_AllNoteBearingCommandsArePinnedAndEnforceWorkItemActNotePolicy()
@@ -941,7 +994,13 @@ public sealed class RuntimeAdapterGovernanceTests
 
         string root = RepositoryRoot.Locate();
         string aggregateSource = File.ReadAllText(Path.Combine(root, "src", "Hexalith.Works.Server", "Aggregates", "WorkItemAggregate.cs"));
-        aggregateSource.ShouldContain(nameof(WorkItemObligationPolicy), Case.Sensitive, "WorkItemAggregate must enforce the shared WorkItemObligationPolicy.");
+        foreach (Type commandType in obligationBearingCommands)
+        {
+            Match handler = Regex.Match(aggregateSource, $@"(?ms)^    public static DomainResult Handle\({commandType.Name}\b.*?^    \}}");
+            handler.Success.ShouldBeTrue($"Expected to find the WorkItemAggregate handler for {commandType.Name}.");
+            handler.Value.ShouldContain("WorkItemObligationPolicy.IsBlank(command.Obligation)", Case.Sensitive);
+            handler.Value.ShouldContain("WorkItemObligationPolicy.ExceedsMaxLength(command.Obligation)", Case.Sensitive);
+        }
 
         TenantId tenant = new("tenant-alpha");
         WorkItemId item = new("work-obligation-guard");

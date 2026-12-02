@@ -88,6 +88,7 @@ public sealed class SchemaEvolutionGoldenCorpusTests
             {
                 Obligation obligation => obligation.Description,
                 string text => text,
+                null when property.PropertyType == typeof(string) || property.PropertyType == typeof(Obligation) => null,
                 _ => throw new InvalidOperationException($"Unexpected obligation property type '{property.PropertyType.FullName}' on '{contractName}'."),
             };
 

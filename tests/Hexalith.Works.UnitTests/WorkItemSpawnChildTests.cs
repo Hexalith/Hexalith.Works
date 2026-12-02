@@ -321,6 +321,7 @@ public sealed class WorkItemSpawnChildTests
     public void SpawnChild_with_overlong_whitespace_only_obligation_returns_missing_obligation_rejection_for_the_child()
     {
         WorkItemState state = WorkItemStateBuilder.InStatus(WorkItemStatus.Created, Tenant, Parent);
+        long sequenceBefore = state.Sequence;
         string whitespaceOnly = new(' ', WorkItemObligationPolicy.MaxTrimmedLength + 1);
 
         DomainResult result = WorkItemAggregate.Handle(SpawnCommand() with { Obligation = whitespaceOnly }, state);
@@ -330,6 +331,11 @@ public sealed class WorkItemSpawnChildTests
             .ShouldBeOfType<WorkItemCannotBeCreatedWithoutObligation>();
         rejection.TenantId.ShouldBe(Tenant);
         rejection.WorkItemId.ShouldBe(Child);
+        state.Apply(rejection);
+        state.Status.ShouldBe(WorkItemStatus.Created);
+        state.Sequence.ShouldBe(sequenceBefore);
+        state.SpawnedChildWorkItemIds.ShouldBeEmpty();
+        state.AwaitConditions.ShouldBeEmpty();
     }
 
     [Theory]
@@ -412,6 +418,35 @@ public sealed class WorkItemSpawnChildTests
         accepted.Events.ShouldHaveSingleItem().ShouldBeOfType<ChildSpawned>().Sequence.ShouldBe(sequenceBefore + 1);
     }
 
+    [Theory]
+    [InlineData(WorkItemStatus.Assigned)]
+    [InlineData(WorkItemStatus.Queued)]
+    [InlineData(WorkItemStatus.Suspended)]
+    public void SpawnChild_rejects_over_limit_obligation_from_other_eligible_statuses(WorkItemStatus status)
+    {
+        WorkItemState state = WorkItemStateBuilder.InStatus(status, Tenant, Parent, Binding);
+        long sequenceBefore = state.Sequence;
+        AwaitCondition[] awaitConditions = [.. state.AwaitConditions];
+        const string sentinel = "ELIGIBLE-SPAWN-OVERLIMIT-SECRET";
+        string oversized = sentinel + new string('x', WorkItemObligationPolicy.MaxTrimmedLength + 1 - sentinel.Length);
+
+        SpawnChild accepted = SpawnCommand();
+        DomainResult result = WorkItemAggregate.Handle(accepted with { Obligation = oversized }, state);
+
+        result.IsRejection.ShouldBeTrue();
+        WorkItemTransitionRejected rejection = result.Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemTransitionRejected>();
+        rejection.ShouldBe(new WorkItemTransitionRejected(Tenant, Parent, status, nameof(SpawnChild)));
+        JsonSerializer.Serialize(rejection).ShouldNotContain(sentinel, Case.Insensitive);
+        state.Apply(rejection);
+        state.Status.ShouldBe(status);
+        state.Sequence.ShouldBe(sequenceBefore);
+        state.SpawnedChildWorkItemIds.ShouldBeEmpty();
+        state.AwaitConditions.ShouldBe(awaitConditions);
+
+        WorkItemAggregate.Handle(accepted, state).Events.ShouldHaveSingleItem()
+            .ShouldBeOfType<ChildSpawned>().Sequence.ShouldBe(sequenceBefore + 1);
+    }
+
     [Fact]
     public void SpawnChild_over_limit_obligation_at_max_sequence_returns_rejection_without_overflow()
     {
@@ -442,6 +477,9 @@ public sealed class WorkItemSpawnChildTests
             ? null
             : WorkItemStateBuilder.InStatus(status, Tenant, Parent, Binding);
 
+        long sequenceBefore = state?.Sequence ?? 0;
+        Obligation? obligationBefore = state?.Obligation;
+
         DomainResult result = WorkItemAggregate.Handle(
             SpawnCommand(suspendParentUntilChildCompletes: suspendParent) with { Obligation = obligation },
             state);
@@ -453,6 +491,14 @@ public sealed class WorkItemSpawnChildTests
         rejection.WorkItemId.ShouldBe(Parent);
         rejection.FromStatus.ShouldBe(status);
         rejection.AttemptedAct.ShouldBe(nameof(SpawnChild));
+        if (state is not null)
+        {
+            state.Apply(rejection);
+            state.Status.ShouldBe(status);
+            state.Sequence.ShouldBe(sequenceBefore);
+            state.Obligation.ShouldBe(obligationBefore);
+            state.SpawnedChildWorkItemIds.ShouldBeEmpty();
+        }
     }
 
     [Theory]
@@ -465,6 +511,7 @@ public sealed class WorkItemSpawnChildTests
             ? null
             : WorkItemStateBuilder.InStatus(status, Tenant, Parent, Binding);
         long sequenceBefore = state?.Sequence ?? 0;
+        Obligation? obligationBefore = state?.Obligation;
         const string sentinel = "INELIGIBLE-SPAWN-OVERLIMIT-SECRET";
         string overLimit = sentinel + new string('z', WorkItemObligationPolicy.MaxTrimmedLength + 1 - sentinel.Length);
 
@@ -480,7 +527,14 @@ public sealed class WorkItemSpawnChildTests
         rejection.FromStatus.ShouldBe(status);
         rejection.AttemptedAct.ShouldBe(nameof(SpawnChild));
         JsonSerializer.Serialize(rejection).ShouldNotContain(sentinel, Case.Insensitive);
-        (state?.Sequence ?? 0).ShouldBe(sequenceBefore);
+        if (state is not null)
+        {
+            state.Apply(rejection);
+            state.Status.ShouldBe(status);
+            state.Sequence.ShouldBe(sequenceBefore);
+            state.Obligation.ShouldBe(obligationBefore);
+            state.SpawnedChildWorkItemIds.ShouldBeEmpty();
+        }
     }
 
     [Fact]

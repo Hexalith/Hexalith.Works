@@ -45,7 +45,17 @@ state — "not created") is **rejected** except `CreateWorkItem`, which transiti
 > Obligation → over-limit Obligation → `InitialEffort` → `WorkTreeAttachmentGuard`.
 > Rejected Obligations are never echoed in rejections, logs, diagnostics, or `ProblemDetails`.
 > Historical `WorkItemCreated` and `ChildSpawned` events carrying Obligations longer than 4,000
-> characters remain deserializable and replayable verbatim without rewriting streams.
+> characters remain deserializable and replayable verbatim without rewriting streams. Previous readers
+> can deserialize newly written padded Obligations and trim the surrounding whitespace when
+> reconstructing `Obligation.Description`. A snapshot taken by an older reader can retain that
+> trimmed value after rollback ends. Replay from the original events without that snapshot to recover
+> the recorded whitespace.
+> During a mixed-version rollout, older writers can still admit oversized Obligations and trim
+> surrounding whitespace from accepted input before storing it. Stop legacy spawning and finish
+> outstanding child creates that carry oversized Obligations before upgrading their write path.
+> An upgraded writer rejects such a new child create even if its parent already committed
+> `ChildSpawned`. The new admission and verbatim storage rules apply to all writes only after
+> every writer is upgraded.
 
 ## Lifecycle commands → events
 
