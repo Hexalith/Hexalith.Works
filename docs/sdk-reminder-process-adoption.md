@@ -109,17 +109,19 @@ SDK defaults for the other coupled settings remain finite: six supported retaine
 Works defaults `EventStore:Processes:MaxEventBytes` to **1.5 MiB** per serialized recovery envelope.
 This covers the default 1 MiB EventStore writer payload after Base64 encoding and stream metadata, including
 Obligations accepted with verbatim padding. An absent, empty, or whitespace-only override uses this
-default. Nonblank overrides still apply. The default profile can request two envelopes per process page:
-two near-writer-limit payloads occupy roughly 2.67 MiB after Base64 plus envelope metadata. They fit both
-the 4 MiB process page and the independent 4 MiB `Works:Recovery:MaxContextBytes` contextual ceiling.
-The contextual ceiling applies cumulatively across pages. Choose an envelope and page profile together
-when changing writer limits. A smaller page budget must still fit the configured envelope limit.
+default (matching `MaxEffectsPerEnvelope` and `SourceServiceQuantum`). Nonblank overrides still apply.
+The default profile can request two envelopes per process page: two near-writer-limit payloads occupy
+roughly 2.67 MiB after Base64 plus envelope metadata. They fit both the 4 MiB process page and the
+independent 4 MiB `Works:Recovery:MaxContextBytes` contextual ceiling. The contextual ceiling applies
+cumulatively across pages. Choose an envelope and page profile together when changing writer limits. A
+smaller page budget must still fit the configured envelope limit. Revalidate already quarantined process
+sources through the audited operator disposition route after correcting the relevant recovery limit.
 
 Shared projection replay also retains source history in `WorkItemRuntimeHistoryStore`. Its separate
-`MaxItemBytes` limit is 4 MiB of serialized history per aggregate, not 4 MiB per event or page.
-The same two envelopes fit it, but a longer stream can exceed it even when every individual event and
-process page fits. Revalidate already quarantined sources through the audited operator route after
-correcting the relevant limit.
+`MaxItemBytes` (4 MiB per aggregate) and `MaxTenantBytes` (16 MiB per tenant family) limits are fixed
+compile-time ceilings, not runtime-configurable settings. The same two envelopes fit `MaxItemBytes`, but
+a longer stream can exceed either ceiling even when every individual event and process page fits, throwing
+`SharedProjectionCapacityExceededException`. Process disposition cannot repair projection history capacity.
 
 Every Works contextual stream read has a cumulative **4 MiB retained encoded-envelope** budget and **500 ms whole-read deadline**, including all pages and decoding. `Works:Recovery:MaxContextBytes` accepts 1 KiB..16 MiB; `ContextReadTimeout` accepts 100 ms..30 seconds. This bounds cumulative retained encoded context before Works domain decoding; it is not a total transport or process heap limit. The actual SDK HTTP client separately caps each buffered response at 16 MiB by default, and that response plus its deserialized current page can materialize before Works checks retained allowance. Supported peak accounting therefore allows up to sixteen admitted contextual acquisitions, each with that independent response buffer/current-page allocation, retained context up to the configured allowance, decoded domain objects and bounded temporary encoded sizing. Discovery has its own sixteen slots and does not consume this contextual pool. Neither allowance is silently lowered for other SDK consumers or 4.14. Works checks raw variable-size fields against remaining retained allowance before temporary envelope sizing or domain decoding; every encoded envelope spends the cumulative retained budget before context is released. The SDK deadline's opt-in `ReadWithAdmissionAsync` bounds synchronous and non-cooperative gateway invocation with sixteen shared provider slots. Abandoned work retains its slot until actual completion; admission refusal remains retryable and cannot grow detached work without bound; SDK process translation additionally has one `OperationTimeout` for the complete relationship acquisition. Hosts must size both deadlines for their verified source population. Byte/page exhaustion and dependency outages remain retryable, then parked under SDK policy; foreign/undecodable or unsupported V1 metadata/payload evidence quarantines. A partial fold never reaches the pure translator or reminder scheduler.
 
@@ -140,10 +142,15 @@ and full HTTP responses fit the SDK transport buffer.
 Repeat with the longest per-item stream the deployment plans to support and the largest supported
 tenant projection family. Confirm that complete item replay across all pages fits
 `Works:Recovery:MaxContextBytes`, the configured aggregate page budget and read deadline, and the
-per-item projection history cap (4 MiB). Measure the total serialized retained histories in the
-tenant family against its separate 16 MiB cap. Verify projected rebuild and catch-up, verbatim
-replay, and recovery checkpoints reaching the committed heads. Passing a two-event page alone does
-not qualify cumulative limits. Record effective limits, byte counts and checkpoint positions only.
+per-item projection history cap (4 MiB). Because `WorksSourceStreamReader` requests up to 200 envelopes
+per contextual read page independently of the 2-envelope process page ratio, confirm the largest
+supported contextual read page also fits the 16 MiB SDK HTTP response buffer. Note also that EventStore's
+advisory folded-snapshot capture enforces a 1 MiB serialized state ceiling
+(`SnapshotManager.MaximumFoldedStateBytes`); streams whose folded `WorkItemState` exceeds 1 MiB skip
+advisory snapshots and replay from raw events on activation. Measure the total serialized retained
+histories in the tenant family against its separate 16 MiB cap. Verify projected rebuild and catch-up,
+verbatim replay, and recovery checkpoints reaching the committed heads. Passing a two-event page alone
+does not qualify cumulative limits. Record effective limits, byte counts and checkpoint positions only.
 If the deployment cannot demonstrate a supported workload within these limits, keep writers
 fenced. Do not rely on clamping, quarantine, or dropping padding to make the profile fit.
 
@@ -179,7 +186,10 @@ fleet rollback. Keep the affected write path fenced while qualifying the correct
    position 1 without a snapshot. Verify that the live writer's `Obligation.Description` equals the
    committed value verbatim, including leading and trailing whitespace, and that ordered child
    membership matches the committed spawn evidence at the replayed position. Verify that a
-   subsequent activation using a fresh snapshot, if one is emitted, preserves both. Record only the
+   subsequent activation using a fresh snapshot, if one is emitted, preserves both. Because
+   `WorkItemState.AwaitConditions` is currently getter-only (`DW-96`) and omitted on snapshot-only
+   activation, do not treat a fresh snapshot pass alone as qualifying snapshot-only resume for
+   `Suspended` items until `DW-96` is resolved. Record only the
    identity, positions and pass/fail evidence. Do not reopen traffic while any comparison fails or the
    live writer can still consume an unverified stale snapshot.
 

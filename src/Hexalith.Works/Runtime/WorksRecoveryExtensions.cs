@@ -32,6 +32,31 @@ public static class WorksRecoveryExtensions
         if (services.Contains(_processOptionsBinder))
             return services;
 
+        string? daprHttpEndpoint = configuration["DAPR_HTTP_ENDPOINT"];
+        string? baseAddress = configuration["EventStore:CommandGateway:BaseAddress"];
+        string address = !string.IsNullOrWhiteSpace(daprHttpEndpoint) ? daprHttpEndpoint
+            : !string.IsNullOrWhiteSpace(baseAddress) ? baseAddress : "http://eventstore";
+        if (!Uri.TryCreate(address, UriKind.Absolute, out Uri? gatewayBaseAddress))
+            throw new InvalidOperationException("Works requires an absolute EventStore gateway address.");
+
+        int firstProcessRegistration = services.Count;
+        _ = services.AddEventStoreProcesses<WorksProcessSourceCatalog, WorksProcessTranslator>();
+        bool binderReplaced = false;
+        // Keep the SDK runtime, validation, and change token registration. Replace only the
+        // binder added by this call, never a pre-existing options registration of unknown origin.
+        for (int i = firstProcessRegistration; i < services.Count; i++)
+        {
+            if (services[i].ServiceType == typeof(IConfigureOptions<EventStoreProcessOptions>))
+            {
+                services[i] = _processOptionsBinder;
+                binderReplaced = true;
+                break;
+            }
+        }
+
+        if (!binderReplaced)
+            throw new InvalidOperationException("Register Works recovery before EventStore processes so Works can install its recovery options.");
+
         _ = services.AddOptions<WorksRecoveryOptions>()
             .Bind(configuration.GetSection(WorksRecoveryOptions.SectionName))
             .Validate(static options => options.UseSdkRuntime, "Works requires SDK recovery.")
@@ -39,12 +64,6 @@ public static class WorksRecoveryExtensions
             .Validate(static options => options.MaxContextBytes is >= 1024 and <= 16 * 1024 * 1024, "MaxContextBytes must be 1 KiB..16 MiB.")
             .Validate(static options => options.ContextReadTimeout >= TimeSpan.FromMilliseconds(100) && options.ContextReadTimeout <= TimeSpan.FromSeconds(30), "ContextReadTimeout must be 100 ms..30 seconds.")
             .ValidateOnStart();
-        string? daprHttpEndpoint = configuration["DAPR_HTTP_ENDPOINT"];
-        string? baseAddress = configuration["EventStore:CommandGateway:BaseAddress"];
-        string address = !string.IsNullOrWhiteSpace(daprHttpEndpoint) ? daprHttpEndpoint
-            : !string.IsNullOrWhiteSpace(baseAddress) ? baseAddress : "http://eventstore";
-        if (!Uri.TryCreate(address, UriKind.Absolute, out Uri? gatewayBaseAddress))
-            throw new InvalidOperationException("Works requires an absolute EventStore gateway address.");
         IHttpClientBuilder gateway = services.AddEventStoreGatewayClient(options => options.BaseAddress = gatewayBaseAddress);
         if (!string.IsNullOrWhiteSpace(configuration["EventStore:Authentication:Authority"]))
             _ = gateway.AddEventStoreGatewayAuthorityTransport(configuration);
@@ -70,34 +89,31 @@ public static class WorksRecoveryExtensions
             options.Purposes[EffectKindCatalog.DateResume] = WorksEffectPurposes.ForKind(EffectKindCatalog.DateResume);
             options.Purposes[EffectKindCatalog.Expiry] = WorksEffectPurposes.ForKind(EffectKindCatalog.Expiry);
         });
-        int firstProcessRegistration = services.Count;
-        _ = services.AddEventStoreProcesses<WorksProcessSourceCatalog, WorksProcessTranslator>();
-        // Keep the SDK runtime, validation, and change token registration. Replace only the
-        // binder added by this call, never a pre-existing options registration of unknown origin.
-        for (int i = firstProcessRegistration; i < services.Count; i++)
-        {
-            if (services[i].ServiceType == typeof(IConfigureOptions<EventStoreProcessOptions>))
-            {
-                services[i] = _processOptionsBinder;
-                return services;
-            }
-        }
-
-        throw new InvalidOperationException("Register Works recovery before EventStore processes so Works can install its recovery options.");
+        return services;
     }
 
     private static void BindProcessOptions(EventStoreProcessOptions options, IConfiguration configuration)
     {
         const string envelopeLimit = nameof(EventStoreProcessOptions.MaxEventBytes);
+        const string effectsLimit = nameof(EventStoreProcessOptions.MaxEffectsPerEnvelope);
+        const string quantumLimit = nameof(EventStoreProcessOptions.SourceServiceQuantum);
         IConfigurationSection section = configuration.GetSection(EventStoreProcessOptions.SectionName);
-        string? configuredLimit = section[envelopeLimit];
-        if (configuredLimit is not null && string.IsNullOrWhiteSpace(configuredLimit))
+        string? configuredEnvelopeLimit = section[envelopeLimit];
+        string? configuredEffectsLimit = section[effectsLimit];
+        string? configuredQuantumLimit = section[quantumLimit];
+        bool filterEnvelopeLimit = configuredEnvelopeLimit is not null && string.IsNullOrWhiteSpace(configuredEnvelopeLimit);
+        bool filterEffectsLimit = configuredEffectsLimit is not null && string.IsNullOrWhiteSpace(configuredEffectsLimit);
+        bool filterQuantumLimit = configuredQuantumLimit is not null && string.IsNullOrWhiteSpace(configuredQuantumLimit);
+        if (filterEnvelopeLimit || filterEffectsLimit || filterQuantumLimit)
         {
             // Bind a local view of the effective section when necessary. Do not write to the
             // original configuration, its providers, or unrelated consumers of this setting.
             using var filtered = (ConfigurationRoot)new ConfigurationBuilder().AddInMemoryCollection(
                 section.AsEnumerable(makePathsRelative: true)
-                    .Where(static entry => !entry.Key.Equals(envelopeLimit, StringComparison.OrdinalIgnoreCase)))
+                    .Where(entry =>
+                        !(filterEnvelopeLimit && entry.Key.Equals(envelopeLimit, StringComparison.OrdinalIgnoreCase))
+                        && !(filterEffectsLimit && entry.Key.Equals(effectsLimit, StringComparison.OrdinalIgnoreCase))
+                        && !(filterQuantumLimit && entry.Key.Equals(quantumLimit, StringComparison.OrdinalIgnoreCase))))
                 .Build();
             filtered.Bind(options);
         }
@@ -107,9 +123,9 @@ public static class WorksRecoveryExtensions
         }
 
         // Works supports five direct children. The SDK validates the coupled limits.
-        if (section[nameof(EventStoreProcessOptions.MaxEffectsPerEnvelope)] is null) options.MaxEffectsPerEnvelope = 5;
-        if (section[nameof(EventStoreProcessOptions.SourceServiceQuantum)] is null) options.SourceServiceQuantum = TimeSpan.FromSeconds(15);
+        if (string.IsNullOrWhiteSpace(configuredEffectsLimit)) options.MaxEffectsPerEnvelope = 5;
+        if (string.IsNullOrWhiteSpace(configuredQuantumLimit)) options.SourceServiceQuantum = TimeSpan.FromSeconds(15);
         // Allow a 1 MiB writer payload after Base64 expansion and stream envelope metadata.
-        if (string.IsNullOrWhiteSpace(configuredLimit)) options.MaxEventBytes = 1536 * 1024;
+        if (string.IsNullOrWhiteSpace(configuredEnvelopeLimit)) options.MaxEventBytes = 1536 * 1024;
     }
 }

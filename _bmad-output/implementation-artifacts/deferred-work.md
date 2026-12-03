@@ -2654,11 +2654,27 @@ severity: medium
 reason: Pre-existing tests outside commit `c5dbb53` still reflect over `typeof(WorkItemCreated).Assembly.GetTypes()` using `GetProperty("Sequence") is not null` or omitting `!IsInterface` / `!ContainsGenericParameters`, which can diverge from `WorkItemDurableCatalog` if a rejection adds `Sequence` or a generic/interface `IEventPayload` helper is introduced.
 status: open
 
+### DW-99: Align `epics.md` Story 5.5 Acceptance Criteria with updated `FR2` wording
 
-- source_spec: `spec-5-5-enforce-the-obligation-bound-without-rewriting-history.md`
-  summary: Check the checked-in discriminator manifest against the embedded test copy.
-  evidence: Story 5.4's `AssertFrozenDiscriminators` can pass from a stale binary after `DiscriminatorGolden/Works.v1.txt` changes or is removed. Reuse the repository-root fixture verification pattern used for the byte-frozen JSON corpus.
+origin: Code review of Story 5.5 Group 1 (`spec-5-5-enforce-the-obligation-bound-without-rewriting-history.md`), 2026-12-03
+location: _bmad-output/planning-artifacts/epics.md:3134-3162
+severity: low
+reason: Pre-existing Story 5.5 Acceptance Criteria in `epics.md` still mention only `CreateWorkItem`/`WorkItemCreated` and "4,000 characters", whereas `FR2` (line 25) was updated to cover `CreateWorkItem`, `SpawnChild`, `WorkItemCreated`, `ChildSpawned`, and "UTF-16 code units".
+status: open
 
-- source_spec: `spec-5-5-enforce-the-obligation-bound-without-rewriting-history.md`
-  summary: Apply the shared durable-declaration predicate to the WhatsNextItem architecture assertion.
-  evidence: Story 5.4's targeted assertion checks the wire attribute only, while `DurableContractDiscovery.IsDurableDeclaration` also checks the event interface, polymorphic base, and explicit mapper.
+
+### DW-100: Check the checked-in discriminator manifest against the embedded test copy
+
+origin: Code review of Story 5.5 (`spec-5-5-enforce-the-obligation-bound-without-rewriting-history.md`), 2026-12-03
+location: tests/Hexalith.Works.IntegrationTests/WorkItemSerializationRegistrationTests.cs
+severity: low
+reason: Story 5.4's `AssertFrozenDiscriminators` can pass from a stale binary after `DiscriminatorGolden/Works.v1.txt` changes or is removed. Reuse the repository-root fixture verification pattern used for the byte-frozen JSON corpus.
+status: open
+
+### DW-101: Apply the shared durable-declaration predicate to the `WhatsNextItem` architecture assertion
+
+origin: Code review of Story 5.5 (`spec-5-5-enforce-the-obligation-bound-without-rewriting-history.md`), 2026-12-03
+location: tests/Hexalith.Works.ArchitectureTests/FitnessTests/ScaffoldGovernanceTests.cs
+severity: low
+reason: Story 5.4's targeted assertion checks the wire attribute only, while `DurableContractDiscovery.IsDurableDeclaration` also checks the event interface, polymorphic base, and explicit mapper.
+status: open

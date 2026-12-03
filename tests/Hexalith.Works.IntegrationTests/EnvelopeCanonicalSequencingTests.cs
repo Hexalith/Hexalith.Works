@@ -284,8 +284,10 @@ public sealed class EnvelopeCanonicalSequencingTests
         if (sdkFirst)
         {
             services.AddEventStoreProcesses<WorksProcessSourceCatalog, WorksProcessTranslator>();
+            int countBefore = services.Count;
             Should.Throw<InvalidOperationException>(() => services.AddWorksReminderAndCascadeRecovery(configuration))
                 .Message.ShouldContain("Register Works recovery before EventStore processes");
+            services.Count.ShouldBe(countBefore);
             return;
         }
 
@@ -294,6 +296,31 @@ public sealed class EnvelopeCanonicalSequencingTests
         using ServiceProvider provider = services.BuildServiceProvider();
         provider.GetServices<IConfigureOptions<EventStoreProcessOptions>>().ShouldHaveSingleItem();
         provider.GetRequiredService<IOptions<EventStoreProcessOptions>>().Value.MaxEventBytes.ShouldBe(1536 * 1024);
+    }
+
+    /// <summary>Empty or whitespace overrides on Works-defaulted process limits fall back to Works defaults without failing validation.</summary>
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("  ", "  ")]
+    [InlineData("", null)]
+    [InlineData(null, "")]
+    public void ProcessRecoveryTreatsBlankEffectsAndQuantumOverridesAsWorksDefaults(
+        string? configuredEffects, string? configuredQuantum)
+    {
+        using var configuration = new ConfigurationManager();
+        if (configuredEffects is not null)
+            configuration["EventStore:Processes:MaxEffectsPerEnvelope"] = configuredEffects;
+        if (configuredQuantum is not null)
+            configuration["EventStore:Processes:SourceServiceQuantum"] = configuredQuantum;
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(configuration);
+        services.AddWorksReminderAndCascadeRecovery(configuration);
+        using ServiceProvider provider = services.BuildServiceProvider();
+        EventStoreProcessOptions options = provider.GetRequiredService<IOptions<EventStoreProcessOptions>>().Value;
+        options.MaxEffectsPerEnvelope.ShouldBe(5);
+        options.SourceServiceQuantum.ShouldBe(TimeSpan.FromSeconds(15));
+        options.MaxEventBytes.ShouldBe(1536 * 1024);
     }
 
     /// <summary>A malformed nonblank override fails SDK options binding instead of silently using the default.</summary>

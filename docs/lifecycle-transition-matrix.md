@@ -44,8 +44,8 @@ state — "not created") is **rejected** except `CreateWorkItem`, which transiti
 > Exact guard precedence is: `WorkItemLifecycle` → `Expiry` (on `CreateWorkItem`) → blank
 > Obligation → over-limit Obligation → `InitialEffort` → `WorkTreeAttachmentGuard`.
 > Rejected Obligations are never echoed in rejections, logs, diagnostics, or `ProblemDetails`.
-> Historical `WorkItemCreated` and `ChildSpawned` events carrying Obligations longer than 4,000
-> characters remain deserializable and replayable verbatim without rewriting streams. Previous readers
+> Historical `WorkItemCreated` and `ChildSpawned` events carrying Obligations whose trimmed length
+> exceeds 4,000 UTF-16 code units remain deserializable and replayable verbatim without rewriting streams. Previous readers
 > can deserialize newly written padded Obligations and trim the surrounding whitespace when
 > reconstructing `Obligation.Description`. Use the [fleet rollback and snapshot recovery procedure](sdk-reminder-process-adoption.md#verification-and-rollback)
 > if retained streams with verbatim Obligations might have been snapshotted by an older reader.

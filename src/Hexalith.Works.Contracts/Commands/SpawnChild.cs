@@ -23,7 +23,7 @@ namespace Hexalith.Works.Contracts.Commands;
 /// <see cref="WorkItemObligationPolicy.MaxTrimmedLength"/> UTF-16 code units, inclusive.
 /// Blank input returns <see cref="Events.Rejections.WorkItemCannotBeCreatedWithoutObligation"/>
 /// with <paramref name="ChildWorkItemId"/>. Over-limit input returns <see cref="Events.Rejections.WorkItemTransitionRejected"/>
-/// with <paramref name="WorkItemId"/> and <c>SpawnChild</c> as the attempted act.
+/// with <paramref name="WorkItemId"/>, the parent's current live <see cref="WorkItemStatus"/> as <c>FromStatus</c>, and <c>SpawnChild</c> as the attempted act.
 /// Neither rejection includes the submitted obligation text.
 /// </remarks>
 [PolymorphicSerialization]
