@@ -2619,6 +2619,7 @@ location: src/Hexalith.Works.Contracts/ValueObjects/WorkItemObligationPolicy.cs:
 severity: medium
 reason: The domain checks trimmed length and persists accepted text verbatim. Check the host and Platform request-size limits alongside DW-90 to determine whether very large padding can reach persistence.
 status: open
+seen-again: 2026-12-03 (code review of spec-5-5-enforce-the-obligation-bound-without-rewriting-history.md)
 
 ### DW-95: Story 5.5 source verification blocked by the PolymorphicSerializations producer mismatch
 
