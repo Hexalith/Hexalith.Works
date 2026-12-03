@@ -590,7 +590,7 @@ public sealed class WorkItemCreateTests
     [InlineData(WorkItemStatus.Cancelled)]
     [InlineData(WorkItemStatus.Rejected)]
     [InlineData(WorkItemStatus.Expired)]
-    public void CreateWorkItem_ineligible_status_precedes_over_limit_obligation_without_echo(WorkItemStatus status)
+    public void CreateWorkItemWithIneligibleStatusAndOverLimitObligationRejectsWithoutEcho(WorkItemStatus status)
     {
         TenantId tenantId = new("tenant-alpha");
         WorkItemId workItemId = new("work-001");

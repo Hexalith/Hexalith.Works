@@ -25,9 +25,15 @@ using Hexalith.EventStore.Client.Projections;
 using Hexalith.EventStore.Contracts.Events;
 using Hexalith.EventStore.Contracts.Projections;
 using Hexalith.EventStore.Contracts.Queries;
+using Dapr.Client;
+
+using Hexalith.EventStore.Contracts.Identity;
 using Hexalith.EventStore.Contracts.Security;
 using Hexalith.EventStore.Contracts.Serialization;
+using Hexalith.EventStore.Server.DomainServices;
+using Hexalith.EventStore.Server.Events;
 using Hexalith.EventStore.ServiceDefaults.Authentication;
+using Hexalith.EventStore.ServiceDefaults.Routing;
 using Hexalith.EventStore.Testing.Fakes;
 using Hexalith.Parties.Client;
 using Hexalith.Parties.Contracts.Models;
@@ -55,6 +61,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
@@ -393,6 +400,57 @@ public sealed class WorksSdkProtectedHttpTests
             return await client.SendAsync(request, ct).ConfigureAwait(true);
         }
 
+    }
+
+    /// <summary>The real command invoker accepts and commits a near-writer-limit obligation without trimming it.</summary>
+    [Fact]
+    public async Task NearWriterLimitObligationPersistsVerbatimThroughProtectedInvokerAsync()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        await using WebApplication app = BuildProtectedHost(new InMemoryReadModelStore(), "http://127.0.0.1:8999");
+        await app.StartAsync(ct).ConfigureAwait(true);
+        string address = Address(app);
+        using HttpClient receiver = WorksHttpCatalogFixture.Client(app, address);
+        using var sidecar = new HttpClient(new WorksSdkHttpEvidenceHandler(async (message, token) =>
+        {
+            message.Method.ShouldBe(HttpMethod.Post);
+            message.RequestUri.ShouldNotBeNull().AbsolutePath.ShouldEndWith("/method/process");
+            // Relay the actual SDK request content to the isolated protected receiver.
+            using var forwarded = new HttpRequestMessage(HttpMethod.Post, "/process") { Content = message.Content };
+            forwarded.Headers.Add(DaprAppChannelToken.HeaderName, ChannelToken);
+            forwarded.Headers.Add(EventStoreWorkloadAuthenticationDefaults.AssertionHeaderName, Assertion("domain-service:process"));
+            return await receiver.SendAsync(forwarded, token).ConfigureAwait(false);
+        }));
+        IHttpClientFactory clients = Substitute.For<IHttpClientFactory>();
+        clients.CreateClient(Arg.Any<string>()).Returns(sidecar);
+        var options = new DomainServiceOptions();
+        using DaprClient dapr = new DaprClientBuilder().UseHttpEndpoint(address).Build();
+        var invoker = new DaprDomainServiceInvoker(app.Services.GetRequiredService<IRouteCatalogAuthority>(), dapr, clients,
+            Substitute.For<IDomainServiceResolver>(), Options.Create(options), TimeProvider.System, NullLogger<DaprDomainServiceInvoker>.Instance);
+
+        var tenant = new TenantId(Tenant);
+        var item = new WorkItemId("near-writer-obligation");
+        string obligation = new string(' ', options.MaxEventSizeBytes - 1024) + "Keep this verbatim ";
+        var command = new CreateWorkItem(tenant, item, obligation);
+        var envelope = new CommandEnvelope(Actor, Tenant, "work", item.Value, nameof(CreateWorkItem),
+            JsonSerializer.SerializeToUtf8Bytes(command), Actor, null, Actor, null);
+        DomainResult result = await invoker.InvokeAsync(envelope, currentState: null, ct).ConfigureAwait(true);
+        result.IsSuccess.ShouldBeTrue();
+        ISerializedEventPayload accepted = result.Events.ShouldHaveSingleItem().ShouldBeAssignableTo<ISerializedEventPayload>();
+        accepted.PayloadBytes.Length.ShouldBeInRange(options.MaxEventSizeBytes - 1024, options.MaxEventSizeBytes);
+
+        var store = new InMemoryStateManager();
+        var persister = new EventPersister(store, NullLogger<EventPersister>.Instance, new NoOpEventPayloadProtectionService());
+        var identity = new AggregateIdentity(Tenant, "work", item.Value);
+        await persister.PersistEventsAsync(identity, "work-item", envelope, result, "v1", ct).ConfigureAwait(true);
+        await store.SaveStateAsync(ct).ConfigureAwait(true);
+        var reader = new EventStreamReader(store, NullLogger<EventStreamReader>.Instance);
+        var committed = (await reader.RehydrateAsync(identity, snapshot: null, ct).ConfigureAwait(true)).ShouldNotBeNull();
+        byte[] payload = committed.Events.ShouldHaveSingleItem().Payload;
+        payload.AsSpan().SequenceEqual(accepted.PayloadBytes).ShouldBeTrue();
+        WorkItemCreated created = JsonSerializer.Deserialize<WorkItemCreated>(payload, EventStorePayloadSerialization.Options)
+            .ShouldNotBeNull();
+        string.Equals(created.Obligation.Description, obligation, StringComparison.Ordinal).ShouldBeTrue();
     }
 
     private static string UnicodeBoundaryObligation(string sentinel, int trimmedLength, bool leadingPadding)

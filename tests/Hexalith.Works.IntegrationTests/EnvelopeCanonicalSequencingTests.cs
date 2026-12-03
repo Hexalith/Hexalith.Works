@@ -271,6 +271,27 @@ public sealed class EnvelopeCanonicalSequencingTests
         fallback[key].ShouldBe("262144");
     }
 
+    /// <summary>The Works binder preserves the SDK change token when a blank override becomes explicit.</summary>
+    [Fact]
+    public void ProcessRecoveryRefreshesTheMonitoredEnvelopeLimitOnConfigurationReload()
+    {
+        const string key = "EventStore:Processes:MaxEventBytes";
+        using var configuration = (ConfigurationRoot)new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { [key] = " " })
+            .Build();
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(configuration);
+        services.AddWorksReminderAndCascadeRecovery(configuration);
+        using ServiceProvider provider = services.BuildServiceProvider();
+        var monitor = provider.GetRequiredService<IOptionsMonitor<EventStoreProcessOptions>>();
+        monitor.CurrentValue.MaxEventBytes.ShouldBe(1536 * 1024);
+
+        configuration[key] = "262144";
+        configuration.Reload();
+
+        monitor.CurrentValue.MaxEventBytes.ShouldBe(262144);
+    }
+
     /// <summary>Works requires ownership of the SDK binder and can be registered repeatedly.</summary>
     [Theory]
     [InlineData(true)]
@@ -321,6 +342,29 @@ public sealed class EnvelopeCanonicalSequencingTests
         options.MaxEffectsPerEnvelope.ShouldBe(5);
         options.SourceServiceQuantum.ShouldBe(TimeSpan.FromSeconds(15));
         options.MaxEventBytes.ShouldBe(1536 * 1024);
+    }
+
+    /// <summary>A blank setting receives its Works default without discarding explicit sibling limits.</summary>
+    [Theory]
+    [InlineData(" ", "4", "00:00:14.500", 1536 * 1024, 4, 14500)]
+    [InlineData("262144", "", "00:00:14.500", 262144, 5, 14500)]
+    [InlineData("262144", "4", " ", 262144, 4, 15000)]
+    public void ProcessRecoveryRetainsExplicitSiblingOverrides(
+        string envelopeBytes, string effects, string quantum, int expectedBytes, int expectedEffects, int expectedMilliseconds)
+    {
+        using var configuration = new ConfigurationManager();
+        configuration["EventStore:Processes:MaxEventBytes"] = envelopeBytes;
+        configuration["EventStore:Processes:MaxEffectsPerEnvelope"] = effects;
+        configuration["EventStore:Processes:SourceServiceQuantum"] = quantum;
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(configuration);
+        services.AddWorksReminderAndCascadeRecovery(configuration);
+        using ServiceProvider provider = services.BuildServiceProvider();
+
+        EventStoreProcessOptions options = provider.GetRequiredService<IOptions<EventStoreProcessOptions>>().Value;
+        options.MaxEventBytes.ShouldBe(expectedBytes);
+        options.MaxEffectsPerEnvelope.ShouldBe(expectedEffects);
+        options.SourceServiceQuantum.ShouldBe(TimeSpan.FromMilliseconds(expectedMilliseconds));
     }
 
     /// <summary>A malformed nonblank override fails SDK options binding instead of silently using the default.</summary>
@@ -583,8 +627,12 @@ public sealed class EnvelopeCanonicalSequencingTests
         bool assignAfterRejection = rejectionKind == "invalid-transition";
         object nextCommand = assignAfterRejection
             ? new AssignWorkItem(Tenant, Item, WorkItemV1Catalog.Binding)
-            : new SpawnChild(Tenant, Item, child, paddedChildObligation);
-        WorkItemStatus finalStatus = assignAfterRejection ? WorkItemStatus.Assigned : from;
+            : new SpawnChild(Tenant, Item, child, paddedChildObligation, SuspendParentUntilChildCompletes: suspendParent);
+        WorkItemStatus finalStatus = assignAfterRejection
+            ? WorkItemStatus.Assigned
+            : suspendParent ? WorkItemStatus.Suspended : from;
+        int acceptedCount = suspendParent ? 2 : 1;
+        long finalOrdinal = beforeRejection + acceptedCount;
         DomainResult accepted = await CommitNextAsync(nextCommand, "01ARZ3NDEKTSV4RRFFQ69G5FB4").ConfigureAwait(true);
         accepted.IsSuccess.ShouldBeTrue();
         if (assignAfterRejection)
@@ -593,11 +641,18 @@ public sealed class EnvelopeCanonicalSequencingTests
         }
         else
         {
-            accepted.Events.ShouldHaveSingleItem().ShouldBeOfType<ChildSpawned>().Sequence.ShouldBe(beforeRejection + 1);
+            accepted.Events.Count.ShouldBe(acceptedCount);
+            accepted.Events[0].ShouldBeOfType<ChildSpawned>().Sequence.ShouldBe(beforeRejection + 1);
+            if (suspendParent)
+            {
+                WorkItemSuspended suspension = accepted.Events[1].ShouldBeOfType<WorkItemSuspended>();
+                suspension.Sequence.ShouldBe(finalOrdinal);
+                suspension.AwaitConditions.ShouldBe([AwaitCondition.ChildCompleted(child)]);
+            }
         }
 
         RehydrationResult committed = (await reader.RehydrateAsync(Identity, snapshot: null, cancellationToken)).ShouldNotBeNull();
-        long[] envelopePositions = [.. Enumerable.Range(1, (int)beforeRejection + 2).Select(position => (long)position)];
+        long[] envelopePositions = [.. Enumerable.Range(1, (int)finalOrdinal + 1).Select(position => (long)position)];
         committed.Events.Select(static envelope => envelope.SequenceNumber).ShouldBe(envelopePositions);
         int rejectionIndex = (int)beforeRejection;
         StoredEventEnvelope persistedRejection = committed.Events[rejectionIndex];
@@ -612,10 +667,17 @@ public sealed class EnvelopeCanonicalSequencingTests
         }
         else
         {
-            ChildSpawned persistedSpawn = JsonSerializer.Deserialize<ChildSpawned>(committed.Events[^1].Payload, JsonOptions)
-                .ShouldNotBeNull();
+            ChildSpawned persistedSpawn = JsonSerializer.Deserialize<ChildSpawned>(
+                committed.Events[rejectionIndex + 1].Payload, JsonOptions).ShouldNotBeNull();
             persistedSpawn.Sequence.ShouldBe(beforeRejection + 1);
             persistedSpawn.Obligation.Description.ShouldBe(paddedChildObligation);
+            if (suspendParent)
+            {
+                WorkItemSuspended suspension = JsonSerializer.Deserialize<WorkItemSuspended>(committed.Events[^1].Payload, JsonOptions)
+                    .ShouldNotBeNull();
+                suspension.Sequence.ShouldBe(finalOrdinal);
+                suspension.AwaitConditions.ShouldBe([AwaitCondition.ChildCompleted(child)]);
+            }
         }
 
         AggregateReconstructionResult replay = Replay(committed, includeTimeline: true);
@@ -625,8 +687,14 @@ public sealed class EnvelopeCanonicalSequencingTests
         AssertState(timeline[rejectionIndex - 1].StateJson, from, expectedPayloadOrdinal: beforeRejection);
         AssertState(timeline[rejectionIndex].StateJson, from, expectedPayloadOrdinal: beforeRejection);
         timeline[rejectionIndex].StateJson.ShouldBe(timeline[rejectionIndex - 1].StateJson);
-        AssertState(timeline[^1].StateJson, finalStatus, expectedPayloadOrdinal: beforeRejection + 1);
-        AssertState(replay.StateJson, finalStatus, expectedPayloadOrdinal: beforeRejection + 1, expectedObligation: paddedParentObligation);
+        AssertState(timeline[^1].StateJson, finalStatus, expectedPayloadOrdinal: finalOrdinal);
+        AssertState(replay.StateJson, finalStatus, expectedPayloadOrdinal: finalOrdinal, expectedObligation: paddedParentObligation);
+        if (suspendParent)
+        {
+            using JsonDocument finalState = JsonDocument.Parse(replay.StateJson.ShouldNotBeNull());
+            finalState.RootElement.GetProperty("awaitConditions").Deserialize<AwaitCondition[]>(JsonOptions)
+                .ShouldNotBeNull().ShouldBe([AwaitCondition.ChildCompleted(child)]);
+        }
         AssertNoPersistedObligation(stateManager, CommandFor(rejectedCommand, rejectedMessageId), persistedRejection, replay);
 
         async Task<DomainResult> CommitNextAsync(object command, string messageId)

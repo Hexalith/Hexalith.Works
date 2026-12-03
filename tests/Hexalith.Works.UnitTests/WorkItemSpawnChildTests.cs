@@ -522,7 +522,7 @@ public sealed class WorkItemSpawnChildTests
     [InlineData(WorkItemStatus.Cancelled, false)]
     [InlineData(WorkItemStatus.Rejected, false)]
     [InlineData(WorkItemStatus.Expired, false)]
-    public void SpawnChild_ineligible_status_precedes_over_limit_obligation_without_echo(WorkItemStatus status, bool suspendParent)
+    public void SpawnChildWithIneligibleStatusAndOverLimitObligationRejectsWithoutEcho(WorkItemStatus status, bool suspendParent)
     {
         WorkItemState? state = status == WorkItemStatus.Unknown
             ? null
