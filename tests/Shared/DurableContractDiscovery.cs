@@ -19,10 +19,15 @@ internal static class DurableContractDiscovery
     internal static bool IsCommand(Type type)
         => !typeof(IEventPayload).IsAssignableFrom(type) && (HasWireAttribute(type) || type.IsSubclassOf(typeof(Polymorphic)));
 
-    /// <summary>Identifies declarations that belong in Contracts, including undecorated concrete payloads.</summary>
+    /// <summary>Identifies declarations that belong in Contracts, including non-concrete durable bases and manual mappers.</summary>
     internal static bool IsDurableDeclaration(Type type)
-        => HasWireAttribute(type) || (IsConcrete(type) &&
-            (typeof(IEventPayload).IsAssignableFrom(type) || type.IsSubclassOf(typeof(Polymorphic))));
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        return HasWireAttribute(type)
+            || typeof(IEventPayload).IsAssignableFrom(type)
+            || type.IsSubclassOf(typeof(Polymorphic))
+            || typeof(IPolymorphicSerializationMapper).IsAssignableFrom(type);
+    }
 
     /// <summary>Identifies a wire declaration on the type itself.</summary>
     internal static bool HasWireAttribute(Type type)

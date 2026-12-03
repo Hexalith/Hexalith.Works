@@ -76,7 +76,9 @@ public sealed class WorkItemSerializationRegistrationTests
     [InlineData(typeof(UncatalogedDurableCommand), "commands")]
     [InlineData(typeof(UncatalogedUndecoratedCommand), "commands")]
     [InlineData(typeof(UncatalogedDurableEvent), "success events")]
+    [InlineData(typeof(UncatalogedPolymorphicEvent), "success events")]
     [InlineData(typeof(UncatalogedDurableRejection), "rejections")]
+    [InlineData(typeof(UncatalogedPolymorphicRejection), "rejections")]
     public void NewContractWithoutASampleFailsCompleteness(Type newContract, string category)
     {
         ArgumentNullException.ThrowIfNull(newContract);

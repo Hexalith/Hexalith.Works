@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 
 using Hexalith.EventStore.Contracts.Results;
+using Hexalith.Works.ArchitectureTests.FitnessTests.Fixtures;
 using Hexalith.Works.Contracts;
 using Hexalith.Works.Contracts.Commands;
 using Hexalith.Works.Contracts.Events;
@@ -636,6 +637,9 @@ public sealed class RuntimeAdapterGovernanceTests
     [Fact]
     public void P0_RuntimeSubscriptionAndRecoveryRecordsDoNotExpandDurablePolymorphicCatalog()
     {
+        KernelDependencyPolicy.ReconcileSourceProjects(RepositoryRoot.Locate()).ShouldBeEmpty(
+            "Every source project must be deliberately classified before non-contract durable declarations are scanned.");
+
         Assembly[] nonContractAssemblies =
         [
             typeof(WorkItemEventStoreAggregate).Assembly,
@@ -654,6 +658,20 @@ public sealed class RuntimeAdapterGovernanceTests
 
         durableDeclarations.ShouldBeEmpty("Durable payload types may only be declared in Hexalith.Works.Contracts.");
     }
+
+    /// <summary>Verifies every positive and negative branch of the non-contract durable-declaration guard.</summary>
+    [Theory]
+    [InlineData(typeof(WireAttributedDeclarationFixture), true)]
+    [InlineData(typeof(AbstractWireAttributedDeclarationFixture), true)]
+    [InlineData(typeof(UndecoratedEventPayloadFixture), true)]
+    [InlineData(typeof(UndecoratedRejectionEventFixture), true)]
+    [InlineData(typeof(UndecoratedPolymorphicCommandFixture), true)]
+    [InlineData(typeof(AbstractEventPayloadFixture), true)]
+    [InlineData(typeof(AbstractPolymorphicFixture), true)]
+    [InlineData(typeof(ManualPolymorphicMapperFixture), true)]
+    [InlineData(typeof(PlainNonDurableRecordFixture), false)]
+    public void DurableDeclarationGuardIdentifiesWireAttributesPayloadsBasesAndMappers(Type candidate, bool expectedDurable)
+        => DurableContractDiscovery.IsDurableDeclaration(candidate).ShouldBe(expectedDurable);
 
 
 

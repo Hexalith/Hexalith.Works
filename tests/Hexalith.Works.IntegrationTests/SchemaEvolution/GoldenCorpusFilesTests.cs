@@ -169,6 +169,9 @@ public sealed class GoldenCorpusFilesTests
             string descendant = Directory.CreateDirectory(Path.Combine(checkout, "descendant")).FullName;
             string missingCorpus = CreateCheckout(Path.Combine(temporary.FullName, "missing-corpus"));
             Directory.Delete(Path.Combine(missingCorpus, "tests", "Hexalith.Works.IntegrationTests", "SchemaEvolution", "Golden"));
+            Should.Throw<DirectoryNotFoundException>(() => GoldenCorpusFiles.SourceDirectory("Golden", null, missingCorpus));
+            GoldenCorpusFiles.SourceDirectory("Golden", checkout, missingCorpus).ShouldBe(
+                Path.Combine(checkout, "tests", "Hexalith.Works.IntegrationTests", "SchemaEvolution", "Golden"));
             string[] invalidRoots = ["", "  ", temporary.FullName, descendant, Path.Combine(temporary.FullName, "missing"), missingCorpus];
             foreach (string invalidRoot in invalidRoots)
             {
@@ -197,14 +200,32 @@ public sealed class GoldenCorpusFilesTests
         start.Environment["WORKS_GOLDEN_SOURCE_ROOT"] = " ";
 
         using Process child = Process.Start(start).ShouldNotBeNull();
-        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
-        Task<string> stdout = child.StandardOutput.ReadToEndAsync(cancellationToken);
-        Task<string> stderr = child.StandardError.ReadToEndAsync(cancellationToken);
-        await child.WaitForExitAsync(cancellationToken).ConfigureAwait(true);
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeoutCts.CancelAfter(TimeSpan.FromSeconds(60));
+        CancellationToken cancellationToken = timeoutCts.Token;
+        try
+        {
+            Task<string> stdout = child.StandardOutput.ReadToEndAsync(cancellationToken);
+            Task<string> stderr = child.StandardError.ReadToEndAsync(cancellationToken);
+            await child.WaitForExitAsync(cancellationToken).ConfigureAwait(true);
 
-        string diagnostic = await stdout.ConfigureAwait(true) + await stderr.ConfigureAwait(true);
-        child.ExitCode.ShouldNotBe(0, diagnostic);
-        diagnostic.ShouldContain("WORKS_GOLDEN_SOURCE_ROOT must point to the root of a Works checkout");
+            string diagnostic = await stdout.ConfigureAwait(true) + await stderr.ConfigureAwait(true);
+            child.ExitCode.ShouldNotBe(0, diagnostic);
+            diagnostic.ShouldContain("WORKS_GOLDEN_SOURCE_ROOT must point to the root of a Works checkout");
+        }
+        finally
+        {
+            if (!child.HasExited)
+            {
+                try
+                {
+                    child.Kill(entireProcessTree: true);
+                }
+                catch (InvalidOperationException)
+                {
+                }
+            }
+        }
     }
 
     private static string CreateCheckout(string root)

@@ -2637,6 +2637,14 @@ reason: The SDK snapshot rehydrator skips getter-only properties. Story 5.5 rest
 status: open
 seen-again: 2026-12-03 (code review of spec-5-5-enforce-the-obligation-bound-without-rewriting-history.md)
 
-- source_spec: _bmad-output/implementation-artifacts/spec-5-4-derive-durable-catalog-completeness-from-contracts-2.md
-  summary: Require explicit projection omission coverage for required scalar fields of each reflected durable event.
-  evidence: WorkItemProjectionEventAdmissionTests.MissingScalarMembersAreMalformed covers named payloads and defaults to Sequence or no fields, so a new event's required payload-specific scalar may fall outside the test.
+### DW-97: Projection omitted-scalar test does not require per-type scalar coverage for new durable events
+
+origin: Story 5.4 review follow-up (`spec-5-4-derive-durable-catalog-completeness-from-contracts-2.md`), 2026-12-03
+location: tests/Hexalith.Works.IntegrationTests/WorkItemProjectionEventAdmissionTests.cs
+severity: medium
+reason: `WorkItemProjectionEventAdmissionTests.MissingScalarMembersAreMalformed` covers named payloads and defaults to `Sequence` or no fields, so a new durable event's required payload-specific scalar may fall outside the omission test.
+status: open
+
+## Deferred from: code review of 5-4-derive-durable-catalog-completeness-from-contracts (2026-12-03)
+
+- **Consolidate pre-existing ad-hoc `Contracts` assembly reflection onto `DurableContractDiscovery` / `WorkItemDurableCatalog`** (`tests/Hexalith.Works.IntegrationTests/WorksSdkIteration4Tests.cs:166-174`, `WorksSdkRecoveryCompositionTests.cs:98-106`, `WorksPlatformHistoricalPipelineSmokeTests.cs:347`, `tests/Hexalith.Works.ArchitectureTests/FitnessTests/ProjectionPayloadCoverageTests.cs:14-17`, severity: medium): Pre-existing tests outside commit `c5dbb53` still reflect over `typeof(WorkItemCreated).Assembly.GetTypes()` using `GetProperty("Sequence") is not null` or omitting `!IsInterface` / `!ContainsGenericParameters`, which can diverge from `WorkItemDurableCatalog` if a rejection adds `Sequence` or a generic/interface `IEventPayload` helper is introduced.

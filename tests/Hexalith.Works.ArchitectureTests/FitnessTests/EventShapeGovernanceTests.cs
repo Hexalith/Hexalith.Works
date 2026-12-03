@@ -1,4 +1,5 @@
 using Hexalith.EventStore.Contracts.Events;
+using Hexalith.Works.ArchitectureTests.FitnessTests.Fixtures;
 using Hexalith.Works.Contracts;
 using Hexalith.Works.Testing;
 
@@ -38,11 +39,37 @@ public sealed class EventShapeGovernanceTests
         violations.ShouldBeEmpty("Every command must be sealed and use an imperative name without a 'Command' suffix.");
     }
 
+    /// <summary>Proves the command wire-shape check rejects an undecorated concrete polymorphic command.</summary>
+    [Fact]
+    public void CommandShapeCheckRejectsUndecoratedPolymorphicCommand()
+    {
+        Type candidate = typeof(UndecoratedPolymorphicCommandFixture);
+        DurableContractDiscovery.IsCommand(candidate).ShouldBeTrue();
+
+        CommandShapeViolations(candidate).ShouldContain(
+            $"{candidate.Name} must declare a polymorphic wire contract");
+    }
+
+    /// <summary>Proves the event wire-shape check rejects an undecorated concrete non-rejection event.</summary>
+    [Fact]
+    public void EventShapeCheckRejectsUndecoratedDomainEvent()
+    {
+        Type candidate = typeof(UndecoratedEventPayloadFixture);
+
+        EventShapeViolations(candidate).ShouldContain(
+            $"{candidate.Name} must declare a polymorphic wire contract");
+    }
+
     private static IEnumerable<Type> ConcreteContracts()
         => DurableContractDiscovery.ConcreteTypes(typeof(WorksContractsAssembly).Assembly);
 
     private static IEnumerable<string> EventShapeViolations(Type eventType)
     {
+        if (!DurableContractDiscovery.HasWireAttribute(eventType))
+        {
+            yield return $"{eventType.Name} must declare a polymorphic wire contract";
+        }
+
         if (!eventType.IsSealed)
         {
             yield return $"{eventType.Name} is not sealed";

@@ -38,8 +38,7 @@ internal static class GoldenCorpusFiles
         if (sourceRoot is not null)
         {
             if (string.IsNullOrWhiteSpace(sourceRoot) || !Directory.Exists(sourceRoot) ||
-                FindCorpus(new DirectoryInfo(sourceRoot).FullName, corpusName) is not string explicitCorpus ||
-                !Directory.Exists(explicitCorpus))
+                FindCorpus(new DirectoryInfo(sourceRoot).FullName, corpusName) is not string explicitCorpus)
             {
                 throw new InvalidOperationException($"{SourceRootVariable} must point to the root of a Works checkout containing the '{corpusName}' source corpus.");
             }
@@ -71,9 +70,11 @@ internal static class GoldenCorpusFiles
     private static string? FindCorpus(string root, string corpusName)
     {
         string project = Path.Combine(root, "tests", "Hexalith.Works.IntegrationTests");
+        string corpus = Path.Combine(project, "SchemaEvolution", corpusName);
         return File.Exists(Path.Combine(root, "Hexalith.Works.slnx")) &&
-            File.Exists(Path.Combine(project, "Hexalith.Works.IntegrationTests.csproj"))
-            ? Path.Combine(project, "SchemaEvolution", corpusName)
+            File.Exists(Path.Combine(project, "Hexalith.Works.IntegrationTests.csproj")) &&
+            Directory.Exists(corpus)
+            ? corpus
             : null;
     }
 
