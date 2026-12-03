@@ -8,24 +8,24 @@ using Shouldly;
 namespace Hexalith.Works.ArchitectureTests.FitnessTests;
 
 /// <summary>
-/// Wire-shape governance for the durable v1 catalog. Every non-rejection domain event must be sealed,
-/// carry the <c>AggregateId</c> + <c>Sequence</c> stream-correlation properties, and follow the
-/// past-tense naming rule (no "Event" suffix); every command must be sealed and never carry a
-/// "Command" suffix. Discovery reflects over the Contracts assembly, using event interfaces and
-/// the polymorphic command surface instead of a fixed catalog size. Neither scan may be empty.
+/// Wire-shape governance for the durable v1 catalog. Every non-rejection domain event must declare a
+/// <c>[PolymorphicSerialization]</c> wire contract, be sealed, carry the <c>AggregateId</c> + <c>Sequence</c>
+/// stream-correlation properties, and follow the past-tense naming rule (no "Event" suffix); every command
+/// must declare a <c>[PolymorphicSerialization]</c> wire contract, be sealed, and never carry a "Command"
+/// suffix. Discovery reflects over the Contracts assembly, using event interfaces and the polymorphic command
+/// surface instead of a fixed catalog size. Neither scan may be empty.
 /// </summary>
 public sealed class EventShapeGovernanceTests
 {
     [Fact]
     public void P0_NonRejectionDomainEventsAreSealedCarryAggregateIdAndSequenceAndAvoidEventSuffix()
     {
-        Type[] eventTypes = [.. ConcreteContracts()
-            .Where(type => typeof(IEventPayload).IsAssignableFrom(type) && !typeof(IRejectionEvent).IsAssignableFrom(type))];
+        Type[] eventTypes = [.. ConcreteContracts().Where(IsNonRejectionDomainEvent)];
         eventTypes.ShouldNotBeEmpty("Expected to discover concrete non-rejection domain events.");
 
         string[] violations = [.. eventTypes.SelectMany(EventShapeViolations)];
 
-        violations.ShouldBeEmpty("Every non-rejection domain event must be sealed, expose public AggregateId and Sequence properties for stream correlation, and use a past-tense name without an 'Event' suffix.");
+        violations.ShouldBeEmpty("Every non-rejection domain event must declare a [PolymorphicSerialization] wire contract, be sealed, expose public AggregateId and Sequence properties for stream correlation, and use a past-tense name without an 'Event' suffix.");
     }
 
     [Fact]
@@ -36,7 +36,7 @@ public sealed class EventShapeGovernanceTests
 
         string[] violations = [.. commandTypes.SelectMany(CommandShapeViolations)];
 
-        violations.ShouldBeEmpty("Every command must be sealed and use an imperative name without a 'Command' suffix.");
+        violations.ShouldBeEmpty("Every command must declare a [PolymorphicSerialization] wire contract, be sealed, and use an imperative name without a 'Command' suffix.");
     }
 
     /// <summary>Proves the command wire-shape check rejects an undecorated concrete polymorphic command.</summary>
@@ -44,10 +44,12 @@ public sealed class EventShapeGovernanceTests
     public void CommandShapeCheckRejectsUndecoratedPolymorphicCommand()
     {
         Type candidate = typeof(UndecoratedPolymorphicCommandFixture);
-        DurableContractDiscovery.IsCommand(candidate).ShouldBeTrue();
+        DurableContractDiscovery.ConcreteTypes(candidate.Assembly)
+            .Where(DurableContractDiscovery.IsCommand)
+            .ShouldContain(candidate);
 
-        CommandShapeViolations(candidate).ShouldContain(
-            $"{candidate.Name} must declare a polymorphic wire contract");
+        CommandShapeViolations(candidate).ShouldBe(
+            [$"{candidate.Name} must declare a polymorphic wire contract"]);
     }
 
     /// <summary>Proves the event wire-shape check rejects an undecorated concrete non-rejection event.</summary>
@@ -55,13 +57,19 @@ public sealed class EventShapeGovernanceTests
     public void EventShapeCheckRejectsUndecoratedDomainEvent()
     {
         Type candidate = typeof(UndecoratedEventPayloadFixture);
+        DurableContractDiscovery.ConcreteTypes(candidate.Assembly)
+            .Where(IsNonRejectionDomainEvent)
+            .ShouldContain(candidate);
 
-        EventShapeViolations(candidate).ShouldContain(
-            $"{candidate.Name} must declare a polymorphic wire contract");
+        EventShapeViolations(candidate).ShouldBe(
+            [$"{candidate.Name} must declare a polymorphic wire contract"]);
     }
 
     private static IEnumerable<Type> ConcreteContracts()
         => DurableContractDiscovery.ConcreteTypes(typeof(WorksContractsAssembly).Assembly);
+
+    private static bool IsNonRejectionDomainEvent(Type type)
+        => typeof(IEventPayload).IsAssignableFrom(type) && !typeof(IRejectionEvent).IsAssignableFrom(type);
 
     private static IEnumerable<string> EventShapeViolations(Type eventType)
     {

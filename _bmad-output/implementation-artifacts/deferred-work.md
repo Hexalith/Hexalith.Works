@@ -2645,6 +2645,10 @@ severity: medium
 reason: `WorkItemProjectionEventAdmissionTests.MissingScalarMembersAreMalformed` covers named payloads and defaults to `Sequence` or no fields, so a new durable event's required payload-specific scalar may fall outside the omission test.
 status: open
 
-## Deferred from: code review of 5-4-derive-durable-catalog-completeness-from-contracts (2026-12-03)
+### DW-98: Consolidate pre-existing ad-hoc `Contracts` assembly reflection onto `DurableContractDiscovery` / `WorkItemDurableCatalog`
 
-- **Consolidate pre-existing ad-hoc `Contracts` assembly reflection onto `DurableContractDiscovery` / `WorkItemDurableCatalog`** (`tests/Hexalith.Works.IntegrationTests/WorksSdkIteration4Tests.cs:166-174`, `WorksSdkRecoveryCompositionTests.cs:98-106`, `WorksPlatformHistoricalPipelineSmokeTests.cs:347`, `tests/Hexalith.Works.ArchitectureTests/FitnessTests/ProjectionPayloadCoverageTests.cs:14-17`, severity: medium): Pre-existing tests outside commit `c5dbb53` still reflect over `typeof(WorkItemCreated).Assembly.GetTypes()` using `GetProperty("Sequence") is not null` or omitting `!IsInterface` / `!ContainsGenericParameters`, which can diverge from `WorkItemDurableCatalog` if a rejection adds `Sequence` or a generic/interface `IEventPayload` helper is introduced.
+origin: Story 5.4 code review (`c5dbb53`), 2026-12-03
+location: tests/Hexalith.Works.IntegrationTests/WorksSdkIteration4Tests.cs:166-174; tests/Hexalith.Works.IntegrationTests/WorksSdkRecoveryCompositionTests.cs:98-106; tests/Hexalith.Works.IntegrationTests/WorksPlatformHistoricalPipelineSmokeTests.cs:347; tests/Hexalith.Works.ArchitectureTests/FitnessTests/ProjectionPayloadCoverageTests.cs:14-17
+severity: medium
+reason: Pre-existing tests outside commit `c5dbb53` still reflect over `typeof(WorkItemCreated).Assembly.GetTypes()` using `GetProperty("Sequence") is not null` or omitting `!IsInterface` / `!ContainsGenericParameters`, which can diverge from `WorkItemDurableCatalog` if a rejection adds `Sequence` or a generic/interface `IEventPayload` helper is introduced.
+status: open

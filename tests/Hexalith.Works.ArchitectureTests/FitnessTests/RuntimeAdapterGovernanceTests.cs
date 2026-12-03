@@ -673,8 +673,6 @@ public sealed class RuntimeAdapterGovernanceTests
     public void DurableDeclarationGuardIdentifiesWireAttributesPayloadsBasesAndMappers(Type candidate, bool expectedDurable)
         => DurableContractDiscovery.IsDurableDeclaration(candidate).ShouldBe(expectedDurable);
 
-
-
     [Fact]
     public void P0_WorkItemAggregateStaysPureStaticAndEventStoreAdapterLivesInHost()
     {

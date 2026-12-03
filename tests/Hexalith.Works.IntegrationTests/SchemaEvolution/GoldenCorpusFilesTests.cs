@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 
@@ -169,15 +170,37 @@ public sealed class GoldenCorpusFilesTests
             string descendant = Directory.CreateDirectory(Path.Combine(checkout, "descendant")).FullName;
             string missingCorpus = CreateCheckout(Path.Combine(temporary.FullName, "missing-corpus"));
             Directory.Delete(Path.Combine(missingCorpus, "tests", "Hexalith.Works.IntegrationTests", "SchemaEvolution", "Golden"));
-            Should.Throw<DirectoryNotFoundException>(() => GoldenCorpusFiles.SourceDirectory("Golden", null, missingCorpus));
-            GoldenCorpusFiles.SourceDirectory("Golden", checkout, missingCorpus).ShouldBe(
-                Path.Combine(checkout, "tests", "Hexalith.Works.IntegrationTests", "SchemaEvolution", "Golden"));
+            Should.Throw<DirectoryNotFoundException>(() => GoldenCorpusFiles.SourceDirectory("Golden", null, missingCorpus))
+                .Message.ShouldContain(missingCorpus);
+            Should.Throw<DirectoryNotFoundException>(() => GoldenCorpusFiles.SourceDirectory("Golden", checkout, missingCorpus))
+                .Message.ShouldContain(missingCorpus);
             string[] invalidRoots = ["", "  ", temporary.FullName, descendant, Path.Combine(temporary.FullName, "missing"), missingCorpus];
             foreach (string invalidRoot in invalidRoots)
             {
                 Should.Throw<InvalidOperationException>(() => GoldenCorpusFiles.SourceDirectory("Golden", invalidRoot, checkout))
                     .Message.ShouldContain("WORKS_GOLDEN_SOURCE_ROOT must point to the root of a Works checkout");
             }
+        }
+        finally
+        {
+            temporary.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>A nested checkout missing its corpus fails closed instead of adopting an enclosing parent checkout.</summary>
+    [Fact]
+    public void NestedCheckoutMissingCorpusFailsClosedInsteadOfClimbingToParentCheckout()
+    {
+        DirectoryInfo temporary = Directory.CreateTempSubdirectory("works-golden-nested-");
+        try
+        {
+            string parent = CreateCheckout(Path.Combine(temporary.FullName, "parent"));
+            string nested = CreateCheckout(Path.Combine(parent, ".worktrees", "feature"));
+            Directory.Delete(Path.Combine(nested, "tests", "Hexalith.Works.IntegrationTests", "SchemaEvolution", "Golden"));
+            string nestedBin = Directory.CreateDirectory(Path.Combine(nested, "tests", "Hexalith.Works.IntegrationTests", "bin", "Debug")).FullName;
+
+            Should.Throw<DirectoryNotFoundException>(() => GoldenCorpusFiles.SourceDirectory("Golden", null, nestedBin))
+                .Message.ShouldContain(nested);
         }
         finally
         {
@@ -215,15 +238,16 @@ public sealed class GoldenCorpusFilesTests
         }
         finally
         {
-            if (!child.HasExited)
+            try
             {
-                try
+                if (!child.HasExited)
                 {
                     child.Kill(entireProcessTree: true);
+                    _ = child.WaitForExit(TimeSpan.FromSeconds(5));
                 }
-                catch (InvalidOperationException)
-                {
-                }
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or AggregateException)
+            {
             }
         }
     }

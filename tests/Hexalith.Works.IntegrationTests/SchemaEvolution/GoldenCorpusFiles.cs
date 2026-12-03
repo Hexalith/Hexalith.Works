@@ -51,8 +51,14 @@ internal static class GoldenCorpusFiles
         {
             for (DirectoryInfo? current = new(start); current is not null; current = current.Parent)
             {
-                if (FindCorpus(current.FullName, corpusName) is string corpus)
+                if (IsCheckoutRoot(current.FullName))
                 {
+                    string corpus = CorpusPath(current.FullName, corpusName);
+                    if (!Directory.Exists(corpus))
+                    {
+                        throw new DirectoryNotFoundException($"Works checkout '{current.FullName}' is missing the '{corpusName}' source corpus.");
+                    }
+
                     candidates.Add(corpus);
                     break;
                 }
@@ -67,15 +73,25 @@ internal static class GoldenCorpusFiles
         };
     }
 
-    private static string? FindCorpus(string root, string corpusName)
+    private static bool IsCheckoutRoot(string root)
     {
         string project = Path.Combine(root, "tests", "Hexalith.Works.IntegrationTests");
-        string corpus = Path.Combine(project, "SchemaEvolution", corpusName);
         return File.Exists(Path.Combine(root, "Hexalith.Works.slnx")) &&
-            File.Exists(Path.Combine(project, "Hexalith.Works.IntegrationTests.csproj")) &&
-            Directory.Exists(corpus)
-            ? corpus
-            : null;
+            File.Exists(Path.Combine(project, "Hexalith.Works.IntegrationTests.csproj"));
+    }
+
+    private static string CorpusPath(string root, string corpusName)
+        => Path.Combine(root, "tests", "Hexalith.Works.IntegrationTests", "SchemaEvolution", corpusName);
+
+    private static string? FindCorpus(string root, string corpusName)
+    {
+        if (!IsCheckoutRoot(root))
+        {
+            return null;
+        }
+
+        string corpus = CorpusPath(root, corpusName);
+        return Directory.Exists(corpus) ? corpus : null;
     }
 
     private static string[] FileNames(string directory)
