@@ -106,6 +106,15 @@ public sealed class SchemaEvolutionGoldenCorpusTests
             checkedWriterFixtures += AssertBoundedObligationProperties(writerGolden.RootElement, $"EventPersisterGolden/{fileName}");
         }
 
+        string commandGoldenDirectory = Path.Combine(AppContext.BaseDirectory, "SchemaEvolution", "CommandGolden");
+        string[] commandGoldens = Directory.GetFiles(commandGoldenDirectory, "*.v1.json");
+        commandGoldens.ShouldNotBeEmpty();
+        foreach (string commandGolden in commandGoldens)
+        {
+            using JsonDocument document = JsonDocument.Parse(File.ReadAllBytes(commandGolden));
+            _ = AssertBoundedObligationProperties(document.RootElement, $"CommandGolden/{Path.GetFileName(commandGolden)}");
+        }
+
         checkedReaderFixtures.ShouldBe(2, "Expected both WorkItemCreated and ChildSpawned reader goldens to carry bounded obligations.");
         checkedWriterFixtures.ShouldBe(2, "Expected both WorkItemCreated and ChildSpawned writer goldens to carry bounded obligations.");
     }
@@ -534,7 +543,7 @@ public sealed class SchemaEvolutionGoldenCorpusTests
             .Where(property => property.Name.Contains("Obligation", StringComparison.OrdinalIgnoreCase)))
         {
             string? description;
-            if (property.Value.ValueKind == JsonValueKind.String)
+            if (property.Value.ValueKind is JsonValueKind.String or JsonValueKind.Null)
             {
                 description = property.Value.GetString();
             }
@@ -552,9 +561,8 @@ public sealed class SchemaEvolutionGoldenCorpusTests
 
                 descriptionField.HasValue.ShouldBeTrue(
                     $"The {fixture} field '{property.Name}' must contain a 'Description' property.");
-                descriptionField.Value.Value.ValueKind.ShouldBe(
-                    JsonValueKind.String,
-                    $"The {fixture} field '{property.Name}.Description' must be a JSON string.");
+                (descriptionField.Value.Value.ValueKind is JsonValueKind.String or JsonValueKind.Null).ShouldBeTrue(
+                    $"The {fixture} field '{property.Name}.Description' must be a JSON string or null.");
                 description = descriptionField.Value.Value.GetString();
             }
             else

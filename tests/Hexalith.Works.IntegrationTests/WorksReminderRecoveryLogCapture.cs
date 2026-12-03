@@ -10,7 +10,7 @@ internal sealed class WorksReminderRecoveryLogCapture : ILoggerProvider, ILogger
 {
     private readonly ConcurrentQueue<(int EventId, string Message, Exception? Exception,
         IReadOnlyDictionary<string, object?> Properties, IReadOnlyList<object?> ScopeValues)> _entries = new();
-    private IExternalScopeProvider _scopeProvider = new LoggerExternalScopeProvider();
+    private volatile IExternalScopeProvider _scopeProvider = new LoggerExternalScopeProvider();
 
     /// <summary>Gets a stable snapshot of the structured diagnostics.</summary>
     internal (int EventId, string Message, Exception? Exception, IReadOnlyDictionary<string, object?> Properties, IReadOnlyList<object?> ScopeValues)[] Entries
@@ -26,7 +26,8 @@ internal sealed class WorksReminderRecoveryLogCapture : ILoggerProvider, ILogger
     public IDisposable BeginScope<TState>(TState state) where TState : notnull => _scopeProvider.Push(state);
 
     /// <inheritdoc/>
-    public void SetScopeProvider(IExternalScopeProvider scopeProvider) => _scopeProvider = scopeProvider;
+    public void SetScopeProvider(IExternalScopeProvider scopeProvider)
+        => _scopeProvider = scopeProvider ?? new LoggerExternalScopeProvider();
 
     /// <inheritdoc/>
     public bool IsEnabled(LogLevel logLevel) => true;

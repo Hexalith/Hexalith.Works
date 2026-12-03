@@ -52,8 +52,15 @@ public sealed class WorkItemState
         // EventStore restores snapshot properties through their setters, including private setters.
         private set
         {
+            if (ReferenceEquals(value, _spawnedChildWorkItemIds))
+            {
+                return;
+            }
+
+            // Match the historical event fold: each non-null child is retained once, in first-seen order.
+            WorkItemId[] restored = value is null ? [] : [.. value.Where(static child => child is not null).Distinct()];
             _spawnedChildWorkItemIds.Clear();
-            _spawnedChildWorkItemIds.AddRange(value ?? []);
+            _spawnedChildWorkItemIds.AddRange(restored);
         }
     }
 

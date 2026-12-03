@@ -47,15 +47,26 @@ state — "not created") is **rejected** except `CreateWorkItem`, which transiti
 > Historical `WorkItemCreated` and `ChildSpawned` events carrying Obligations longer than 4,000
 > characters remain deserializable and replayable verbatim without rewriting streams. Previous readers
 > can deserialize newly written padded Obligations and trim the surrounding whitespace when
-> reconstructing `Obligation.Description`. A snapshot taken by an older reader can retain that
-> trimmed value after rollback ends. Replay from the original events without that snapshot to recover
-> the recorded whitespace.
-> During a mixed-version rollout, older writers can still admit oversized Obligations and trim
-> surrounding whitespace from accepted input before storing it. Stop legacy spawning and finish
-> outstanding child creates that carry oversized Obligations before upgrading their write path.
-> An upgraded writer rejects such a new child create even if its parent already committed
-> `ChildSpawned`. The new admission and verbatim storage rules apply to all writes only after
-> every writer is upgraded.
+> reconstructing `Obligation.Description`. Use the [fleet rollback and snapshot recovery procedure](sdk-reminder-process-adoption.md#verification-and-rollback)
+> if retained streams with verbatim Obligations might have been snapshotted by an older reader.
+>
+> Before mixed-writer cutover, fence legacy spawning and record an authoritative stream high-water
+> mark after in-flight spawns settle. Inspect every committed legacy `ChildSpawned` up to that mark
+> for which the shared policy reports an over-limit Obligation. For each, require a committed
+> `WorkItemCreated` in the named child stream whose tenant, child ID and `ParentWorkItemReference`
+> reciprocate the spawn's tenant, child ID and parent ID. Request acknowledgments, pending status
+> and projections are not proof of child creation. Record only identities, positions and match
+> outcomes, never the Obligation text. Stop cutover if a stream is unreadable or any pair is
+> missing or inconsistent. Complete and verify outstanding creates using the legacy child-create
+> path before upgrading it. An upgraded writer will refuse them even when the parent committed
+> the spawn.
+>
+> Before enabling any verbatim writer, fence and drain legacy child-create consumers and every
+> legacy activation or reader that can persist a snapshot from new events. Route new child creates
+> only to upgraded writers, including retries, so a legacy writer cannot discard new spawn padding.
+> Clear the [recovery budget preflight](sdk-reminder-process-adoption.md#verbatim-obligation-cutover-preflight)
+> before reopening the write path. Leave any legacy path fenced if its routing or snapshot
+> capability cannot be verified.
 
 ## Lifecycle commands → events
 

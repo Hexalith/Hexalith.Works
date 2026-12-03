@@ -373,6 +373,27 @@ public sealed class WorkItemCreateContractFlowTests
         restoredWithTail.SpawnedChildWorkItemIds.ShouldBe([child]);
     }
 
+    /// <summary>Restores ordered membership from a snapshot alone, normalizing legacy nulls and repeats.</summary>
+    [Theory]
+    [InlineData("""[{"value":"child-z"},{"value":"child-a"}]""", true)]
+    [InlineData("""[{"value":"child-z"},null,{"value":"child-a"},{"value":"child-z"}]""", true)]
+    [InlineData("null", false)]
+    public void SnapshotOnlyReplayRestoresSpawnedChildren(string snapshotChildren, bool hasChildren)
+    {
+        CreateWorkItem command = CreateCommand(obligation: "  preserve the original obligation  ");
+        var state = new WorkItemState();
+        state.Apply(WorkItemAggregate.Handle(command, null).Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemCreated>());
+        var snapshot = JsonSerializer.SerializeToNode(state, JsonOptions);
+        snapshot.ShouldNotBeNull()["spawnedChildWorkItemIds"] = System.Text.Json.Nodes.JsonNode.Parse(snapshotChildren);
+
+        var snapshotOnly = new DomainServiceCurrentState(JsonSerializer.SerializeToElement(snapshot, JsonOptions), [], 1, 1);
+        WorkItemState replayed = DomainStateReplay.Rehydrate<WorkItemState>(snapshotOnly).ShouldNotBeNull();
+
+        replayed.Sequence.ShouldBe(1);
+        replayed.Obligation.ShouldNotBeNull().Description.ShouldBe(command.Obligation);
+        replayed.SpawnedChildWorkItemIds.ShouldBe(hasChildren ? [new WorkItemId("child-z"), new WorkItemId("child-a")] : []);
+    }
+
     [Theory]
     [InlineData("pascalCaseStream")]
     [InlineData("camelCaseStream")]

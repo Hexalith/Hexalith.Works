@@ -1302,14 +1302,16 @@ public sealed class WorkItemSharedProjectionRebuildHandlerTests
         nextItem.LatestAcceptedSourceSequence.ShouldBe(4);
     }
 
-    /// <summary>Rebuilds historical oversized obligations while keeping their descriptions out of query payloads.</summary>
+    /// <summary>Rebuilds or catches up historical oversized obligations while keeping their descriptions out of query payloads.</summary>
     [Theory]
-    [InlineData("pascalCaseStream", false)]
-    [InlineData("pascalCaseStream", true)]
-    [InlineData("camelCaseStream", false)]
-    [InlineData("camelCaseStream", true)]
+    [InlineData("pascalCaseStream", false, false)]
+    [InlineData("pascalCaseStream", true, false)]
+    [InlineData("camelCaseStream", false, false)]
+    [InlineData("camelCaseStream", true, false)]
+    [InlineData("pascalCaseStream", false, true)]
+    [InlineData("camelCaseStream", true, true)]
     public async Task HistoricalOversizedObligationsRebuildAndQueryWithoutExposingDescriptions(
-        string streamPropertyName, bool fullTypeNames)
+        string streamPropertyName, bool fullTypeNames, bool catchUp)
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         string fixturePath = Path.Combine(AppContext.BaseDirectory, "MigrationFixtures", "OversizedObligationPreChangeStream.v1.json");
@@ -1344,8 +1346,36 @@ public sealed class WorkItemSharedProjectionRebuildHandlerTests
             GlobalPosition = 5,
             EventTypeName = fullTypeNames ? typeof(WorkItemAssigned).FullName! : nameof(WorkItemAssigned),
         };
-        await RebuildAsync(store, tenant.Value, "historical-oversized-obligations",
-            [(parent.Value, events), (child.Value, [childEvent, childAssigned])]).ConfigureAwait(true);
+        var handler = new WorkItemSharedProjectionRebuildHandler(Options.Create(new WorksProjectionOptions { UseSdkDelivery = true }));
+        var coordinator = new SharedProjectionEpochCoordinator(store, store);
+        SharedProjectionScope scope = handler.CreateScope(tenant.Value);
+        if (catchUp)
+        {
+            await RebuildAsync(store, tenant.Value, "historical-oversized-obligations-seed",
+                [(parent.Value, [events[0]])]).ConfigureAwait(true);
+            foreach (var (owner, dto) in new (WorkItemId Owner, ProjectionEventDto Dto)[]
+            {
+                (parent, events[1]), (parent, events[2]), (child, childEvent), (child, childAssigned),
+            })
+            {
+                SharedProjectionLease lease = await coordinator.RefreshLeaseAsync(scope, handler.OrdinaryWriterId, ct).ConfigureAwait(true);
+                var delivery = new SharedProjectionDelivery(owner.Value, dto.GlobalPosition,
+                    JsonSerializer.SerializeToUtf8Bytes(new ProjectionRequest(tenant.Value, "work", owner.Value, [dto]), Web),
+                    JsonSerializer.SerializeToUtf8Bytes(dto.SequenceNumber),
+                    new SharedProjectionControlIndexIntent(WorksReadModelKeys.RuntimeControlIndex),
+                    OwnerSequenceNumber: dto.SequenceNumber);
+                (await coordinator.JournalAsync(scope, lease, delivery, ct).ConfigureAwait(true))
+                    .ShouldBe(SharedProjectionJournalResult.Journaled);
+                _ = await coordinator.CatchUpAsync(scope,
+                    (entry, generation, token) => handler.FoldCatchUpAsync(entry, generation, coordinator, token),
+                    ct).ConfigureAwait(true);
+            }
+        }
+        else
+        {
+            await RebuildAsync(store, tenant.Value, "historical-oversized-obligations",
+                [(parent.Value, events), (child.Value, [childEvent, childAssigned])]).ConfigureAwait(true);
+        }
 
         WorkItemRollUp parentRollUp = await ReadCurrentRollUpAsync(store, tenant.Value, parent.Value).ConfigureAwait(true);
         parentRollUp.ChildWorkItemIds.ShouldBe([child]);
@@ -1386,25 +1416,60 @@ public sealed class WorkItemSharedProjectionRebuildHandlerTests
         queue.Single(item => item.WorkItemId == parent).LatestAcceptedSourceSequence.ShouldBe(3);
         queue.Single(item => item.WorkItemId == child).LatestAcceptedSourceSequence.ShouldBe(2);
 
-        string[] sentinels = ["Historical pre-change", created.Obligation.Description[^128..], spawned.Obligation.Description[^128..]];
+        string[] descriptions = [created.Obligation.Description, spawned.Obligation.Description];
+        string[] sentinels = ["Historical pre-change", .. descriptions.Select(description => description[^128..])];
+        string[] encodedDescriptions = [.. descriptions.Select(description => Convert.ToBase64String(Encoding.UTF8.GetBytes(description)))];
         foreach (QueryResult result in new[] { parentQuery, childQuery, queueQuery })
         {
             AssertNoDescription(result.GetPayload().GetRawText());
         }
 
-        IReadOnlyDictionary<string, byte[]> documents = store.SnapshotRawEntries(WorksReadModelKeys.StateStoreName);
-        documents.ShouldNotBeEmpty();
-        foreach (var (key, bytes) in documents)
+        SharedProjectionEpochStatus status = await coordinator.GetStatusAsync(scope, ct).ConfigureAwait(true);
+        status.PendingDeliveryCount.ShouldBe(0);
+        WorksRuntimeDocument queueRoot = await ReadModelAsync(WorksReadModelKeys.RuntimeQueueKey).ConfigureAwait(true);
+        WorksRuntimeDocument pendingDateRoot = await ReadModelAsync(WorksReadModelKeys.RuntimePendingDateKey).ConfigureAwait(true);
+        AssertNoDescription(queueRoot.Value.GetRawText());
+        AssertNoDescription(pendingDateRoot.Value.GetRawText());
+
+        IReadOnlyList<string> shardKeys = WorksRuntimeIndexShards.ShardKeys(queueRoot, pendingDateRoot);
+        shardKeys.ShouldNotBeEmpty("The oversized-history query must also exercise persisted sharded queue models.");
+        string[] queryFacingKeys =
+        [
+            WorksReadModelKeys.RuntimeRollUpKey(parent.Value),
+            WorksReadModelKeys.RuntimeRollUpKey(child.Value),
+            WorksReadModelKeys.RuntimeTopologyKey,
+            .. shardKeys,
+        ];
+        foreach (string key in queryFacingKeys)
         {
-            AssertNoDescription(key);
-            AssertNoDescription(Encoding.UTF8.GetString(bytes));
+            WorksRuntimeDocument document = await ReadModelAsync(key).ConfigureAwait(true);
+            AssertNoDescription(document.Value.GetRawText());
         }
+
+        // History pages are internal source context, not query models. Decode their retained bytes
+        // through the production reader and prove the oversized events were kept, not stripped.
+        WorkItemSharedRebuildAggregateHistory retained = await WorkItemRuntimeHistoryStore.ReadAsync(
+            coordinator, scope, status.ActiveGeneration, parent.Value, ct).ConfigureAwait(true);
+        retained.Events[0].Payload.ShouldBe(events[0].Payload);
+        retained.Events[1].Payload.ShouldBe(events[1].Payload);
+        WorksRuntimeDocument cachePage = (await coordinator.ReadGenerationAsync<WorksRuntimeDocument>(scope,
+            status.ActiveGeneration, WorksReadModelKeys.RuntimeHistoryPageKey(parent.Value, 0), ct).ConfigureAwait(true)).Value.ShouldNotBeNull();
+        cachePage.As<WorksRuntimeHistoryPage>().Data.ShouldNotBeEmpty();
+
+        async Task<WorksRuntimeDocument> ReadModelAsync(string key)
+            => (await coordinator.ReadGenerationAsync<WorksRuntimeDocument>(
+                scope, status.ActiveGeneration, key, ct).ConfigureAwait(true)).Value.ShouldNotBeNull();
 
         void AssertNoDescription(string body)
         {
             foreach (string sentinel in sentinels)
             {
                 body.ShouldNotContain(sentinel, Case.Insensitive);
+            }
+
+            foreach (string encoded in encodedDescriptions)
+            {
+                body.ShouldNotContain(encoded, Case.Sensitive);
             }
 
             body.ShouldNotContain("\"obligation\"", Case.Insensitive);

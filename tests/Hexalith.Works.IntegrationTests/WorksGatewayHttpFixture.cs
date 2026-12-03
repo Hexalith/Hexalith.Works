@@ -21,6 +21,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.Tokens;
@@ -36,13 +37,15 @@ internal static class WorksGatewayHttpFixture
 
     internal static WebApplication Build(IRouteCatalogAuthority authority, IQueryRouter queries, ICommandRouter commands,
         InMemoryCommandStatusStore statuses, InMemoryCommandArchiveStore archives, string issuer, string signingKey,
-        IReadOnlyDictionary<string, string?>? settings = null)
+        IReadOnlyDictionary<string, string?>? settings = null, ILoggerProvider? logCapture = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
             EnvironmentName = Environments.Development,
-            Args = ["--Logging:LogLevel:Default=Error"],
+            Args = [logCapture is null ? "--Logging:LogLevel:Default=Error" : "--Logging:LogLevel:Default=Debug"],
         });
+        if (logCapture is not null)
+            builder.Logging.ClearProviders().AddProvider(logCapture);
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Host.UseDefaultServiceProvider(options => options.ValidateOnBuild = false);
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
@@ -63,8 +66,9 @@ internal static class WorksGatewayHttpFixture
         builder.Services.AddHttpContextAccessor();
         builder.Services.AddSingleton(Substitute.For<IETagService>());
         builder.Services.RemoveAll<IRequestHandler<SubmitCommand, SubmitCommandResult>>();
-        builder.Services.AddSingleton<IRequestHandler<SubmitCommand, SubmitCommandResult>>(new SubmitCommandHandler(authority,
-            statuses, archives, commands, null, null, new NoOpProjectionUpdateOrchestrator(), NullLogger<SubmitCommandHandler>.Instance));
+        builder.Services.AddSingleton<IRequestHandler<SubmitCommand, SubmitCommandResult>>(provider => new SubmitCommandHandler(authority,
+            statuses, archives, commands, null, null, new NoOpProjectionUpdateOrchestrator(),
+            logCapture is null ? NullLogger<SubmitCommandHandler>.Instance : provider.GetRequiredService<ILogger<SubmitCommandHandler>>()));
         builder.Services.RemoveAll<IRequestHandler<SubmitQuery, SubmitQueryResult>>();
         builder.Services.AddSingleton<IRequestHandler<SubmitQuery, SubmitQueryResult>>(new SubmitQueryHandler(queries, NullLogger<SubmitQueryHandler>.Instance));
         builder.Services.Configure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>

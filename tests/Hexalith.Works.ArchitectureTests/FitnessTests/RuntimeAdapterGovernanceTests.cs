@@ -36,7 +36,7 @@ public sealed class RuntimeAdapterGovernanceTests
     // placeholder (including "new") remains part of the template and cannot hide the name.
     private static readonly Regex _sourceString = new(
         """
-        //[^\r\n]*|/\*[\s\S]*?\*/|'(?:\\.|[^'\\\r\n])'|(?<delimiter>"{3,})(?<text>[\s\S]*?)\k<delimiter>|@"(?<text>(?:""|[^"])*)"|"(?<text>(?:\\.|[^"\\\r\n])*)"
+        //[^\r\n]*|/\*[\s\S]*?\*/|'(?:\\.|[^'\\\r\n])'|@\$?"(?<text>(?:""|[^"])*)"|(?<delimiter>"{3,})(?<text>[\s\S]*?)\k<delimiter>|"(?<text>(?:\\.|[^"\\\r\n])*)"
         """);
 
     // Paired braces escape a literal brace. An odd run can still enclose a placeholder.
@@ -783,7 +783,7 @@ public sealed class RuntimeAdapterGovernanceTests
         // Structured logging only: no interpolated log calls that could embed a payload variable.
         string[] interpolatedLogViolations = [.. hostFiles
             .Select(path => (Path: path, Text: File.ReadAllText(path)))
-            .Where(file => Regex.IsMatch(file.Text, @"\.Log(Information|Warning|Error|Debug|Trace|Critical)\s*\(\s*\$"))
+            .Where(file => ContainsInterpolatedLogCall(file.Text))
             .Select(file => Path.GetRelativePath(root, file.Path))];
 
         interpolatedLogViolations.ShouldBeEmpty("The runtime adapter must use compile-time LoggerMessage definitions, never interpolated log calls that can embed payloads.");
@@ -880,11 +880,26 @@ public sealed class RuntimeAdapterGovernanceTests
     [Theory]
     [InlineData("logger.LogWarning(@\"Rejected new {Obligation,+12} with {ActNote, -12 }\");")]
     [InlineData("logger.LogWarning(\"\"\"Rejected new {Obligation,+12} with {ActNote, -12 }\"\"\");")]
+    [InlineData("logger.LogWarning(@\"\"\"Rejected new {Obligation,+12}\nwith {ActNote, -12 }\"\"\");")]
+    [InlineData("logger.LogWarning(@$\"Rejected new {Obligation,+12}\nwith {ActNote, -12 }\");")]
     public void PayloadLoggingGuardScansAlternativeStringLiterals(string source)
     {
         FindObligationLogPlaceholders(source).ShouldHaveSingleItem();
         FindNoteLogPlaceholders(source).ShouldHaveSingleItem();
     }
+
+    /// <summary>Interpolated logs are refused for both verbatim prefix orders and raw strings.</summary>
+    [Theory]
+    [InlineData("logger.LogWarning($\"{obligation}\");", true)]
+    [InlineData("logger.LogWarning($@\"Rejected\n{obligation}\");", true)]
+    [InlineData("logger.LogWarning(@$\"Rejected\n{obligation}\");", true)]
+    [InlineData("logger.LogWarning($$\"\"\"Rejected {{obligation}}\"\"\");", true)]
+    [InlineData("logger.LogWarning(@\"Rejected {WorkItemId}\", id);", false)]
+    public void InterpolatedLogGuardRecognizesCSharpStringPrefixes(string source, bool expectedMatch)
+        => ContainsInterpolatedLogCall(source).ShouldBe(expectedMatch);
+
+    private static bool ContainsInterpolatedLogCall(string source)
+        => Regex.IsMatch(source, @"\.Log(Information|Warning|Error|Debug|Trace|Critical)\s*\(\s*@?\$");
 
     private static IEnumerable<Match> FindLogPlaceholders(string source)
         => _sourceString.Matches(source)

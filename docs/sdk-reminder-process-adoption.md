@@ -108,12 +108,38 @@ SDK defaults for the other coupled settings remain finite: six supported retaine
 
 Works defaults `EventStore:Processes:MaxEventBytes` to **1.5 MiB** per serialized recovery envelope.
 This covers the default 1 MiB EventStore writer payload after Base64 encoding and stream metadata, including
-Obligations accepted with verbatim padding. Explicit overrides still apply. The 4 MiB process page budget
-and the independent Works contextual budget are unchanged. The default profile can request two envelopes
-per process page. If you configure a smaller page budget, it must still fit the configured envelope limit.
-Revalidate already quarantined sources through the audited operator route after correcting the limit.
+Obligations accepted with verbatim padding. An absent, empty, or whitespace-only override uses this
+default. Nonblank overrides still apply. The default profile can request two envelopes per process page:
+two near-writer-limit payloads occupy roughly 2.67 MiB after Base64 plus envelope metadata. They fit both
+the 4 MiB process page and the independent 4 MiB `Works:Recovery:MaxContextBytes` contextual ceiling.
+The contextual ceiling applies cumulatively across pages. Choose an envelope and page profile together
+when changing writer limits. A smaller page budget must still fit the configured envelope limit.
+
+Shared projection replay also retains source history in `WorkItemRuntimeHistoryStore`. Its separate
+`MaxItemBytes` limit is 4 MiB of serialized history per aggregate, not 4 MiB per event or page.
+The same two envelopes fit it, but a longer stream can exceed it even when every individual event and
+process page fits. Revalidate already quarantined sources through the audited operator route after
+correcting the relevant limit.
 
 Every Works contextual stream read has a cumulative **4 MiB retained encoded-envelope** budget and **500 ms whole-read deadline**, including all pages and decoding. `Works:Recovery:MaxContextBytes` accepts 1 KiB..16 MiB; `ContextReadTimeout` accepts 100 ms..30 seconds. This bounds cumulative retained encoded context before Works domain decoding; it is not a total transport or process heap limit. The actual SDK HTTP client separately caps each buffered response at 16 MiB by default, and that response plus its deserialized current page can materialize before Works checks retained allowance. Supported peak accounting therefore allows up to sixteen admitted contextual acquisitions, each with that independent response buffer/current-page allocation, retained context up to the configured allowance, decoded domain objects and bounded temporary encoded sizing. Discovery has its own sixteen slots and does not consume this contextual pool. Neither allowance is silently lowered for other SDK consumers or 4.14. Works checks raw variable-size fields against remaining retained allowance before temporary envelope sizing or domain decoding; every encoded envelope spends the cumulative retained budget before context is released. The SDK deadline's opt-in `ReadWithAdmissionAsync` bounds synchronous and non-cooperative gateway invocation with sixteen shared provider slots. Abandoned work retains its slot until actual completion; admission refusal remains retryable and cannot grow detached work without bound; SDK process translation additionally has one `OperationTimeout` for the complete relationship acquisition. Hosts must size both deadlines for their verified source population. Byte/page exhaustion and dependency outages remain retryable, then parked under SDK policy; foreign/undecodable or unsupported V1 metadata/payload evidence quarantines. A partial fold never reaches the pure translator or reminder scheduler.
+
+### Verbatim Obligation cutover preflight
+
+Before enabling new verbatim writes, complete the [legacy child-create drain and writer fences](lifecycle-transition-matrix.md).
+Read the effective writer payload limit and effective `MaxEventBytes` and `MaxPageBytes` on
+every recovery deployment, including environment overrides. Confirm startup rejects any page budget
+smaller than its selected envelope budget. An explicit but valid lower envelope cap can still
+quarantine new writer output after startup.
+
+In a fenced test tenant, qualify the planned configuration with a synthetic padded Create and Spawn
+near the effective writer payload ceiling. Measure the encoded stream envelopes and the largest
+page the profile will request, including Base64 expansion and envelope metadata. Confirm each
+envelope and page fit their respective limits. Verify the reader can replay both verbatim across
+the configured contextual and retained-history limits and that the recovery checkpoint advances
+past both events. Record the effective limits, byte counts and checkpoint positions only. If any
+configured limit is too low, evidence is unavailable, or recovering readers do not agree, keep
+writers fenced until the profile is corrected and the check passes. Do not rely on clamping,
+quarantine, or dropping padding to make the profile fit.
 
 ## Verification and rollback
 
@@ -124,6 +150,28 @@ The reopened 2026-10-18 source Debug and explicitly selected unpublished candida
 The Works Contracts ABI probe (`scripts/verify-story415-works-contract-abi.sh`) requires Git commit `8679d7d700925a870e9931b3c43c745c063e459b` to exist in the local object database: it archives that exact baseline before compiling the unchanged consumer. A shallow clone that omits the commit must obtain that history before running the probe. A source archive without Git objects cannot run this baseline proof; use a checkout containing the commit.
 
 Before any rollback, quiesce the complete fleet and take a complete store snapshot including Works family generations, SDK reminder state/index/catalog discovery, process source/sweep/disposition state, aggregate state and trusted-effect receipts. Restore the matching complete pre-cutover store and binaries together, then replay. An in-place downgrade over new streams or a partial-key restore is not rollback. Retain readers for additive expiry fields while those streams can exist. The Story 4.14 restore tooling and legacy-default path remain available.
+
+### Obligation snapshot recovery on re-upgrade
+
+A matching complete pre-cutover store restored with its binaries does not import snapshots from the
+abandoned newer store. If a retained stream with verbatim padded Obligations was nevertheless read
+and snapshotted by a legacy build, handle it as forward recovery on the re-upgrade, not as a partial
+fleet rollback. Keep the affected write path fenced while qualifying the corrected writer.
+
+1. Use authorized EventStore access to identify snapshots produced by legacy readers for affected
+   work-item streams. Compare the snapshot's `Obligation.Description` ordinally with the
+   corresponding committed `WorkItemCreated` value in memory. If writer provenance is uncertain,
+   check each snapshot on the affected retained streams. Record only tenant and item IDs, envelope
+   or snapshot positions and match outcomes. Do not log descriptions, payloads, or encoded copies.
+2. Follow the [EventStore snapshot invalidation and rehydration procedure](operations/re-estimate-overrun-migration.md#step-3-coordinated-deployment-and-raw-stream-rehydration)
+   for each stale snapshot, including eviction of the old actor activation cache. Leave the committed
+   events untouched.
+3. Behind the fence, rehydrate the affected aggregates through the deployed writer from envelope
+   position 1 without a snapshot. Verify that the live writer's `Obligation.Description` equals the
+   committed value verbatim, including leading and trailing whitespace. Verify that a subsequent
+   activation using a fresh snapshot, if one is emitted, produces the same result. Record only the
+   identity, positions and pass/fail evidence. Do not reopen traffic while any comparison fails or the
+   live writer can still consume an unverified stale snapshot.
 
 Historical Story 4.15 public SDK acceptance is bound to 3.123.0. Reopened verification uses corrected source and the explicit unpublished candidate; it did not qualify superseded public 3.124.0. The correction is published in 3.125.0 and later; qualification of the then-current public 3.126.0 pin belonged to Story 4.16. Real-data admission, production authority/expiry policy, Platform parity, removal of the transitional host, and Story 4.16 acceptance remain independent gates.
 

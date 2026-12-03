@@ -61,6 +61,12 @@ public static class WorksRecoveryExtensions
             options.Purposes[EffectKindCatalog.DateResume] = WorksEffectPurposes.ForKind(EffectKindCatalog.DateResume);
             options.Purposes[EffectKindCatalog.Expiry] = WorksEffectPurposes.ForKind(EffectKindCatalog.Expiry);
         });
+        const string maxEventBytesKey = "EventStore:Processes:MaxEventBytes";
+        // SDK binding converts the integer before applying Works defaults. Normalize only the
+        // explicitly blank override so the binder can reach the default without masking invalid numbers.
+        if (configuration[maxEventBytesKey] is { } configuredLimit && string.IsNullOrWhiteSpace(configuredLimit))
+            configuration[maxEventBytesKey] = null;
+
         _ = services.AddEventStoreProcesses<WorksProcessSourceCatalog, WorksProcessTranslator>(options =>
         {
             // This finite Works profile supports five direct children. Explicit configuration
@@ -68,7 +74,7 @@ public static class WorksRecoveryExtensions
             if (configuration["EventStore:Processes:MaxEffectsPerEnvelope"] is null) options.MaxEffectsPerEnvelope = 5;
             if (configuration["EventStore:Processes:SourceServiceQuantum"] is null) options.SourceServiceQuantum = TimeSpan.FromSeconds(15);
             // Allow the 1 MiB writer payload after Base64 expansion and stream envelope metadata.
-            if (configuration["EventStore:Processes:MaxEventBytes"] is null) options.MaxEventBytes = 1536 * 1024;
+            if (string.IsNullOrWhiteSpace(configuration[maxEventBytesKey])) options.MaxEventBytes = 1536 * 1024;
         });
         return services;
     }

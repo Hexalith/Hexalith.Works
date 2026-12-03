@@ -721,7 +721,9 @@ public sealed class WorkItemCreateTests
             new string('a', WorkItemObligationPolicy.MaxTrimmedLength),
             "  " + new string('b', WorkItemObligationPolicy.MaxTrimmedLength) + "  ",
             "\t\r\n" + new string('c', WorkItemObligationPolicy.MaxTrimmedLength) + "\r\n\t",
-            string.Concat(Enumerable.Repeat("\U0001F600", 2_000)),
+            "\u00A0" + new string('d', WorkItemObligationPolicy.MaxTrimmedLength),
+            new string('e', WorkItemObligationPolicy.MaxTrimmedLength) + "\u3000",
+            "\u00A0" + string.Concat(Enumerable.Repeat("\U0001F600", WorkItemObligationPolicy.MaxTrimmedLength / 2)) + "\u3000",
         };
 
     public static TheoryData<string, string> OverLimitObligations()
@@ -730,8 +732,13 @@ public sealed class WorkItemCreateTests
         const string paddedSentinel = "PADDED-OVERLIMIT-CREATE";
         const string crlfSentinel = "CRLF-OVERLIMIT-CREATE";
         const string surrogateSentinel = "SURROGATE-OVERLIMIT-CREATE";
+        int remainingUnits = WorkItemObligationPolicy.MaxTrimmedLength + 1 - surrogateSentinel.Length;
+        string unicodePadded = "\u00A0" + surrogateSentinel
+            + string.Concat(Enumerable.Repeat("\U0001F600", remainingUnits / 2))
+            + new string('x', remainingUnits % 2) + "\u3000";
         return new TheoryData<string, string>
         {
+            { unicodePadded, surrogateSentinel },
             { exactSentinel + new string('a', WorkItemObligationPolicy.MaxTrimmedLength + 1 - exactSentinel.Length), exactSentinel },
             { "  " + paddedSentinel + new string('b', WorkItemObligationPolicy.MaxTrimmedLength + 1 - paddedSentinel.Length) + "  ", paddedSentinel },
             { "\t\r\n" + crlfSentinel + new string('c', WorkItemObligationPolicy.MaxTrimmedLength + 1 - crlfSentinel.Length) + "\r\n\t", crlfSentinel },

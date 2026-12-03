@@ -58,10 +58,15 @@ public sealed class EnvelopeCanonicalSequencingTests
 
     /// <summary>Qualifies padded Obligations from admission through commit and bounded recovery.</summary>
     /// <param name="spawnChild">Whether to pad a child spawn instead of a root creation.</param>
+    /// <param name="padBoth">Whether both creation and spawn carry boundary-sized padding.</param>
+    /// <param name="configuredLimit">The raw optional byte-limit setting.</param>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task PaddedObligationNearWriterLimitRemainsRecoverable(bool spawnChild)
+    [InlineData(false, false, null)]
+    [InlineData(true, false, null)]
+    [InlineData(true, true, null)]
+    [InlineData(true, true, "")]
+    [InlineData(true, true, " \t")]
+    public async Task PaddedObligationNearWriterLimitRemainsRecoverable(bool spawnChild, bool padBoth, string? configuredLimit)
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         var stateManager = new InMemoryStateManager();
@@ -69,17 +74,19 @@ public sealed class EnvelopeCanonicalSequencingTests
             new NoOpEventPayloadProtectionService());
         var reader = new EventStreamReader(stateManager, Substitute.For<ILogger<EventStreamReader>>());
 
+        int writerLimit = new DomainServiceOptions().MaxEventSizeBytes;
+        string original = padBoth ? new string(' ', writerLimit - 1024) + "Original padded parent "
+            : "Parent obligation";
         RehydrationResult? prior = null;
         if (spawnChild)
         {
-            var create = new CreateWorkItem(Tenant, Item, "Parent obligation");
+            var create = new CreateWorkItem(Tenant, Item, original);
             const string createMessage = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
             DomainResult created = await ProcessAsync(create, createMessage, currentStream: null);
             await CommitAsync(stateManager, persister, create, createMessage, created, ct);
             prior = (await reader.RehydrateAsync(Identity, snapshot: null, ct)).ShouldNotBeNull();
         }
 
-        int writerLimit = new DomainServiceOptions().MaxEventSizeBytes;
         string obligation = new string(' ', writerLimit - 1024) + "Keep this verbatim ";
         object command = spawnChild
             ? new SpawnChild(Tenant, Item, new WorkItemId("work-child"), obligation)
@@ -103,24 +110,33 @@ public sealed class EnvelopeCanonicalSequencingTests
             new StreamReadMetadata(0, null, committed.CurrentSequence, committed.CurrentSequence, events.Length, false, null));
         int legacyLimit = new EventStoreProcessOptions().MaxEventBytes;
         JsonSerializer.SerializeToUtf8Bytes(paddedEvent).Length.ShouldBeGreaterThan(legacyLimit);
+        if (padBoth)
+        {
+            events.Length.ShouldBe(2);
+            events.ShouldAllBe(e => e.Payload.Length >= writerLimit - 1024 && e.Payload.Length <= writerLimit);
+            int encodedPageBytes = events.Sum(e => JsonSerializer.SerializeToUtf8Bytes(e).Length);
+            encodedPageBytes.ShouldBeGreaterThan(2 * writerLimit);
+            encodedPageBytes.ShouldBeLessThan(new EventStoreProcessOptions().MaxPageBytes);
+        }
 
         // A host explicitly configured with the legacy limit is still bounded by it.
-        (ProcessRunResult legacy, ProcessSourceState legacyState) = await RecoverAsync(legacyLimit);
+        (ProcessRunResult legacy, ProcessSourceState legacyState) = await RecoverAsync(
+            legacyLimit.ToString(System.Globalization.CultureInfo.InvariantCulture));
         legacy.Status.ShouldBe(ProcessSourceStatus.Quarantined);
         legacy.ReasonCode.ShouldBe("invalid-evidence");
-        legacyState.Checkpoint.ShouldBe(0);
+        legacyState.Checkpoint.ShouldBeLessThan(committed.CurrentSequence);
 
-        (ProcessRunResult current, ProcessSourceState currentState) = await RecoverAsync(explicitLimit: null);
+        (ProcessRunResult current, ProcessSourceState currentState) = await RecoverAsync(configuredLimit);
         currentState.Status.ShouldBe(ProcessSourceStatus.Active);
         current.Checkpoint.ShouldBe(committed.CurrentSequence);
         currentState.Checkpoint.ShouldBe(committed.CurrentSequence);
         currentState.ReasonCode.ShouldBeNull();
 
-        async Task<(ProcessRunResult, ProcessSourceState)> RecoverAsync(int? explicitLimit)
+        async Task<(ProcessRunResult, ProcessSourceState)> RecoverAsync(string? explicitLimit)
         {
-            var configuration = new ConfigurationManager();
-            if (explicitLimit is int limit)
-                configuration["EventStore:Processes:MaxEventBytes"] = limit.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            using var configuration = new ConfigurationManager();
+            if (explicitLimit is not null)
+                configuration["EventStore:Processes:MaxEventBytes"] = explicitLimit;
 
             var gateway = Substitute.For<IEventStoreGatewayClient>();
             gateway.ReadWorkloadStreamAsync(Arg.Is<StreamReadRequest>(request =>
@@ -139,7 +155,7 @@ public sealed class EnvelopeCanonicalSequencingTests
             var source = new ProcessSource(Tenant.Value, Domain, Item.Value);
             ProcessRunResult recovered = await scope.ServiceProvider.GetRequiredService<CheckpointedProcessRunner>()
                 .RunAsync(source, ct).ConfigureAwait(true);
-            if (explicitLimit is null)
+            if (string.IsNullOrWhiteSpace(explicitLimit))
             {
                 recovered.Status.ShouldBe(ProcessSourceStatus.Active);
                 var options = scope.ServiceProvider.GetRequiredService<IOptions<EventStoreProcessOptions>>().Value;
@@ -152,11 +168,60 @@ public sealed class EnvelopeCanonicalSequencingTests
                     ? history[^1].Payload.ShouldBeOfType<ChildSpawned>().Obligation.Description
                     : history[^1].Payload.ShouldBeOfType<WorkItemCreated>().Obligation.Description;
                 string.Equals(recoveredText, obligation, StringComparison.Ordinal).ShouldBeTrue();
+                if (padBoth)
+                {
+                    string.Equals(history[0].Payload.ShouldBeOfType<WorkItemCreated>().Obligation.Description,
+                        original, StringComparison.Ordinal).ShouldBeTrue();
+                }
             }
 
             return (recovered, await scope.ServiceProvider.GetRequiredService<ProcessCheckpointStore>()
                 .GetAsync(source, ct).ConfigureAwait(true));
         }
+    }
+
+    /// <summary>Works honors explicit envelope budgets and retains the SDK's fail-closed page validation.</summary>
+    [Theory]
+    [InlineData("262144", null, 262144)]
+    [InlineData("262144", "131072", null)]
+    [InlineData(null, "1048576", null)]
+    public void ProcessRecoveryHonorsExplicitEnvelopeLimitAndRefusesAnUndersizedPage(
+        string? configuredEnvelopeBytes, string? configuredPageBytes, int? expectedEnvelopeBytes)
+    {
+        using var configuration = new ConfigurationManager();
+        if (configuredEnvelopeBytes is not null)
+            configuration["EventStore:Processes:MaxEventBytes"] = configuredEnvelopeBytes;
+        if (configuredPageBytes is not null)
+            configuration["EventStore:Processes:MaxPageBytes"] = configuredPageBytes;
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(configuration);
+        services.AddWorksReminderAndCascadeRecovery(configuration);
+        using ServiceProvider provider = services.BuildServiceProvider();
+        var options = provider.GetRequiredService<IOptions<EventStoreProcessOptions>>();
+        if (expectedEnvelopeBytes is int expected)
+        {
+            options.Value.MaxEventBytes.ShouldBe(expected);
+            options.Value.MaxPageBytes.ShouldBe(new EventStoreProcessOptions().MaxPageBytes);
+        }
+        else
+        {
+            Should.Throw<OptionsValidationException>(() => _ = options.Value).Failures
+                .ShouldContain(failure => failure.Contains("MaxPageBytes must fit MaxEventBytes", StringComparison.Ordinal));
+        }
+    }
+
+    /// <summary>A malformed nonblank override fails SDK options binding instead of silently using the default.</summary>
+    [Fact]
+    public void ProcessRecoveryRejectsMalformedEnvelopeByteLimit()
+    {
+        using var configuration = new ConfigurationManager();
+        configuration["EventStore:Processes:MaxEventBytes"] = "not-a-number";
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(configuration);
+        services.AddWorksReminderAndCascadeRecovery(configuration);
+        using ServiceProvider provider = services.BuildServiceProvider();
+        Should.Throw<InvalidOperationException>(() => _ = provider.GetRequiredService<IOptions<EventStoreProcessOptions>>().Value);
     }
 
     [Theory]

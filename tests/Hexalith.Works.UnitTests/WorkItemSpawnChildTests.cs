@@ -471,6 +471,12 @@ public sealed class WorkItemSpawnChildTests
     [InlineData(WorkItemStatus.Unknown, false, null)]
     [InlineData(WorkItemStatus.Completed, false, "   ")]
     [InlineData(WorkItemStatus.Created, true, "")]
+    [InlineData(WorkItemStatus.Assigned, true, null)]
+    [InlineData(WorkItemStatus.Queued, true, "\u00A0")]
+    [InlineData(WorkItemStatus.Suspended, true, "\u3000")]
+    [InlineData(WorkItemStatus.Cancelled, false, " ")]
+    [InlineData(WorkItemStatus.Rejected, false, " ")]
+    [InlineData(WorkItemStatus.Expired, false, " ")]
     public void SpawnChild_ineligible_status_precedes_blank_obligation(WorkItemStatus status, bool suspendParent, string? obligation)
     {
         WorkItemState? state = status == WorkItemStatus.Unknown
@@ -505,6 +511,12 @@ public sealed class WorkItemSpawnChildTests
     [InlineData(WorkItemStatus.Unknown, false)]
     [InlineData(WorkItemStatus.Completed, false)]
     [InlineData(WorkItemStatus.Created, true)]
+    [InlineData(WorkItemStatus.Assigned, true)]
+    [InlineData(WorkItemStatus.Queued, true)]
+    [InlineData(WorkItemStatus.Suspended, true)]
+    [InlineData(WorkItemStatus.Cancelled, false)]
+    [InlineData(WorkItemStatus.Rejected, false)]
+    [InlineData(WorkItemStatus.Expired, false)]
     public void SpawnChild_ineligible_status_precedes_over_limit_obligation_without_echo(WorkItemStatus status, bool suspendParent)
     {
         WorkItemState? state = status == WorkItemStatus.Unknown
@@ -590,7 +602,9 @@ public sealed class WorkItemSpawnChildTests
             new string('a', WorkItemObligationPolicy.MaxTrimmedLength),
             "  " + new string('b', WorkItemObligationPolicy.MaxTrimmedLength) + "  ",
             "\t\r\n" + new string('c', WorkItemObligationPolicy.MaxTrimmedLength) + "\r\n\t",
-            string.Concat(Enumerable.Repeat("\U0001F600", 2_000)),
+            "\u00A0" + new string('d', WorkItemObligationPolicy.MaxTrimmedLength),
+            new string('e', WorkItemObligationPolicy.MaxTrimmedLength) + "\u3000",
+            "\u00A0" + string.Concat(Enumerable.Repeat("\U0001F600", WorkItemObligationPolicy.MaxTrimmedLength / 2)) + "\u3000",
         };
 
     public static TheoryData<string, string> OverLimitObligations()
@@ -599,8 +613,13 @@ public sealed class WorkItemSpawnChildTests
         const string paddedSentinel = "PADDED-OVERLIMIT-SPAWN";
         const string crlfSentinel = "CRLF-OVERLIMIT-SPAWN";
         const string surrogateSentinel = "SURROGATE-OVERLIMIT-SPAWN";
+        int remainingUnits = WorkItemObligationPolicy.MaxTrimmedLength + 1 - surrogateSentinel.Length;
+        string unicodePadded = "\u00A0" + surrogateSentinel
+            + string.Concat(Enumerable.Repeat("\U0001F600", remainingUnits / 2))
+            + new string('x', remainingUnits % 2) + "\u3000";
         return new TheoryData<string, string>
         {
+            { unicodePadded, surrogateSentinel },
             { exactSentinel + new string('a', WorkItemObligationPolicy.MaxTrimmedLength + 1 - exactSentinel.Length), exactSentinel },
             { "  " + paddedSentinel + new string('b', WorkItemObligationPolicy.MaxTrimmedLength + 1 - paddedSentinel.Length) + "  ", paddedSentinel },
             { "\t\r\n" + crlfSentinel + new string('c', WorkItemObligationPolicy.MaxTrimmedLength + 1 - crlfSentinel.Length) + "\r\n\t", crlfSentinel },
