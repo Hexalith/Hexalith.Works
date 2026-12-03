@@ -1452,6 +1452,11 @@ public sealed class WorkItemSharedProjectionRebuildHandlerTests
             coordinator, scope, status.ActiveGeneration, parent.Value, ct).ConfigureAwait(true);
         retained.Events[0].Payload.ShouldBe(events[0].Payload);
         retained.Events[1].Payload.ShouldBe(events[1].Payload);
+        WorkItemSharedRebuildAggregateHistory retainedChild = await WorkItemRuntimeHistoryStore.ReadAsync(
+            coordinator, scope, status.ActiveGeneration, child.Value, ct).ConfigureAwait(true);
+        retainedChild.Events.Length.ShouldBe(2);
+        retainedChild.Events[0].Payload.ShouldBe(childEvent.Payload);
+        retainedChild.Events[1].Payload.ShouldBe(childAssigned.Payload);
         WorksRuntimeDocument cachePage = (await coordinator.ReadGenerationAsync<WorksRuntimeDocument>(scope,
             status.ActiveGeneration, WorksReadModelKeys.RuntimeHistoryPageKey(parent.Value, 0), ct).ConfigureAwait(true)).Value.ShouldNotBeNull();
         cachePage.As<WorksRuntimeHistoryPage>().Data.ShouldNotBeEmpty();

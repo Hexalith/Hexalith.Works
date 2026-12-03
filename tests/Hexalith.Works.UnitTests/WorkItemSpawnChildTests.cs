@@ -298,6 +298,9 @@ public sealed class WorkItemSpawnChildTests
     [InlineData("")]
     [InlineData("   ")]
     [InlineData("\t\r\n")]
+    [InlineData("\u00A0")]
+    [InlineData("\u3000")]
+    [InlineData("\u00A0\u3000")]
     public void SpawnChild_without_obligation_returns_missing_obligation_rejection_for_the_child(string? obligation)
     {
         WorkItemState state = WorkItemStateBuilder.InStatus(WorkItemStatus.Created, Tenant, Parent);
@@ -313,6 +316,8 @@ public sealed class WorkItemSpawnChildTests
             result.Events.Single().ShouldBeOfType<WorkItemCannotBeCreatedWithoutObligation>();
         rejection.TenantId.ShouldBe(Tenant);
         rejection.WorkItemId.ShouldBe(Child);
+        state.Apply(rejection);
+        state.Status.ShouldBe(WorkItemStatus.Created);
         state.Sequence.ShouldBe(sequenceBefore);
         state.SpawnedChildWorkItemIds.ShouldBeEmpty();
     }

@@ -373,25 +373,69 @@ public sealed class WorkItemCreateContractFlowTests
         restoredWithTail.SpawnedChildWorkItemIds.ShouldBe([child]);
     }
 
-    /// <summary>Restores ordered membership from a snapshot alone, normalizing legacy nulls and repeats.</summary>
+    /// <summary>Restores ordered membership from a production snapshot and normalizes legacy nulls and repeats.</summary>
     [Theory]
-    [InlineData("""[{"value":"child-z"},{"value":"child-a"}]""", true)]
-    [InlineData("""[{"value":"child-z"},null,{"value":"child-a"},{"value":"child-z"}]""", true)]
-    [InlineData("null", false)]
-    public void SnapshotOnlyReplayRestoresSpawnedChildren(string snapshotChildren, bool hasChildren)
+    [InlineData(null, true, true)]
+    [InlineData("""[{"value":"child-z"},null,{"value":"child-a"},{"value":"child-z"}]""", true, false)]
+    [InlineData("null", false, false)]
+    [InlineData("[]", false, false)]
+    [InlineData(null, false, false)]
+    public void SnapshotOnlyReplayRestoresSpawnedChildren(string? snapshotChildren, bool hasChildren, bool foldChildren)
     {
         CreateWorkItem command = CreateCommand(obligation: "  preserve the original obligation  ");
         var state = new WorkItemState();
         state.Apply(WorkItemAggregate.Handle(command, null).Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemCreated>());
-        var snapshot = JsonSerializer.SerializeToNode(state, JsonOptions);
-        snapshot.ShouldNotBeNull()["spawnedChildWorkItemIds"] = System.Text.Json.Nodes.JsonNode.Parse(snapshotChildren);
+        var firstChild = new WorkItemId("child-z");
+        var secondChild = new WorkItemId("child-a");
+        var appendedChild = new WorkItemId("child-m");
+        if (foldChildren)
+        {
+            foreach (WorkItemId child in new[] { firstChild, secondChild })
+            {
+                var spawn = new SpawnChild(command.TenantId, command.WorkItemId, child, "Create the recorded child");
+                state.Apply(WorkItemAggregate.Handle(spawn, state).Events.ShouldHaveSingleItem().ShouldBeOfType<ChildSpawned>());
+            }
 
-        var snapshotOnly = new DomainServiceCurrentState(JsonSerializer.SerializeToElement(snapshot, JsonOptions), [], 1, 1);
+            state.Sequence.ShouldBe(3);
+            state.SpawnedChildWorkItemIds.ShouldBe([firstChild, secondChild]);
+        }
+
+        var snapshot = JsonSerializer.SerializeToNode(state, JsonOptions).ShouldNotBeNull().AsObject();
+        if (!foldChildren)
+        {
+            if (snapshotChildren is null)
+                snapshot.Remove("spawnedChildWorkItemIds");
+            else
+                snapshot["spawnedChildWorkItemIds"] = System.Text.Json.Nodes.JsonNode.Parse(snapshotChildren);
+        }
+
+        long snapshotSequence = state.Sequence;
+        JsonElement snapshotJson = JsonSerializer.SerializeToElement(snapshot, JsonOptions);
+        var snapshotOnly = new DomainServiceCurrentState(snapshotJson, [], snapshotSequence, snapshotSequence);
         WorkItemState replayed = DomainStateReplay.Rehydrate<WorkItemState>(snapshotOnly).ShouldNotBeNull();
 
-        replayed.Sequence.ShouldBe(1);
+        replayed.Sequence.ShouldBe(snapshotSequence);
         replayed.Obligation.ShouldNotBeNull().Description.ShouldBe(command.Obligation);
-        replayed.SpawnedChildWorkItemIds.ShouldBe(hasChildren ? [new WorkItemId("child-z"), new WorkItemId("child-a")] : []);
+        replayed.SpawnedChildWorkItemIds.ShouldBe(hasChildren ? [firstChild, secondChild] : []);
+
+        // The tail repeats an id already in a populated snapshot, then repeats the same id
+        // again before appending a new child. Both forms of duplicate are suppressed.
+        var withTail = new DomainServiceCurrentState(snapshotJson,
+            [TailSpawn(firstChild, snapshotSequence + 1), TailSpawn(firstChild, snapshotSequence + 2),
+                TailSpawn(appendedChild, snapshotSequence + 3)], snapshotSequence, snapshotSequence + 3);
+        WorkItemState replayedWithTail = DomainStateReplay.Rehydrate<WorkItemState>(withTail).ShouldNotBeNull();
+        replayedWithTail.Sequence.ShouldBe(snapshotSequence + 3);
+        replayedWithTail.Obligation.ShouldNotBeNull().Description.ShouldBe(command.Obligation);
+        replayedWithTail.SpawnedChildWorkItemIds.ShouldBe(hasChildren
+            ? [firstChild, secondChild, appendedChild] : [firstChild, appendedChild]);
+
+        EventEnvelope TailSpawn(WorkItemId child, long sequence)
+        {
+            var spawned = new ChildSpawned(command.WorkItemId.Value, sequence, command.TenantId,
+                command.WorkItemId, child, new Obligation("Create the recorded child"));
+            return CreateEventEnvelope(command.TenantId.Value, command.WorkItemId.Value, sequence,
+                typeof(ChildSpawned).FullName!, JsonSerializer.SerializeToUtf8Bytes(spawned));
+        }
     }
 
     [Theory]
@@ -572,12 +616,19 @@ public sealed class WorkItemCreateContractFlowTests
         byte[] childBytes = streamPropertyName == "camelCaseStream"
             ? JsonSerializer.SerializeToUtf8Bytes(childCreated, JsonOptions)
             : JsonSerializer.SerializeToUtf8Bytes(childCreated);
+        AssertProductionObligationDecoders(childBytes, typeof(WorkItemCreated), tenant, childWorkItem, 1).ShouldBe(childCreated);
         var childHistory = new DomainServiceCurrentState(null,
             [CreateEventEnvelope(tenant.Value, childWorkItem.Value, 1, typeof(WorkItemCreated).FullName!, childBytes)], 0, 1);
         WorkItemState replayedChild = DomainStateReplay.Rehydrate<WorkItemState>(childHistory).ShouldNotBeNull();
         replayedChild.Sequence.ShouldBe(1);
         replayedChild.Obligation.ShouldNotBeNull().Description.ShouldBe(expectedSpawnedObligation);
         replayedChild.Parent.ShouldBe(parent);
+        JsonElement childSnapshot = JsonSerializer.SerializeToElement(replayedChild, JsonOptions);
+        WorkItemState snapshotChild = DomainStateReplay.Rehydrate<WorkItemState>(
+            new DomainServiceCurrentState(childSnapshot, [], 1, 1)).ShouldNotBeNull();
+        snapshotChild.Sequence.ShouldBe(1);
+        snapshotChild.Obligation.ShouldNotBeNull().Description.ShouldBe(expectedSpawnedObligation);
+        snapshotChild.Parent.ShouldBe(parent);
 
         // A subsequent non-obligation act can proceed without revalidating the child's history.
         DomainResult childAssignment = await aggregate.ProcessAsync(

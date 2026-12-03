@@ -36,7 +36,7 @@ public sealed class RuntimeAdapterGovernanceTests
     // placeholder (including "new") remains part of the template and cannot hide the name.
     private static readonly Regex _sourceString = new(
         """
-        //[^\r\n]*|/\*[\s\S]*?\*/|'(?:\\.|[^'\\\r\n])'|@\$?"(?<text>(?:""|[^"])*)"|(?<delimiter>"{3,})(?<text>[\s\S]*?)\k<delimiter>|"(?<text>(?:\\.|[^"\\\r\n])*)"
+        //[^\r\n]*|/\*[\s\S]*?\*/|'(?:\\.|[^'\\\r\n])'|(?:@(?<interpolated>\$)?|(?<interpolated>\$)@)"(?<text>(?:""|[^"])*)"|(?<interpolated>\$+)?(?<delimiter>"{3,})(?<text>[\s\S]*?)\k<delimiter>|(?<interpolated>\$)?"(?<text>(?:\\.|[^"\\\r\n])*)"
         """);
 
     // Paired braces escape a literal brace. An odd run can still enclose a placeholder.
@@ -882,6 +882,7 @@ public sealed class RuntimeAdapterGovernanceTests
     [InlineData("logger.LogWarning(\"\"\"Rejected new {Obligation,+12} with {ActNote, -12 }\"\"\");")]
     [InlineData("logger.LogWarning(@\"\"\"Rejected new {Obligation,+12}\nwith {ActNote, -12 }\"\"\");")]
     [InlineData("logger.LogWarning(@$\"Rejected new {Obligation,+12}\nwith {ActNote, -12 }\");")]
+    [InlineData("logger.LogWarning($@\"Rejected new {Obligation,+12}\nwith {ActNote, -12 }\");")]
     public void PayloadLoggingGuardScansAlternativeStringLiterals(string source)
     {
         FindObligationLogPlaceholders(source).ShouldHaveSingleItem();
@@ -894,12 +895,67 @@ public sealed class RuntimeAdapterGovernanceTests
     [InlineData("logger.LogWarning($@\"Rejected\n{obligation}\");", true)]
     [InlineData("logger.LogWarning(@$\"Rejected\n{obligation}\");", true)]
     [InlineData("logger.LogWarning($$\"\"\"Rejected {{obligation}}\"\"\");", true)]
+    [InlineData("logger.Log(LogLevel.Warning, $\"Rejected {obligation}\");", true)]
+    [InlineData("logger.Log(LogLevel.Error, new EventId(7, \"rejected\"), error, $\"Rejected {obligation}\");", true)]
+    [InlineData("logger.LogError(error, $\"Rejected {obligation}\");", true)]
+    [InlineData("logger.LogWarning(new EventId(7), $\"Rejected {obligation}\");", true)]
+    [InlineData("logger.LogWarning(error, message: $\"Rejected {obligation}\");", true)]
+    [InlineData("logger.BeginScope($@\"Rejected\n{obligation}\");", true)]
+    [InlineData("logger.BeginScope(\"Item {WorkItemId}\", id);", false)]
+    [InlineData("logger.Log(LogLevel.Error, MakeEvent(7, id), error, \"Rejected {WorkItemId}\", id);", false)]
+    [InlineData("// logger.LogWarning($\"Rejected {obligation}\");", false)]
+    [InlineData("logger.LogWarning(\"Item {WorkItemId}\", \"x, )\");", false)]
+    [InlineData("logger.LogWarning(($\"Rejected {obligation}\"));", true)]
+    [InlineData("logger.LogWarning(error, message: rejected ? \"Rejected\" : ($@\"{obligation}\"));", true)]
+    [InlineData("logger.BeginScope(rejected ? @$\"{obligation}\" : \"Item\");", true)]
+    [InlineData("logger.LogWarning(/* $\"{obligation}\" */ rejected ? (\"Rejected\") : \"Item\");", false)]
+    [InlineData("logger.LogWarning(rejected ? \"$\\\"{obligation}\\\"\" : \"Item\");", false)]
     [InlineData("logger.LogWarning(@\"Rejected {WorkItemId}\", id);", false)]
     public void InterpolatedLogGuardRecognizesCSharpStringPrefixes(string source, bool expectedMatch)
-        => ContainsInterpolatedLogCall(source).ShouldBe(expectedMatch);
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ContainsInterpolatedLogCall(source).ShouldBe(expectedMatch);
+    }
 
     private static bool ContainsInterpolatedLogCall(string source)
-        => Regex.IsMatch(source, @"\.Log(Information|Warning|Error|Debug|Trace|Critical)\s*\(\s*@?\$");
+    {
+        Match[] literals = _sourceString.Matches(source).Cast<Match>().ToArray();
+        foreach (Match call in Regex.Matches(source, @"\.(?:Log(?:Information|Warning|Error|Debug|Trace|Critical)?|BeginScope)\s*\("))
+        {
+            int literalIndex = Array.FindIndex(literals, match => match.Index + match.Length > call.Index);
+            if (literalIndex >= 0 && literals[literalIndex].Index <= call.Index)
+                continue;
+
+            int depth = 0;
+            for (int i = call.Index + call.Length; i < source.Length; i++)
+            {
+                if (literalIndex >= 0 && literalIndex < literals.Length && literals[literalIndex].Index == i)
+                {
+                    Match literal = literals[literalIndex++];
+                    if (literal.Groups["interpolated"].Success)
+                        return true;
+
+                    i += literal.Length - 1;
+                    continue;
+                }
+
+                switch (source[i])
+                {
+                    case '(' or '[' or '{':
+                        depth++;
+                        break;
+                    case ')' or ']' or '}' when depth > 0:
+                        depth--;
+                        break;
+                    case ')':
+                        i = source.Length;
+                        break;
+                }
+            }
+        }
+
+        return false;
+    }
 
     private static IEnumerable<Match> FindLogPlaceholders(string source)
         => _sourceString.Matches(source)

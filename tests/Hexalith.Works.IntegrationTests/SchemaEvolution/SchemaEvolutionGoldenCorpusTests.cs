@@ -93,8 +93,8 @@ public sealed class SchemaEvolutionGoldenCorpusTests
                 $"The {contractName} catalog sample must satisfy the shared obligation policy.");
         }
 
-        int checkedReaderFixtures = 0;
-        int checkedWriterFixtures = 0;
+        List<string> checkedReaderFixtures = [];
+        List<string> checkedWriterFixtures = [];
         foreach (Type contract in WorkItemDurableCatalog.Events)
         {
             string fileName = WorkItemDurableCatalog.FixtureName(contract);
@@ -102,8 +102,10 @@ public sealed class SchemaEvolutionGoldenCorpusTests
             using JsonDocument writerGolden = JsonDocument.Parse(
                 File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "SchemaEvolution", "EventPersisterGolden", fileName)));
 
-            checkedReaderFixtures += AssertBoundedObligationProperties(readerGolden.RootElement, $"Golden/{fileName}");
-            checkedWriterFixtures += AssertBoundedObligationProperties(writerGolden.RootElement, $"EventPersisterGolden/{fileName}");
+            if (AssertBoundedObligationProperties(readerGolden.RootElement, $"Golden/{fileName}"))
+                checkedReaderFixtures.Add(fileName);
+            if (AssertBoundedObligationProperties(writerGolden.RootElement, $"EventPersisterGolden/{fileName}"))
+                checkedWriterFixtures.Add(fileName);
         }
 
         string commandGoldenDirectory = Path.Combine(AppContext.BaseDirectory, "SchemaEvolution", "CommandGolden");
@@ -115,8 +117,9 @@ public sealed class SchemaEvolutionGoldenCorpusTests
             _ = AssertBoundedObligationProperties(document.RootElement, $"CommandGolden/{Path.GetFileName(commandGolden)}");
         }
 
-        checkedReaderFixtures.ShouldBe(2, "Expected both WorkItemCreated and ChildSpawned reader goldens to carry bounded obligations.");
-        checkedWriterFixtures.ShouldBe(2, "Expected both WorkItemCreated and ChildSpawned writer goldens to carry bounded obligations.");
+        string[] obligationFixtures = ["WorkItemCreated.v1.json", "ChildSpawned.v1.json"];
+        checkedReaderFixtures.ShouldBe(obligationFixtures, ignoreOrder: true);
+        checkedWriterFixtures.ShouldBe(obligationFixtures, ignoreOrder: true);
     }
 
     [Fact]
@@ -536,46 +539,38 @@ public sealed class SchemaEvolutionGoldenCorpusTests
         }
     }
 
-    private static int AssertBoundedObligationProperties(JsonElement payload, string fixture)
+    private static bool AssertBoundedObligationProperties(JsonElement payload, string fixture)
     {
-        int checkedCount = 0;
+        bool hasObligation = false;
         foreach (JsonProperty property in payload.EnumerateObject()
             .Where(property => property.Name.Contains("Obligation", StringComparison.OrdinalIgnoreCase)))
         {
-            string? description;
-            if (property.Value.ValueKind is JsonValueKind.String or JsonValueKind.Null)
+            hasObligation = true;
+            if (property.Value.ValueKind == JsonValueKind.Object)
             {
-                description = property.Value.GetString();
-            }
-            else if (property.Value.ValueKind == JsonValueKind.Object)
-            {
-                JsonProperty? descriptionField = null;
-                foreach (JsonProperty field in property.Value.EnumerateObject())
+                JsonProperty[] descriptions = [.. property.Value.EnumerateObject()
+                    .Where(field => string.Equals(field.Name, "Description", StringComparison.OrdinalIgnoreCase))];
+                descriptions.ShouldNotBeEmpty($"The {fixture} field '{property.Name}' must contain a 'Description' property.");
+                foreach (JsonProperty description in descriptions)
                 {
-                    if (string.Equals(field.Name, "Description", StringComparison.OrdinalIgnoreCase))
-                    {
-                        descriptionField = field;
-                        break;
-                    }
+                    AssertDescription(description.Value, $"{property.Name}.{description.Name}");
                 }
-
-                descriptionField.HasValue.ShouldBeTrue(
-                    $"The {fixture} field '{property.Name}' must contain a 'Description' property.");
-                (descriptionField.Value.Value.ValueKind is JsonValueKind.String or JsonValueKind.Null).ShouldBeTrue(
-                    $"The {fixture} field '{property.Name}.Description' must be a JSON string or null.");
-                description = descriptionField.Value.Value.GetString();
             }
             else
             {
-                throw new InvalidOperationException($"Unexpected obligation JSON kind '{property.Value.ValueKind}' in '{fixture}' field '{property.Name}'.");
+                AssertDescription(property.Value, property.Name);
             }
-
-            WorkItemObligationPolicy.IsValid(description).ShouldBeTrue(
-                $"The {fixture} field '{property.Name}' must satisfy the shared obligation policy.");
-            checkedCount++;
         }
 
-        return checkedCount;
+        return hasObligation;
+
+        void AssertDescription(JsonElement description, string field)
+        {
+            (description.ValueKind is JsonValueKind.String or JsonValueKind.Null).ShouldBeTrue(
+                $"The {fixture} field '{field}' must be a JSON string or null.");
+            WorkItemObligationPolicy.IsValid(description.GetString()).ShouldBeTrue(
+                $"The {fixture} field '{field}' must satisfy the shared obligation policy.");
+        }
     }
 
 }

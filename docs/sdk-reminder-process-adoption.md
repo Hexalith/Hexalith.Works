@@ -133,13 +133,19 @@ quarantine new writer output after startup.
 
 In a fenced test tenant, qualify the planned configuration with a synthetic padded Create and Spawn
 near the effective writer payload ceiling. Measure the encoded stream envelopes and the largest
-page the profile will request, including Base64 expansion and envelope metadata. Confirm each
-envelope and page fit their respective limits. Verify the reader can replay both verbatim across
-the configured contextual and retained-history limits and that the recovery checkpoint advances
-past both events. Record the effective limits, byte counts and checkpoint positions only. If any
-configured limit is too low, evidence is unavailable, or recovering readers do not agree, keep
-writers fenced until the profile is corrected and the check passes. Do not rely on clamping,
-quarantine, or dropping padding to make the profile fit.
+HTTP response page the profile will request, including Base64 expansion and envelope metadata.
+Confirm raw event payloads fit the writer cap, encoded events and pages fit the recovery budgets,
+and full HTTP responses fit the SDK transport buffer.
+
+Repeat with the longest per-item stream the deployment plans to support and the largest supported
+tenant projection family. Confirm that complete item replay across all pages fits
+`Works:Recovery:MaxContextBytes`, the configured aggregate page budget and read deadline, and the
+per-item projection history cap (4 MiB). Measure the total serialized retained histories in the
+tenant family against its separate 16 MiB cap. Verify projected rebuild and catch-up, verbatim
+replay, and recovery checkpoints reaching the committed heads. Passing a two-event page alone does
+not qualify cumulative limits. Record effective limits, byte counts and checkpoint positions only.
+If the deployment cannot demonstrate a supported workload within these limits, keep writers
+fenced. Do not rely on clamping, quarantine, or dropping padding to make the profile fit.
 
 ## Verification and rollback
 
@@ -160,16 +166,20 @@ fleet rollback. Keep the affected write path fenced while qualifying the correct
 
 1. Use authorized EventStore access to identify snapshots produced by legacy readers for affected
    work-item streams. Compare the snapshot's `Obligation.Description` ordinally with the
-   corresponding committed `WorkItemCreated` value in memory. If writer provenance is uncertain,
-   check each snapshot on the affected retained streams. Record only tenant and item IDs, envelope
-   or snapshot positions and match outcomes. Do not log descriptions, payloads, or encoded copies.
+   corresponding committed `WorkItemCreated` value in memory. Also compare its ordered child IDs
+   against the first-seen unique child IDs from committed `ChildSpawned` events through the
+   snapshot position. A missing child or different order makes the snapshot stale even if the
+   description matches. If writer provenance is uncertain, check each snapshot on the affected
+   retained streams. Record only tenant and item IDs, envelope or snapshot positions and match
+   outcomes. Do not log descriptions, payloads, or encoded copies.
 2. Follow the [EventStore snapshot invalidation and rehydration procedure](operations/re-estimate-overrun-migration.md#step-3-coordinated-deployment-and-raw-stream-rehydration)
    for each stale snapshot, including eviction of the old actor activation cache. Leave the committed
    events untouched.
 3. Behind the fence, rehydrate the affected aggregates through the deployed writer from envelope
    position 1 without a snapshot. Verify that the live writer's `Obligation.Description` equals the
-   committed value verbatim, including leading and trailing whitespace. Verify that a subsequent
-   activation using a fresh snapshot, if one is emitted, produces the same result. Record only the
+   committed value verbatim, including leading and trailing whitespace, and that ordered child
+   membership matches the committed spawn evidence at the replayed position. Verify that a
+   subsequent activation using a fresh snapshot, if one is emitted, preserves both. Record only the
    identity, positions and pass/fail evidence. Do not reopen traffic while any comparison fails or the
    live writer can still consume an unverified stale snapshot.
 

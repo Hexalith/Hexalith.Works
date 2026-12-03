@@ -9,12 +9,18 @@ using Hexalith.Works.Recovery;
 using Hexalith.Works.Reminders;
 
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 
 namespace Hexalith.Works.Runtime;
 
 /// <summary>Registers Works intent, translation, authority and source adapters for SDK-owned mechanics.</summary>
 public static class WorksRecoveryExtensions
 {
+    private static readonly ServiceDescriptor _processOptionsBinder =
+        ServiceDescriptor.Transient<IConfigureOptions<EventStoreProcessOptions>>(provider =>
+            new ConfigureNamedOptions<EventStoreProcessOptions, IConfiguration>(
+                Options.DefaultName, provider.GetRequiredService<IConfiguration>(), BindProcessOptions));
+
     /// <summary>Registers the Works adapters; EventStore owns reminders, processes and effect submission.</summary>
     public static IServiceCollection AddWorksReminderAndCascadeRecovery(this IServiceCollection services, IConfiguration configuration)
     {
@@ -23,6 +29,9 @@ public static class WorksRecoveryExtensions
         if (configuration.GetValue<bool?>("Works:Recovery:UseSdkRuntime") == false
             || configuration.GetValue<bool?>("Works:Projection:UseSdkDelivery") == false)
             throw new InvalidOperationException("Works hosting requires SDK projection, reminder and process runtimes.");
+        if (services.Contains(_processOptionsBinder))
+            return services;
+
         _ = services.AddOptions<WorksRecoveryOptions>()
             .Bind(configuration.GetSection(WorksRecoveryOptions.SectionName))
             .Validate(static options => options.UseSdkRuntime, "Works requires SDK recovery.")
@@ -61,21 +70,46 @@ public static class WorksRecoveryExtensions
             options.Purposes[EffectKindCatalog.DateResume] = WorksEffectPurposes.ForKind(EffectKindCatalog.DateResume);
             options.Purposes[EffectKindCatalog.Expiry] = WorksEffectPurposes.ForKind(EffectKindCatalog.Expiry);
         });
-        const string maxEventBytesKey = "EventStore:Processes:MaxEventBytes";
-        // SDK binding converts the integer before applying Works defaults. Normalize only the
-        // explicitly blank override so the binder can reach the default without masking invalid numbers.
-        if (configuration[maxEventBytesKey] is { } configuredLimit && string.IsNullOrWhiteSpace(configuredLimit))
-            configuration[maxEventBytesKey] = null;
-
-        _ = services.AddEventStoreProcesses<WorksProcessSourceCatalog, WorksProcessTranslator>(options =>
+        int firstProcessRegistration = services.Count;
+        _ = services.AddEventStoreProcesses<WorksProcessSourceCatalog, WorksProcessTranslator>();
+        // Keep the SDK runtime, validation, and change token registration. Replace only the
+        // binder added by this call, never a pre-existing options registration of unknown origin.
+        for (int i = firstProcessRegistration; i < services.Count; i++)
         {
-            // This finite Works profile supports five direct children. Explicit configuration
-            // is preserved and the SDK validates its coupled operation/quantum/freshness limits.
-            if (configuration["EventStore:Processes:MaxEffectsPerEnvelope"] is null) options.MaxEffectsPerEnvelope = 5;
-            if (configuration["EventStore:Processes:SourceServiceQuantum"] is null) options.SourceServiceQuantum = TimeSpan.FromSeconds(15);
-            // Allow the 1 MiB writer payload after Base64 expansion and stream envelope metadata.
-            if (string.IsNullOrWhiteSpace(configuration[maxEventBytesKey])) options.MaxEventBytes = 1536 * 1024;
-        });
-        return services;
+            if (services[i].ServiceType == typeof(IConfigureOptions<EventStoreProcessOptions>))
+            {
+                services[i] = _processOptionsBinder;
+                return services;
+            }
+        }
+
+        throw new InvalidOperationException("Register Works recovery before EventStore processes so Works can install its recovery options.");
+    }
+
+    private static void BindProcessOptions(EventStoreProcessOptions options, IConfiguration configuration)
+    {
+        const string envelopeLimit = nameof(EventStoreProcessOptions.MaxEventBytes);
+        IConfigurationSection section = configuration.GetSection(EventStoreProcessOptions.SectionName);
+        string? configuredLimit = section[envelopeLimit];
+        if (configuredLimit is not null && string.IsNullOrWhiteSpace(configuredLimit))
+        {
+            // Bind a local view of the effective section when necessary. Do not write to the
+            // original configuration, its providers, or unrelated consumers of this setting.
+            using var filtered = (ConfigurationRoot)new ConfigurationBuilder().AddInMemoryCollection(
+                section.AsEnumerable(makePathsRelative: true)
+                    .Where(static entry => !entry.Key.Equals(envelopeLimit, StringComparison.OrdinalIgnoreCase)))
+                .Build();
+            filtered.Bind(options);
+        }
+        else
+        {
+            section.Bind(options);
+        }
+
+        // Works supports five direct children. The SDK validates the coupled limits.
+        if (section[nameof(EventStoreProcessOptions.MaxEffectsPerEnvelope)] is null) options.MaxEffectsPerEnvelope = 5;
+        if (section[nameof(EventStoreProcessOptions.SourceServiceQuantum)] is null) options.SourceServiceQuantum = TimeSpan.FromSeconds(15);
+        // Allow a 1 MiB writer payload after Base64 expansion and stream envelope metadata.
+        if (string.IsNullOrWhiteSpace(configuredLimit)) options.MaxEventBytes = 1536 * 1024;
     }
 }

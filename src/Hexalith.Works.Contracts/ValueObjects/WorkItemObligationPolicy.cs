@@ -6,14 +6,14 @@ namespace Hexalith.Works.Contracts.ValueObjects;
 /// Shared admission policy for work-item obligations on creation and child-spawn commands.
 /// Surrounding whitespace is ignored only for emptiness and length checks; accepted obligations
 /// are stored verbatim without trimming when their trimmed length is within
-/// <see cref="MinTrimmedLength"/> to <see cref="MaxTrimmedLength"/> UTF-16 characters.
+/// <see cref="MinTrimmedLength"/> to <see cref="MaxTrimmedLength"/> UTF-16 code units.
 /// </summary>
 public static class WorkItemObligationPolicy
 {
-    /// <summary>Minimum permitted trimmed length in UTF-16 characters for an admitted obligation.</summary>
+    /// <summary>Minimum permitted trimmed length in UTF-16 code units for an admitted obligation.</summary>
     public const int MinTrimmedLength = 1;
 
-    /// <summary>Maximum permitted trimmed length in UTF-16 characters for an admitted obligation.</summary>
+    /// <summary>Maximum permitted trimmed length in UTF-16 code units for an admitted obligation.</summary>
     public const int MaxTrimmedLength = 4_000;
 
     /// <summary>
@@ -27,7 +27,7 @@ public static class WorkItemObligationPolicy
 
     /// <summary>
     /// Returns <see langword="true"/> when the trimmed length of <paramref name="obligation"/> exceeds
-    /// <see cref="MaxTrimmedLength"/> UTF-16 characters.
+    /// <see cref="MaxTrimmedLength"/> UTF-16 code units.
     /// </summary>
     /// <param name="obligation">The submitted obligation text.</param>
     /// <returns><see langword="true"/> when the trimmed length exceeds <see cref="MaxTrimmedLength"/>; otherwise <see langword="false"/>.</returns>
@@ -36,7 +36,7 @@ public static class WorkItemObligationPolicy
 
     /// <summary>
     /// Returns <see langword="true"/> when <paramref name="obligation"/> is non-blank and its trimmed length
-    /// is between <see cref="MinTrimmedLength"/> and <see cref="MaxTrimmedLength"/> UTF-16 characters inclusive.
+    /// is between <see cref="MinTrimmedLength"/> and <see cref="MaxTrimmedLength"/> UTF-16 code units inclusive.
     /// </summary>
     /// <param name="obligation">The submitted obligation text.</param>
     /// <returns><see langword="true"/> when <paramref name="obligation"/> is admitted; otherwise <see langword="false"/>.</returns>

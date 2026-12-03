@@ -2653,3 +2653,12 @@ location: tests/Hexalith.Works.IntegrationTests/WorksSdkIteration4Tests.cs:166-1
 severity: medium
 reason: Pre-existing tests outside commit `c5dbb53` still reflect over `typeof(WorkItemCreated).Assembly.GetTypes()` using `GetProperty("Sequence") is not null` or omitting `!IsInterface` / `!ContainsGenericParameters`, which can diverge from `WorkItemDurableCatalog` if a rejection adds `Sequence` or a generic/interface `IEventPayload` helper is introduced.
 status: open
+
+
+- source_spec: `spec-5-5-enforce-the-obligation-bound-without-rewriting-history.md`
+  summary: Check the checked-in discriminator manifest against the embedded test copy.
+  evidence: Story 5.4's `AssertFrozenDiscriminators` can pass from a stale binary after `DiscriminatorGolden/Works.v1.txt` changes or is removed. Reuse the repository-root fixture verification pattern used for the byte-frozen JSON corpus.
+
+- source_spec: `spec-5-5-enforce-the-obligation-bound-without-rewriting-history.md`
+  summary: Apply the shared durable-declaration predicate to the WhatsNextItem architecture assertion.
+  evidence: Story 5.4's targeted assertion checks the wire attribute only, while `DurableContractDiscovery.IsDurableDeclaration` also checks the event interface, polymorphic base, and explicit mapper.

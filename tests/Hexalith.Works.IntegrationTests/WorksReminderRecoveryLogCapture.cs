@@ -36,9 +36,19 @@ internal sealed class WorksReminderRecoveryLogCapture : ILoggerProvider, ILogger
     public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
         Func<TState, Exception?, string> formatter)
     {
-        var properties = state is IEnumerable<KeyValuePair<string, object?>> values
-            ? values.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal)
-            : new Dictionary<string, object?>(StringComparer.Ordinal);
+        var properties = new Dictionary<string, object?>(StringComparer.Ordinal);
+        if (state is IEnumerable<KeyValuePair<string, object?>> values)
+        {
+            foreach (var (key, value) in values)
+            {
+                string captureKey = key;
+                for (int occurrence = 2; !properties.TryAdd(captureKey, value); occurrence++)
+                {
+                    captureKey = $"{key}#{occurrence}";
+                }
+            }
+        }
+
         var scopeValues = new List<object?>();
         _scopeProvider.ForEachScope(static (scope, captured) =>
         {
@@ -53,19 +63,25 @@ internal sealed class WorksReminderRecoveryLogCapture : ILoggerProvider, ILogger
                     }
 
                     break;
-                case IEnumerable<KeyValuePair<string, string>> textScope:
-                    foreach (var (key, value) in textScope)
-                    {
-                        captured.Add(key);
-                        captured.Add(value);
-                    }
-
-                    break;
                 case IDictionary dictionary:
                     foreach (DictionaryEntry pair in dictionary)
                     {
                         captured.Add(pair.Key);
                         captured.Add(pair.Value);
+                    }
+
+                    break;
+                case IEnumerable entries:
+                    foreach (object? entry in entries)
+                    {
+                        if (entry is null)
+                            continue;
+                        Type entryType = entry.GetType();
+                        if (!entryType.IsGenericType || entryType.GetGenericTypeDefinition() != typeof(KeyValuePair<,>)
+                            || entryType.GenericTypeArguments[0] != typeof(string))
+                            continue;
+                        captured.Add(entryType.GetProperty(nameof(KeyValuePair<string, object>.Key))!.GetValue(entry));
+                        captured.Add(entryType.GetProperty(nameof(KeyValuePair<string, object>.Value))!.GetValue(entry));
                     }
 
                     break;

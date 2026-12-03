@@ -1,3 +1,6 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
@@ -27,6 +30,7 @@ using Hexalith.Works.Runtime;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -108,15 +112,15 @@ public sealed class EnvelopeCanonicalSequencingTests
         paddedEvent.Payload.Length.ShouldBeInRange(writerLimit - 1024, writerLimit);
         var page = new StreamReadPage(Tenant.Value, Domain, Item.Value, events,
             new StreamReadMetadata(0, null, committed.CurrentSequence, committed.CurrentSequence, events.Length, false, null));
+        byte[] responsePage = JsonSerializer.SerializeToUtf8Bytes(page, JsonOptions);
         int legacyLimit = new EventStoreProcessOptions().MaxEventBytes;
         JsonSerializer.SerializeToUtf8Bytes(paddedEvent).Length.ShouldBeGreaterThan(legacyLimit);
         if (padBoth)
         {
             events.Length.ShouldBe(2);
             events.ShouldAllBe(e => e.Payload.Length >= writerLimit - 1024 && e.Payload.Length <= writerLimit);
-            int encodedPageBytes = events.Sum(e => JsonSerializer.SerializeToUtf8Bytes(e).Length);
-            encodedPageBytes.ShouldBeGreaterThan(2 * writerLimit);
-            encodedPageBytes.ShouldBeLessThan(new EventStoreProcessOptions().MaxPageBytes);
+            responsePage.Length.ShouldBeGreaterThan(2 * writerLimit);
+            responsePage.Length.ShouldBeLessThan(new EventStoreProcessOptions().MaxPageBytes);
         }
 
         // A host explicitly configured with the legacy limit is still bounded by it.
@@ -138,18 +142,39 @@ public sealed class EnvelopeCanonicalSequencingTests
             if (explicitLimit is not null)
                 configuration["EventStore:Processes:MaxEventBytes"] = explicitLimit;
 
-            var gateway = Substitute.For<IEventStoreGatewayClient>();
-            gateway.ReadWorkloadStreamAsync(Arg.Is<StreamReadRequest>(request =>
-                    request.Tenant == Tenant.Value && request.Domain == Domain && request.AggregateId == Item.Value
-                    && request.FromSequence == 0 && request.PageSize >= events.Length), Arg.Any<CancellationToken>())
-                .Returns(page);
+            configuration["Authentication:WorkloadIssuer:Workload"] = "works";
+            configuration["Authentication:JwtBearer:Issuer"] = "works-recovery-test-issuer";
+            configuration["Authentication:JwtBearer:Audience"] = "hexalith-eventstore";
+            configuration["Authentication:JwtBearer:SigningKey"] = "works-recovery-test-signing-key-with-32-bytes-minimum";
+            configuration["Authentication:JwtBearer:AllowedAlgorithms:0"] = "HS256";
 
+            IHostEnvironment environment = Substitute.For<IHostEnvironment>();
+            environment.EnvironmentName.Returns(Environments.Development);
             var services = new ServiceCollection();
             services.AddLogging();
+            services.AddSingleton(environment);
             services.AddSingleton<IConfiguration>(configuration);
             services.AddWorksReminderAndCascadeRecovery(configuration);
             services.AddSingleton<IReadModelStore>(new InMemoryReadModelStore());
-            services.AddSingleton(gateway);
+            int pageRequests = 0;
+            services.AddHttpClient(nameof(IEventStoreGatewayClient)).ConfigurePrimaryHttpMessageHandler(() =>
+                new WorksSdkHttpEvidenceHandler(async (message, token) =>
+                {
+                    message.Method.ShouldBe(HttpMethod.Post);
+                    message.RequestUri.ShouldNotBeNull().AbsolutePath.ShouldBe("/api/v1/streams/read/workload");
+                    StreamReadRequest request = (await message.Content.ShouldNotBeNull()
+                        .ReadFromJsonAsync<StreamReadRequest>(JsonOptions, token).ConfigureAwait(false)).ShouldNotBeNull();
+                    request.Tenant.ShouldBe(Tenant.Value);
+                    request.Domain.ShouldBe(Domain);
+                    request.AggregateId.ShouldBe(Item.Value);
+                    request.FromSequence.ShouldBe(0);
+                    request.PageSize.ShouldBeGreaterThanOrEqualTo(events.Length);
+                    pageRequests++;
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new ByteArrayContent(responsePage) { Headers = { ContentType = new MediaTypeHeaderValue("application/json") } },
+                    };
+                }));
             using ServiceProvider provider = services.BuildServiceProvider();
             using IServiceScope scope = provider.CreateScope();
             var source = new ProcessSource(Tenant.Value, Domain, Item.Value);
@@ -160,6 +185,7 @@ public sealed class EnvelopeCanonicalSequencingTests
                 recovered.Status.ShouldBe(ProcessSourceStatus.Active);
                 var options = scope.ServiceProvider.GetRequiredService<IOptions<EventStoreProcessOptions>>().Value;
                 int fullWriterEnvelopeBytes = JsonSerializer.SerializeToUtf8Bytes(paddedEvent with { Payload = new byte[writerLimit] }).Length;
+                options.MaxEventBytes.ShouldBe(1536 * 1024);
                 options.MaxEventBytes.ShouldBeGreaterThan(fullWriterEnvelopeBytes);
                 options.MaxPageBytes.ShouldBe(new EventStoreProcessOptions().MaxPageBytes);
                 IReadOnlyList<WorksCommittedEvent> history = await scope.ServiceProvider.GetRequiredService<WorksSourceStreamReader>()
@@ -175,6 +201,7 @@ public sealed class EnvelopeCanonicalSequencingTests
                 }
             }
 
+            pageRequests.ShouldBeGreaterThanOrEqualTo(string.IsNullOrWhiteSpace(explicitLimit) ? 2 : 1);
             return (recovered, await scope.ServiceProvider.GetRequiredService<ProcessCheckpointStore>()
                 .GetAsync(source, ct).ConfigureAwait(true));
         }
@@ -209,6 +236,64 @@ public sealed class EnvelopeCanonicalSequencingTests
             Should.Throw<OptionsValidationException>(() => _ = options.Value).Failures
                 .ShouldContain(failure => failure.Contains("MaxPageBytes must fit MaxEventBytes", StringComparison.Ordinal));
         }
+    }
+
+    /// <summary>Blank overrides use the Works default without writing to providers or losing the lower-priority value.</summary>
+    [Fact]
+    public void ProcessRecoveryBindsLateConfigurationWithoutWritingToProviders()
+    {
+        const string key = "EventStore:Processes:MaxEventBytes";
+        const string maxPageKey = "EventStore:Processes:MaxPageBytes";
+        using var fallback = (ConfigurationRoot)new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { [key] = "262144" }).Build();
+        using var effective = (ConfigurationRoot)new ConfigurationBuilder()
+            .AddConfiguration(fallback)
+            .AddInMemoryCollection(new Dictionary<string, string?> { [key] = "  ", [maxPageKey] = "2097152" }).Build();
+        IConfiguration configuration = Substitute.For<IConfiguration>();
+        configuration[key].Returns(_ => effective[key]);
+        configuration.GetSection(Arg.Any<string>()).Returns(call => effective.GetSection(call.Arg<string>()));
+        configuration.When(instance => instance[Arg.Any<string>()] = Arg.Any<string?>())
+            .Do(_ => throw new NotSupportedException("Configuration is read-only."));
+
+        var services = new ServiceCollection();
+        services.AddWorksReminderAndCascadeRecovery(fallback);
+        services.AddSingleton(configuration);
+        using ServiceProvider provider = services.BuildServiceProvider();
+        var factory = provider.GetRequiredService<IOptionsFactory<EventStoreProcessOptions>>();
+        EventStoreProcessOptions defaults = factory.Create(Options.DefaultName);
+        defaults.MaxEventBytes.ShouldBe(1536 * 1024);
+        defaults.MaxPageBytes.ShouldBe(2097152);
+        effective[key].ShouldBe("  ");
+        fallback[key].ShouldBe("262144");
+
+        effective.Providers.Last().Set(key, "524288");
+        factory.Create(Options.DefaultName).MaxEventBytes.ShouldBe(524288);
+        fallback[key].ShouldBe("262144");
+    }
+
+    /// <summary>Works requires ownership of the SDK binder and can be registered repeatedly.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ProcessRecoveryRejectsSdkFirstRegistrationButAllowsRepeatWorksRegistration(bool sdkFirst)
+    {
+        using var configuration = new ConfigurationManager();
+        configuration["EventStore:Processes:MaxEventBytes"] = " ";
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(configuration);
+        if (sdkFirst)
+        {
+            services.AddEventStoreProcesses<WorksProcessSourceCatalog, WorksProcessTranslator>();
+            Should.Throw<InvalidOperationException>(() => services.AddWorksReminderAndCascadeRecovery(configuration))
+                .Message.ShouldContain("Register Works recovery before EventStore processes");
+            return;
+        }
+
+        services.AddWorksReminderAndCascadeRecovery(configuration);
+        services.AddWorksReminderAndCascadeRecovery(configuration);
+        using ServiceProvider provider = services.BuildServiceProvider();
+        provider.GetServices<IConfigureOptions<EventStoreProcessOptions>>().ShouldHaveSingleItem();
+        provider.GetRequiredService<IOptions<EventStoreProcessOptions>>().Value.MaxEventBytes.ShouldBe(1536 * 1024);
     }
 
     /// <summary>A malformed nonblank override fails SDK options binding instead of silently using the default.</summary>

@@ -549,8 +549,14 @@ public sealed class WorkItemCreateTests
 
     [Theory]
     [InlineData(WorkItemStatus.Created, null)]
-    [InlineData(WorkItemStatus.Created, "   ")]
+    [InlineData(WorkItemStatus.Assigned, "   ")]
+    [InlineData(WorkItemStatus.Queued, "")]
+    [InlineData(WorkItemStatus.InProgress, null)]
+    [InlineData(WorkItemStatus.Suspended, "   ")]
     [InlineData(WorkItemStatus.Completed, "")]
+    [InlineData(WorkItemStatus.Cancelled, null)]
+    [InlineData(WorkItemStatus.Rejected, "   ")]
+    [InlineData(WorkItemStatus.Expired, "")]
     public void CreateWorkItem_ineligible_status_precedes_blank_obligation(WorkItemStatus status, string? obligation)
     {
         TenantId tenantId = new("tenant-alpha");
@@ -576,7 +582,14 @@ public sealed class WorkItemCreateTests
 
     [Theory]
     [InlineData(WorkItemStatus.Created)]
+    [InlineData(WorkItemStatus.Assigned)]
+    [InlineData(WorkItemStatus.Queued)]
+    [InlineData(WorkItemStatus.InProgress)]
+    [InlineData(WorkItemStatus.Suspended)]
     [InlineData(WorkItemStatus.Completed)]
+    [InlineData(WorkItemStatus.Cancelled)]
+    [InlineData(WorkItemStatus.Rejected)]
+    [InlineData(WorkItemStatus.Expired)]
     public void CreateWorkItem_ineligible_status_precedes_over_limit_obligation_without_echo(WorkItemStatus status)
     {
         TenantId tenantId = new("tenant-alpha");
@@ -611,13 +624,19 @@ public sealed class WorkItemCreateTests
         WorkItemExpirySchedule invalidExpiry = new(new DateTimeOffset(2026, 10, 1, 12, 0, 0, TimeSpan.Zero), "invalid-token", 1);
         CreateWorkItem command = CreateCommand(obligation: obligation, expiry: invalidExpiry);
 
-        DomainResult result = WorkItemAggregate.Handle(command, null);
+        var state = new WorkItemState();
+
+        DomainResult result = WorkItemAggregate.Handle(command, state);
 
         result.IsRejection.ShouldBeTrue();
         WorkItemTransitionRejected rejection = result.Events.ShouldHaveSingleItem()
             .ShouldBeOfType<WorkItemTransitionRejected>();
         rejection.FromStatus.ShouldBe(WorkItemStatus.Unknown);
         rejection.AttemptedAct.ShouldBe(nameof(CreateWorkItem));
+        state.Apply(rejection);
+        state.Sequence.ShouldBe(0);
+        state.Status.ShouldBe(WorkItemStatus.Unknown);
+        state.Obligation.ShouldBeNull();
     }
 
     [Fact]
@@ -627,7 +646,9 @@ public sealed class WorkItemCreateTests
         const string sentinel = "INVALID-EXPIRY-OVERSIZED-OBLIGATION-SECRET";
         string overLimit = sentinel + new string('x', WorkItemObligationPolicy.MaxTrimmedLength + 1 - sentinel.Length);
 
-        DomainResult result = WorkItemAggregate.Handle(CreateCommand(obligation: overLimit, expiry: invalidExpiry), null);
+        var state = new WorkItemState();
+
+        DomainResult result = WorkItemAggregate.Handle(CreateCommand(obligation: overLimit, expiry: invalidExpiry), state);
 
         result.IsRejection.ShouldBeTrue();
         WorkItemTransitionRejected rejection = result.Events.ShouldHaveSingleItem()
@@ -635,6 +656,10 @@ public sealed class WorkItemCreateTests
         rejection.FromStatus.ShouldBe(WorkItemStatus.Unknown);
         rejection.AttemptedAct.ShouldBe(nameof(CreateWorkItem));
         JsonSerializer.Serialize(rejection).ShouldNotContain(sentinel, Case.Insensitive);
+        state.Apply(rejection);
+        state.Sequence.ShouldBe(0);
+        state.Status.ShouldBe(WorkItemStatus.Unknown);
+        state.Obligation.ShouldBeNull();
     }
 
     [Fact]

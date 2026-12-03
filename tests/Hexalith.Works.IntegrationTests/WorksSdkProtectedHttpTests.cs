@@ -205,11 +205,12 @@ public sealed class WorksSdkProtectedHttpTests
             mismatchSentinel, invalidJsonSentinel, spawnMismatchSentinel, spawnInvalidJsonSentinel, parentSentinel];
         string overLimitCreateObligation = UnicodeBoundaryObligation(createSentinel, WorkItemObligationPolicy.MaxTrimmedLength + 1, createWithLeadingPadding);
         string overLimitSpawnObligation = UnicodeBoundaryObligation(spawnSentinel, WorkItemObligationPolicy.MaxTrimmedLength + 1, !createWithLeadingPadding);
-        var encodedPayloads = new List<string>
-        {
+        List<string> encodedPayloads =
+        [
+            .. allSentinels.Select(static sentinel => Convert.ToBase64String(Encoding.UTF8.GetBytes(sentinel))),
             Convert.ToBase64String(Encoding.UTF8.GetBytes(overLimitCreateObligation)),
             Convert.ToBase64String(Encoding.UTF8.GetBytes(overLimitSpawnObligation)),
-        };
+        ];
         (string AggregateId, string CommandType, byte[] Payload, WorkItemState? State, IRejectionEvent Expected)[] commands =
         [
             (createItem.Value, nameof(CreateWorkItem),
@@ -380,8 +381,7 @@ public sealed class WorksSdkProtectedHttpTests
             problem.Status.ShouldBe((int)HttpStatusCode.InternalServerError);
             problem.Title.ShouldNotBeNullOrWhiteSpace();
             body.ShouldNotContain(sentinel, Case.Insensitive);
-            body.ShouldNotContain(parentSentinel, Case.Insensitive);
-            body.ShouldNotContain(Convert.ToBase64String(envelope.Payload), Case.Sensitive);
+            AssertNoLogEcho(body);
         }
 
         async Task<HttpResponseMessage> SendAsync(CommandEnvelope envelope, WorkItemState? state, string accept = "application/json")
@@ -405,9 +405,11 @@ public sealed class WorksSdkProtectedHttpTests
 
     /// <summary>The authenticated public gateway maps actual Works Obligation refusals to redacted HTTP 422 responses.</summary>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task PublicGatewayReturnsBoundedObligationRejectionProblemDetailsAsync(bool spawnChild)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task PublicGatewayReturnsBoundedObligationRejectionProblemDetailsAsync(bool spawnChild, bool blank)
     {
         CancellationToken ct = TestContext.Current.CancellationToken;
         await using WebApplication domain = BuildProtectedHost(new InMemoryReadModelStore(), "http://127.0.0.1:8999");
@@ -421,7 +423,13 @@ public sealed class WorksSdkProtectedHttpTests
         var state = new WorkItemState();
         state.Apply(new WorkItemCreated(item.Value, 1, tenant, item, new Obligation("Existing parent obligation")));
         const string sentinel = "GATEWAY-REJECTED-OBLIGATION-SENTINEL";
-        string obligation = UnicodeBoundaryObligation(sentinel, WorkItemObligationPolicy.MaxTrimmedLength + 1, spawnChild);
+        string obligation = blank ? "\t\r\n\u00A0\u3000"
+            : UnicodeBoundaryObligation(sentinel, WorkItemObligationPolicy.MaxTrimmedLength + 1, spawnChild);
+        IRejectionEvent expected = blank
+            ? new WorkItemCannotBeCreatedWithoutObligation(tenant, spawnChild ? child : item)
+            : new WorkItemTransitionRejected(tenant, item,
+                spawnChild ? WorkItemStatus.Created : WorkItemStatus.Unknown, spawnChild ? nameof(SpawnChild) : nameof(CreateWorkItem));
+        Type rejectionType = expected.GetType();
         object command = spawnChild ? new SpawnChild(tenant, item, child, obligation) : new CreateWorkItem(tenant, item, obligation);
         Type commandType = command.GetType();
         string? encodedCommand = null;
@@ -432,32 +440,54 @@ public sealed class WorksSdkProtectedHttpTests
             .Returns(call => RouteToDomainAsync(
                 call.Arg<Hexalith.EventStore.Server.Pipeline.Commands.SubmitCommand>(), call.Arg<CancellationToken>()));
 
+        const string messageId = "gateway-obligation-message";
+        var statuses = new InMemoryCommandStatusStore();
         using var gatewayLogs = new WorksReminderRecoveryLogCapture();
         await using WebApplication gateway = WorksGatewayHttpFixture.Build(authority,
             Substitute.For<Hexalith.EventStore.Server.Queries.IQueryRouter>(), commands,
-            new InMemoryCommandStatusStore(), new InMemoryCommandArchiveStore(), Issuer, SigningKey, logCapture: gatewayLogs);
+            statuses, new InMemoryCommandArchiveStore(), Issuer, SigningKey, logCapture: gatewayLogs);
         await gateway.StartAsync(ct).ConfigureAwait(true);
         using var client = new HttpClient { BaseAddress = new Uri(Address(gateway)) };
         using HttpRequestMessage request = Request("/api/v1/commands",
-            new SubmitCommandRequest("gateway-obligation-message", Tenant, "work", item.Value, commandType.Name,
+            new SubmitCommandRequest(messageId, Tenant, "work", item.Value, commandType.Name,
                 JsonSerializer.SerializeToElement(command, commandType)), bearer: GatewayUiToken("ui", "command:submit"));
         using HttpResponseMessage response = await client.SendAsync(request, ct).ConfigureAwait(true);
         response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
         response.Content.Headers.ContentType.ShouldNotBeNull().MediaType.ShouldBe("application/problem+json");
         string body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(true);
         body.Length.ShouldBeLessThan(1024);
-        string[] encodedPayloads =
+        List<string> encodedPayloads =
         [
             Convert.ToBase64String(Encoding.UTF8.GetBytes(sentinel)),
             Convert.ToBase64String(Encoding.UTF8.GetBytes(obligation)),
-            Convert.ToBase64String(Encoding.UTF8.GetBytes(obligation.Trim())),
             encodedCommand.ShouldNotBeNull(),
         ];
+        if (!blank)
+            encodedPayloads.Add(Convert.ToBase64String(Encoding.UTF8.GetBytes(obligation.Trim())));
         AssertNoRejectedContent(body);
         using JsonDocument problem = JsonDocument.Parse(body);
         problem.RootElement.GetProperty("status").GetInt32().ShouldBe((int)HttpStatusCode.UnprocessableEntity);
-        problem.RootElement.GetProperty("rejectionType").GetString().ShouldBe(typeof(WorkItemTransitionRejected).FullName);
+        string reasonCode = blank ? "work-item-cannot-be-created-without-obligation" : "work-item-transition-rejected";
+        problem.RootElement.GetProperty("rejectionType").GetString().ShouldBe(rejectionType.FullName);
+        problem.RootElement.GetProperty("title").GetString().ShouldBe(blank ? "Work Item Cannot Be Created Without Obligation" : "Work Item Transition Rejected");
+        problem.RootElement.GetProperty("type").GetString().ShouldBe($"https://hexalith.io/problems/domain-rejections/{reasonCode}");
+        problem.RootElement.GetProperty("detail").GetString().ShouldBe("The command was syntactically valid but rejected by domain business rules or validation.");
+        problem.RootElement.GetProperty("reasonCode").GetString().ShouldBe(reasonCode);
+        problem.RootElement.GetProperty("correctiveAction").GetString().ShouldBe(blank ? "Correct the command payload and retry."
+            : "Review the rejection detail, correct the request, and retry when appropriate.");
         problem.RootElement.GetProperty("tenantId").GetString().ShouldBe(Tenant);
+        var persistedStatus = (await statuses.ReadStatusAsync(Tenant, messageId, ct).ConfigureAwait(true)).ShouldNotBeNull();
+        persistedStatus.MessageId.ShouldBe(messageId);
+        persistedStatus.AggregateId.ShouldBe(item.Value);
+        IReadOnlyList<CommandStatusRecord> statusHistory = statuses.GetStatusHistory(Tenant, messageId);
+        statusHistory.ShouldNotBeEmpty();
+        foreach (CommandStatusRecord status in statusHistory)
+        {
+            status.EventCount.GetValueOrDefault().ShouldBe(0);
+            AssertNoRejectedContent(JsonSerializer.Serialize(status));
+        }
+
+        AssertNoRejectedContent(JsonSerializer.Serialize(persistedStatus));
         state.Sequence.ShouldBe(1);
         state.SpawnedChildWorkItemIds.ShouldBeEmpty();
 
@@ -504,9 +534,8 @@ public sealed class WorksSdkProtectedHttpTests
             wire.IsRejection.ShouldBeTrue();
             wire.PostCommandStateJson.ShouldBeNull();
             DomainServiceWireEvent rejected = wire.Events.ShouldHaveSingleItem();
-            var expected = new WorkItemTransitionRejected(tenant, item,
-                spawnChild ? WorkItemStatus.Created : WorkItemStatus.Unknown, commandType.Name);
-            JsonSerializer.Deserialize<WorkItemTransitionRejected>(rejected.Payload, EventStorePayloadSerialization.Options).ShouldBe(expected);
+            rejected.EventTypeName.ShouldBe(rejectionType.FullName);
+            JsonSerializer.Deserialize(rejected.Payload, rejectionType, EventStorePayloadSerialization.Options).ShouldBe(expected);
             return new Hexalith.EventStore.Server.Actors.CommandProcessingResult(
                 Accepted: false, CorrelationId: submit.CorrelationId, RejectionEventType: rejected.EventTypeName);
         }
@@ -539,8 +568,9 @@ public sealed class WorksSdkProtectedHttpTests
         using (logger.BeginScope(new Dictionary<string, object?> { ["Request"] = "scope-value", ["BinaryScope"] = binaryScope }))
         using (logger.BeginScope(new Dictionary<string, string> { ["TypedScopeKey"] = "typed-value" }))
         using (logger.BeginScope(new Hashtable { ["LegacyScopeKey"] = "legacy-value" }))
+        using (logger.BeginScope(new[] { KeyValuePair.Create("GenericScopeKey", 123) }))
         {
-            logger.LogInformation("Outcome {Outcome}", "applied");
+            logger.LogInformation("Outcome {Outcome} then {Outcome}", "applied", "repeated");
         }
 
         var entry = logs.Entries.ShouldHaveSingleItem();
@@ -549,10 +579,13 @@ public sealed class WorksSdkProtectedHttpTests
             entry.ScopeValues.ShouldContain(expected);
         }
 
+        entry.ScopeValues.ShouldContain("GenericScopeKey");
+        entry.ScopeValues.ShouldContain(123);
         string?[] renderedScope = [.. entry.ScopeValues.SelectMany(LogValueRepresentations)];
         renderedScope.ShouldContain("scope-memory");
         renderedScope.ShouldContain(Convert.ToBase64String("scope-memory"u8));
         entry.Properties["Outcome"].ShouldBe("applied");
+        entry.Properties["Outcome#2"].ShouldBe("repeated");
         observedProperties.ShouldBeSameAs(entry.Properties);
         entry.Properties.ShouldNotContainKey("Request");
 
