@@ -562,10 +562,7 @@ public sealed class EnvelopeCanonicalSequencingTests
     [Fact]
     public void EveryV1RejectionApplyAndReplayPathIsANoOpForUnknownAndPopulatedState()
     {
-        IRejectionEvent[] rejections = WorkItemV1Catalog.All.OfType<IRejectionEvent>().ToArray();
-        rejections.Length.ShouldBe(10, "The frozen v1 catalog must hold exactly 10 rejection payloads.");
-
-        foreach (IRejectionEvent rejection in rejections)
+        foreach (IRejectionEvent rejection in WorkItemDurableCatalog.SamplesFor<IRejectionEvent>(WorkItemDurableCatalog.Rejections))
         {
             var unknown = new WorkItemState();
             string unknownBefore = SerializeState(unknown);

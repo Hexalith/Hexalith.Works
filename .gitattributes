@@ -152,3 +152,13 @@ tests/Hexalith.Works.IntegrationTests/SchemaEvolution/GoldenPayloadJson.cs white
 tests/Hexalith.Works.IntegrationTests/UncatalogedDurableCommand.cs whitespace=cr-at-eol
 tests/Hexalith.Works.IntegrationTests/WorkItemDurableCatalog.cs whitespace=cr-at-eol
 tests/Hexalith.Works.IntegrationTests/WorksProcessFailureEvidenceTests.cs whitespace=cr-at-eol
+
+# Recognize authored CRLF in the shared durability checks and fixtures.
+tests/Shared/DurableContractDiscovery.cs whitespace=cr-at-eol
+tests/Hexalith.Works.IntegrationTests/UncatalogedDurableEvent.cs whitespace=cr-at-eol
+tests/Hexalith.Works.IntegrationTests/UncatalogedDurableRejection.cs whitespace=cr-at-eol
+tests/Hexalith.Works.IntegrationTests/UncatalogedUndecoratedCommand.cs whitespace=cr-at-eol
+tests/Hexalith.Works.ArchitectureTests/FitnessTests/DependencyDirectionTests.cs whitespace=cr-at-eol
+tests/Hexalith.Works.IntegrationTests/EnvelopeCanonicalSequencingTests.cs whitespace=cr-at-eol
+tests/Hexalith.Works.IntegrationTests/WorkItemProjectionEventAdmissionTests.cs whitespace=cr-at-eol
+tests/Hexalith.Works.IntegrationTests/WorksSourceStreamReaderTests.cs whitespace=cr-at-eol

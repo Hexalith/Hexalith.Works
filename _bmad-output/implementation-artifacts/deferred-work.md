@@ -2636,3 +2636,7 @@ severity: medium
 reason: The SDK snapshot rehydrator skips getter-only properties. Story 5.5 restores child IDs, but the separate getter-only AwaitConditions list still has the same pre-existing risk. A suspended parent recovered from a full snapshot can therefore present an empty condition list to the resume guard. Qualify an actual snapshot-only resume and restore the existing array without changing the state wire shape.
 status: open
 seen-again: 2026-12-03 (code review of spec-5-5-enforce-the-obligation-bound-without-rewriting-history.md)
+
+- source_spec: _bmad-output/implementation-artifacts/spec-5-4-derive-durable-catalog-completeness-from-contracts-2.md
+  summary: Require explicit projection omission coverage for required scalar fields of each reflected durable event.
+  evidence: WorkItemProjectionEventAdmissionTests.MissingScalarMembersAreMalformed covers named payloads and defaults to Sequence or no fields, so a new event's required payload-specific scalar may fall outside the test.

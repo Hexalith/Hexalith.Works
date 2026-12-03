@@ -7,10 +7,13 @@ namespace Hexalith.Works.IntegrationTests.SchemaEvolution;
 /// <summary>Checks corpus membership and copied bytes against source so incremental output cannot conceal drift.</summary>
 internal static class GoldenCorpusFiles
 {
+    private const string SourceRootVariable = "WORKS_GOLDEN_SOURCE_ROOT";
+
     /// <summary>Requires source and copied fixture membership to equal the catalog, with identical copied bytes.</summary>
     internal static void AssertMatches(IEnumerable<string> catalogFileNames, string sourceDirectory, string outputDirectory)
     {
         string[] expected = [.. catalogFileNames.Order(StringComparer.Ordinal)];
+        expected.ShouldNotBeEmpty("The required golden fixture inventory must not be empty.");
         FileNames(sourceDirectory).ShouldBe(expected, ignoreOrder: false,
             customMessage: "Corpus source filenames must match the catalog even when stale copied fixtures remain.");
         FileNames(outputDirectory).ShouldBe(expected, ignoreOrder: false,
@@ -23,29 +26,35 @@ internal static class GoldenCorpusFiles
         }
     }
 
-    /// <summary>Locates one unambiguous checkout above the output or working directory.</summary>
-    /// <param name="corpusName">The corpus subdirectory name.</param>
-    /// <param name="searchRoots">Optional search roots for isolated discovery regression tests.</param>
-    /// <returns>The corpus directory in the uniquely identified checkout.</returns>
-    internal static string SourceDirectory(string corpusName, params string[] searchRoots)
+    /// <summary>Locates one unambiguous checkout using the runner directories and the optional environment override.</summary>
+    internal static string SourceDirectory(string corpusName)
+        => SourceDirectory(corpusName, Environment.GetEnvironmentVariable(SourceRootVariable),
+            AppContext.BaseDirectory, Directory.GetCurrentDirectory());
+
+    /// <summary>Locates the corpus using explicit discovery inputs without mutating process environment.</summary>
+    internal static string SourceDirectory(string corpusName, string? sourceRoot, params string[] searchRoots)
     {
-        // A runner can reset the working directory to the binary path before tests start.
-        string[] starts = searchRoots.Length == 0 ? [AppContext.BaseDirectory, Directory.GetCurrentDirectory()] : searchRoots;
-        if (searchRoots.Length == 0 && Environment.GetEnvironmentVariable("WORKS_GOLDEN_SOURCE_ROOT") is { Length: > 0 } sourceRoot)
+        var candidates = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+        if (sourceRoot is not null)
         {
-            starts = [.. starts, sourceRoot];
+            if (string.IsNullOrWhiteSpace(sourceRoot) || !Directory.Exists(sourceRoot) ||
+                FindCorpus(new DirectoryInfo(sourceRoot).FullName, corpusName) is not string explicitCorpus ||
+                !Directory.Exists(explicitCorpus))
+            {
+                throw new InvalidOperationException($"{SourceRootVariable} must point to the root of a Works checkout containing the '{corpusName}' source corpus.");
+            }
+
+            candidates.Add(explicitCorpus);
         }
 
-        var candidates = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-        foreach (string start in starts)
+        // A runner can reset the working directory to the binary path before tests start.
+        foreach (string start in searchRoots)
         {
             for (DirectoryInfo? current = new(start); current is not null; current = current.Parent)
             {
-                string project = Path.Combine(current.FullName, "tests", "Hexalith.Works.IntegrationTests");
-                if (File.Exists(Path.Combine(current.FullName, "Hexalith.Works.slnx")) &&
-                    File.Exists(Path.Combine(project, "Hexalith.Works.IntegrationTests.csproj")))
+                if (FindCorpus(current.FullName, corpusName) is string corpus)
                 {
-                    candidates.Add(Path.Combine(project, "SchemaEvolution", corpusName));
+                    candidates.Add(corpus);
                     break;
                 }
             }
@@ -55,8 +64,17 @@ internal static class GoldenCorpusFiles
         {
             0 => throw new DirectoryNotFoundException("Could not locate the Works source corpus; copied output cannot prove source membership."),
             1 => candidates.Single(),
-            _ => throw new InvalidOperationException("Conflicting Works source checkouts were found above the output and working directories."),
+            _ => throw new InvalidOperationException($"Conflicting Works source checkouts were found via the output directory, working directory, or {SourceRootVariable}."),
         };
+    }
+
+    private static string? FindCorpus(string root, string corpusName)
+    {
+        string project = Path.Combine(root, "tests", "Hexalith.Works.IntegrationTests");
+        return File.Exists(Path.Combine(root, "Hexalith.Works.slnx")) &&
+            File.Exists(Path.Combine(project, "Hexalith.Works.IntegrationTests.csproj"))
+            ? Path.Combine(project, "SchemaEvolution", corpusName)
+            : null;
     }
 
     private static string[] FileNames(string directory)

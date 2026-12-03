@@ -123,11 +123,20 @@ public sealed class WorksSourceStreamReaderTests
     [Fact]
     public void EveryStateChangingEventRequiresCreation()
     {
-        IEventPayload[] facts = [.. WorkItemV1Catalog.All.OfType<IEventPayload>()
-            .Where(payload => payload is not WorkItemCreated and not IRejectionEvent)];
-        facts.Length.ShouldBe(14);
-        foreach (IEventPayload fact in facts)
-            Should.Throw<InvalidOperationException>(() => new WorksExpiryEvidence().Apply(fact, "tenant-alpha", "work-001"));
+        Type[] contracts = [.. WorkItemDurableCatalog.SuccessEvents.Where(type => type != typeof(WorkItemCreated))];
+        contracts.ShouldNotBeEmpty("At least one state-changing event must require prior creation.");
+        var samples = WorkItemDurableCatalog.IndexSamples(WorkItemV1Catalog.All);
+        var created = (WorkItemCreated)samples[typeof(WorkItemCreated)];
+        foreach (Type contract in contracts)
+        {
+            var fact = (IEventPayload)samples[contract];
+            var evidence = new WorksExpiryEvidence();
+            Should.Throw<InvalidOperationException>(() => evidence.Apply(fact, created.TenantId.Value, created.AggregateId))
+                .Message.ShouldContain("before creation");
+
+            evidence.Apply(created, created.TenantId.Value, created.AggregateId);
+            evidence.Apply(fact, created.TenantId.Value, created.AggregateId);
+        }
     }
 
     /// <summary>A later creation and page boundaries cannot hide a suspension's corrupt prefix.</summary>
@@ -192,10 +201,7 @@ public sealed class WorksSourceStreamReaderTests
     [InlineData(-1, true)]
     public void RecoveryRejectsNonpositiveDomainSequences(long sequence, bool web)
     {
-        IEventPayload[] facts = [.. WorkItemV1Catalog.All.OfType<IEventPayload>()
-            .Where(fact => fact.GetType().GetProperty(nameof(WorkItemCreated.Sequence)) is not null)];
-        facts.Length.ShouldBe(15);
-        foreach (IEventPayload fact in facts)
+        foreach (IEventPayload fact in WorkItemDurableCatalog.SamplesFor<IEventPayload>(WorkItemDurableCatalog.SuccessEvents))
         {
             var options = web ? new JsonSerializerOptions(JsonSerializerDefaults.Web) : new JsonSerializerOptions();
             var node = JsonSerializer.SerializeToNode(fact, fact.GetType(), options)!.AsObject();
@@ -209,7 +215,7 @@ public sealed class WorksSourceStreamReaderTests
     [Fact]
     public void RecoveryPreservesPositiveOrdinalsAndUnsequencedRejections()
     {
-        foreach (IEventPayload fact in WorkItemV1Catalog.All.OfType<IEventPayload>())
+        foreach (IEventPayload fact in WorkItemDurableCatalog.SamplesFor<IEventPayload>(WorkItemDurableCatalog.Events))
         {
             byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(fact, fact.GetType());
             WorksRecoveryEventDecoder.Decode(fact.GetType().FullName!, bytes).ShouldBe(fact);

@@ -5,13 +5,17 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 
 using Hexalith.EventStore.Contracts.Results;
-using Hexalith.PolymorphicSerializations;
+using Hexalith.Works.Contracts;
 using Hexalith.Works.Contracts.Commands;
 using Hexalith.Works.Contracts.Events;
 using Hexalith.Works.Contracts.Events.Rejections;
 using Hexalith.Works.Contracts.State;
 using Hexalith.Works.Contracts.ValueObjects;
+using Hexalith.Works.Projections;
+using Hexalith.Works.Reactor;
+using Hexalith.Works.Server;
 using Hexalith.Works.Server.Aggregates;
+using Hexalith.Works.Testing;
 
 using Shouldly;
 
@@ -21,7 +25,7 @@ namespace Hexalith.Works.ArchitectureTests.FitnessTests;
 /// Runtime-adapter governance guardrails introduced by Stories 4.5-4.7. These keep the pure kernel pure and confine
 /// every EventStore-runtime / Dapr / ASP.NET-hosting concern to the single runnable host project
 /// (<c>src/Hexalith.Works</c>), while freezing the production-surface vocabulary out of Works
-/// source. All assertions use evaluated dependencies and source so the ArchitectureTests lane stays pure (no Dapr/Aspire).
+/// source. The architecture lane evaluates dependencies, source, and compiled types without starting Dapr or Aspire.
 /// </summary>
 public sealed class RuntimeAdapterGovernanceTests
 {
@@ -632,15 +636,23 @@ public sealed class RuntimeAdapterGovernanceTests
     [Fact]
     public void P0_RuntimeSubscriptionAndRecoveryRecordsDoNotExpandDurablePolymorphicCatalog()
     {
-        string root = RepositoryRoot.Locate();
-        string[] runtimeProjects = ["Hexalith.Works", "Hexalith.Works.Reactor"];
-        string[] decoratedRuntimeFiles = [.. runtimeProjects
-            .SelectMany(project => Directory.GetFiles(Path.Combine(root, "src", project), "*.cs", SearchOption.AllDirectories))
-            .Where(path => !IsBuildOutput(path))
-            .Where(path => Regex.IsMatch(File.ReadAllText(path), @"^\s*\[[^\]\r\n]*\bPolymorphicSerialization(?:Attribute)?\s*(?:\(|,|\])", RegexOptions.Multiline))
-            .Select(path => Path.GetRelativePath(root, path))];
+        Assembly[] nonContractAssemblies =
+        [
+            typeof(WorkItemEventStoreAggregate).Assembly,
+            typeof(WorksReactorAssembly).Assembly,
+            typeof(WorksProjectionsAssembly).Assembly,
+            typeof(WorksServerAssembly).Assembly,
+        ];
+        nonContractAssemblies.Select(assembly => assembly.GetName().Name).ShouldBe(
+            KernelDependencyPolicy.SourceProjects.Where(project => project != typeof(WorksContractsAssembly).Assembly.GetName().Name),
+            ignoreOrder: true);
 
-        decoratedRuntimeFiles.ShouldBeEmpty("Subscription, reminder, checkpoint, index, and source records at the host edge must not declare durable polymorphic contracts.");
+        string[] durableDeclarations = [.. nonContractAssemblies.SelectMany(assembly => assembly.GetTypes())
+            .Where(DurableContractDiscovery.IsDurableDeclaration)
+            .Select(type => type.FullName!)
+            .Order(StringComparer.Ordinal)];
+
+        durableDeclarations.ShouldBeEmpty("Durable payload types may only be declared in Hexalith.Works.Contracts.");
     }
 
 
@@ -865,20 +877,18 @@ public sealed class RuntimeAdapterGovernanceTests
 
     private static string AsSourceString(string template) => "\"" + template + "\"";
 
+    private static Type[] FindDurableCommands()
+    {
+        Type[] commands = [.. DurableContractDiscovery.ConcreteTypes(typeof(WorksContractsAssembly).Assembly)
+            .Where(DurableContractDiscovery.IsCommand)];
+        commands.ShouldNotBeEmpty("Expected to discover concrete durable commands in Hexalith.Works.Contracts.");
+        return commands;
+    }
+
     [Fact]
     public void P0_AllNoteBearingCommandsArePinnedAndEnforceWorkItemActNotePolicy()
     {
-        string commandsNamespace = typeof(AssignWorkItem).Namespace
-            ?? throw new InvalidOperationException("Expected AssignWorkItem to declare a namespace.");
-
-        Type[] allCommands = [.. typeof(AssignWorkItem).Assembly.GetTypes()
-            .Where(type => !type.IsAbstract
-                && (type.IsPublic || type.IsNestedPublic)
-                && typeof(Polymorphic).IsAssignableFrom(type)
-                && (string.Equals(type.Namespace, commandsNamespace, StringComparison.Ordinal)
-                    || (type.Namespace?.StartsWith(commandsNamespace + ".", StringComparison.Ordinal) ?? false)))];
-
-        allCommands.ShouldNotBeEmpty("Expected to discover public polymorphic command contracts in Hexalith.Works.Contracts.Commands.");
+        Type[] allCommands = FindDurableCommands();
 
         Type[] noteBearingCommands = [.. allCommands
             .Where(static type => type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
@@ -975,17 +985,7 @@ public sealed class RuntimeAdapterGovernanceTests
     [Fact]
     public void P0_AllObligationBearingCommandsArePinnedAndEnforceWorkItemObligationPolicy()
     {
-        string commandsNamespace = typeof(AssignWorkItem).Namespace
-            ?? throw new InvalidOperationException("Expected AssignWorkItem to declare a namespace.");
-
-        Type[] allCommands = [.. typeof(AssignWorkItem).Assembly.GetTypes()
-            .Where(type => !type.IsAbstract
-                && (type.IsPublic || type.IsNestedPublic)
-                && typeof(Polymorphic).IsAssignableFrom(type)
-                && (string.Equals(type.Namespace, commandsNamespace, StringComparison.Ordinal)
-                    || (type.Namespace?.StartsWith(commandsNamespace + ".", StringComparison.Ordinal) ?? false)))];
-
-        allCommands.ShouldNotBeEmpty("Expected to discover public polymorphic command contracts in Hexalith.Works.Contracts.Commands.");
+        Type[] allCommands = FindDurableCommands();
 
         Type[] obligationBearingCommands = [.. allCommands
             .Where(static type => type.GetProperties(BindingFlags.Public | BindingFlags.Instance)

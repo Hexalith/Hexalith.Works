@@ -33,7 +33,7 @@ public sealed class SchemaEvolutionGoldenCorpusTests
     [Fact]
     public void CatalogSamplesAndFrozenActNotesSatisfyTheSharedPolicy()
     {
-        var noteSamples = WorkItemV1Catalog.All
+        var noteSamples = WorkItemDurableCatalog.IndexSamples(WorkItemV1Catalog.All).Values
             .SelectMany(payload => payload.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance)
                 .Where(property => property.Name.Contains("Note", StringComparison.OrdinalIgnoreCase))
                 .Select(note => (Payload: payload, Note: note)))
@@ -51,9 +51,9 @@ public sealed class SchemaEvolutionGoldenCorpusTests
                 $"The {contractName} catalog sample must satisfy the shared act-note policy.");
         }
 
-        foreach (IEventPayload payload in WorkItemV1Catalog.All.OfType<IEventPayload>())
+        foreach (Type contract in WorkItemDurableCatalog.Events)
         {
-            string fileName = $"{payload.GetType().Name}.v1.json";
+            string fileName = WorkItemDurableCatalog.FixtureName(contract);
             using JsonDocument readerGolden = JsonDocument.Parse(ReadGolden(fileName));
             using JsonDocument writerGolden = JsonDocument.Parse(
                 File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "SchemaEvolution", "EventPersisterGolden", fileName)));
@@ -95,9 +95,9 @@ public sealed class SchemaEvolutionGoldenCorpusTests
 
         int checkedReaderFixtures = 0;
         int checkedWriterFixtures = 0;
-        foreach (IEventPayload payload in WorkItemV1Catalog.All.OfType<IEventPayload>())
+        foreach (Type contract in WorkItemDurableCatalog.Events)
         {
-            string fileName = $"{payload.GetType().Name}.v1.json";
+            string fileName = WorkItemDurableCatalog.FixtureName(contract);
             using JsonDocument readerGolden = JsonDocument.Parse(ReadGolden(fileName));
             using JsonDocument writerGolden = JsonDocument.Parse(
                 File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "SchemaEvolution", "EventPersisterGolden", fileName)));

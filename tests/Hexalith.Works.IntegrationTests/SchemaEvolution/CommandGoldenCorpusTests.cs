@@ -53,6 +53,7 @@ public sealed class CommandGoldenCorpusTests
     public async Task ExactFixturesMatchCommandWriterBytesAndSharedReaderAsync()
     {
         var samples = WorkItemDurableCatalog.IndexSamples(WorkItemV1Catalog.All);
+        WorkItemDurableCatalog.ExactCommands.ShouldNotBeEmpty("The exact command corpus policy must cover at least one command.");
         foreach (Type command in WorkItemDurableCatalog.ExactCommands)
         {
             string path = Path.Combine(GoldenDirectory, WorkItemDurableCatalog.FixtureName(command));

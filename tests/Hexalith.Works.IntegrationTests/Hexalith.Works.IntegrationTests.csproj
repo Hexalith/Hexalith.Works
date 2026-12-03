@@ -95,6 +95,7 @@
 
   <ItemGroup>
     <None Include="..\..\xunit.runner.json" Link="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Compile Include="..\Shared\DurableContractDiscovery.cs" Link="DurableContractDiscovery.cs" />
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

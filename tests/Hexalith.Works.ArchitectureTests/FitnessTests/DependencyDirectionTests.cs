@@ -48,25 +48,25 @@ public sealed class DependencyDirectionTests
     }
 
     [Fact]
-    public void P0_ArchitectureTestReferencesCoverEveryGovernedProject()
+    public void P0_ArchitectureTestReferencesCoverEveryWorksSourceAssembly()
     {
         string root = RepositoryRoot.Locate();
 
         KernelDependencyPolicy.ReconcileSourceProjects(root).ShouldBeEmpty(
-            "Every source project must be deliberately classified before governed restore coverage is compared.");
+            "Every source project must be deliberately classified before architecture-test reference coverage is compared.");
 
         MsBuildProjectSnapshot snapshot = EvaluateProject(
             Path.Combine(root, "tests", "Hexalith.Works.ArchitectureTests", "Hexalith.Works.ArchitectureTests.csproj"));
         ProjectReferenceDifferences(
             snapshot,
-            KernelDependencyPolicy.GovernedProjects.Select(project =>
+            KernelDependencyPolicy.SourceProjects.Select(project =>
                 Path.Combine(root, "src", project, project + ".csproj")),
             referencePath => KernelDependencyPolicy.SourceProjects.Any(project =>
                 MsBuildProjectEvaluation.PathComparer.Equals(
                     referencePath,
                     Path.GetFullPath(Path.Combine(root, "src", project, project + ".csproj")))))
             .ShouldBeEmpty(
-                "The architecture-test project must reference every governed Works source project; unrelated test helpers remain allowed.");
+                "The architecture-test project must reference every Works source assembly; unrelated test helpers remain allowed.");
     }
 
     [Fact]

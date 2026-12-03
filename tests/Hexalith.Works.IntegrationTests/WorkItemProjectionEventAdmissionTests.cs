@@ -23,7 +23,7 @@ public sealed class WorkItemProjectionEventAdmissionTests
     [InlineData(true, true)]
     public void HistoricalCatalogPayloadsRemainReadable(bool web, bool fullName)
     {
-        foreach (IEventPayload payload in WorkItemV1Catalog.All.OfType<IEventPayload>())
+        foreach (IEventPayload payload in WorkItemDurableCatalog.SamplesFor<IEventPayload>(WorkItemDurableCatalog.Events))
         {
             var json = JsonSerializer.SerializeToNode(payload, payload.GetType(), Options(web))!.AsObject();
             json["futureOptionalMember"] = "additive";
@@ -42,14 +42,15 @@ public sealed class WorkItemProjectionEventAdmissionTests
     [InlineData("EventPersisterGolden")]
     public void FrozenHistoricalCorpusRemainsReadable(string corpus)
     {
-        foreach (IEventPayload sample in WorkItemV1Catalog.All.OfType<IEventPayload>())
+        string source = GoldenCorpusFiles.SourceDirectory(corpus);
+        foreach (Type contract in WorkItemDurableCatalog.Events)
         {
-            byte[] bytes = File.ReadAllBytes(Path.Combine(GoldenCorpusFiles.SourceDirectory(corpus), sample.GetType().Name + ".v1.json"));
-            var dto = new ProjectionEventDto(sample.GetType().FullName!, bytes, "json", 1, DateTimeOffset.UnixEpoch, "correlation");
+            byte[] bytes = File.ReadAllBytes(Path.Combine(source, WorkItemDurableCatalog.FixtureName(contract)));
+            var dto = new ProjectionEventDto(contract.FullName!, bytes, "json", 1, DateTimeOffset.UnixEpoch, "correlation");
             var decoded = Decode(dto);
             decoded.KnownEventType.ShouldBeTrue();
             decoded.Malformed.ShouldBeFalse();
-            decoded.Payload.ShouldBe(JsonSerializer.Deserialize(bytes, sample.GetType(), Options(true)));
+            decoded.Payload.ShouldBe(JsonSerializer.Deserialize(bytes, contract, Options(true)));
         }
     }
 
@@ -61,8 +62,7 @@ public sealed class WorkItemProjectionEventAdmissionTests
     [InlineData(-1, true)]
     public void NonpositiveSequencesAreMalformed(long sequence, bool web)
     {
-        foreach (IEventPayload payload in WorkItemV1Catalog.All.OfType<IEventPayload>()
-            .Where(payload => payload.GetType().GetProperty("Sequence") is not null))
+        foreach (IEventPayload payload in WorkItemDurableCatalog.SamplesFor<IEventPayload>(WorkItemDurableCatalog.SuccessEvents))
         {
             var json = JsonSerializer.SerializeToNode(payload, payload.GetType(), Options(web))!.AsObject();
             json[web ? "sequence" : "Sequence"] = sequence;
@@ -81,7 +81,7 @@ public sealed class WorkItemProjectionEventAdmissionTests
     [InlineData(true)]
     public void MissingScalarMembersAreMalformed(bool web)
     {
-        foreach (IEventPayload payload in WorkItemV1Catalog.All.OfType<IEventPayload>())
+        foreach (IEventPayload payload in WorkItemDurableCatalog.SamplesFor<IEventPayload>(WorkItemDurableCatalog.Events))
         {
             string[] members = payload switch
             {
@@ -111,7 +111,7 @@ public sealed class WorkItemProjectionEventAdmissionTests
     [Fact]
     public void ForeignNamespaceAliasesAreUnknown()
     {
-        foreach (IEventPayload payload in WorkItemV1Catalog.All.OfType<IEventPayload>())
+        foreach (IEventPayload payload in WorkItemDurableCatalog.SamplesFor<IEventPayload>(WorkItemDurableCatalog.Events))
         {
             var dto = new ProjectionEventDto("Foreign.Namespace." + payload.GetType().Name,
                 JsonSerializer.SerializeToUtf8Bytes(payload, payload.GetType()), "json", 1, DateTimeOffset.UnixEpoch, "correlation");

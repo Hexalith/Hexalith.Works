@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 
 using Hexalith.Works.Contracts.Commands;
@@ -10,12 +11,15 @@ namespace Hexalith.Works.IntegrationTests.SchemaEvolution;
 /// <summary>Exercises stale copied fixtures and ambiguous checkout discovery in isolated directories.</summary>
 public sealed class GoldenCorpusFilesTests
 {
-    /// <summary>A source deletion is refused even when PreserveNewest leaves a complete copied corpus.</summary>
+    /// <summary>A fixture missing from either side cannot be satisfied by its counterpart.</summary>
     [Theory]
-    [InlineData("Golden")]
-    [InlineData("EventPersisterGolden")]
-    [InlineData("CommandGolden")]
-    public void DeletedSourceFixtureCannotBeSatisfiedByCopiedOutput(string corpusName)
+    [InlineData("Golden", true)]
+    [InlineData("Golden", false)]
+    [InlineData("EventPersisterGolden", true)]
+    [InlineData("EventPersisterGolden", false)]
+    [InlineData("CommandGolden", true)]
+    [InlineData("CommandGolden", false)]
+    public void MissingFixtureFailsEvenWhenItsCounterpartExists(string corpusName, bool missingFromSource)
     {
         DirectoryInfo temporary = Directory.CreateTempSubdirectory("works-golden-membership-");
         try
@@ -34,11 +38,30 @@ public sealed class GoldenCorpusFilesTests
 
             GoldenCorpusFiles.AssertMatches(expected, source, output);
 
-            File.Delete(Path.Combine(source, fileName));
+            File.Delete(Path.Combine(missingFromSource ? source : output, fileName));
 
-            File.Exists(Path.Combine(output, fileName)).ShouldBeTrue();
+            File.Exists(Path.Combine(missingFromSource ? output : source, fileName)).ShouldBeTrue();
             Should.Throw<ShouldAssertException>(() => GoldenCorpusFiles.AssertMatches(expected, source, output))
-                .Message.ShouldContain("source filenames must match");
+                .Message.ShouldContain(missingFromSource ? "source filenames must match" : "Copied corpus filenames must match");
+        }
+        finally
+        {
+            temporary.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>Two empty directories cannot satisfy an empty corpus policy.</summary>
+    [Fact]
+    public void EmptyExpectedCorpusCannotPassVacuously()
+    {
+        DirectoryInfo temporary = Directory.CreateTempSubdirectory("works-golden-empty-");
+        try
+        {
+            string source = Directory.CreateDirectory(Path.Combine(temporary.FullName, "source")).FullName;
+            string output = Directory.CreateDirectory(Path.Combine(temporary.FullName, "output")).FullName;
+
+            Should.Throw<ShouldAssertException>(() => GoldenCorpusFiles.AssertMatches([], source, output))
+                .Message.ShouldContain("required golden fixture inventory must not be empty");
         }
         finally
         {
@@ -102,8 +125,10 @@ public sealed class GoldenCorpusFilesTests
             string first = CreateCheckout(Path.Combine(temporary.FullName, "first"));
             string second = CreateCheckout(Path.Combine(temporary.FullName, "second"));
 
-            Should.Throw<InvalidOperationException>(() => GoldenCorpusFiles.SourceDirectory("Golden", first, second))
+            Should.Throw<InvalidOperationException>(() => GoldenCorpusFiles.SourceDirectory("Golden", null, first, second))
                 .Message.ShouldContain("Conflicting Works source checkouts");
+            Should.Throw<InvalidOperationException>(() => GoldenCorpusFiles.SourceDirectory("Golden", second, first))
+                .Message.ShouldContain("WORKS_GOLDEN_SOURCE_ROOT");
         }
         finally
         {
@@ -119,13 +144,13 @@ public sealed class GoldenCorpusFilesTests
         try
         {
             string output = Directory.CreateDirectory(Path.Combine(temporary.FullName, "output")).FullName;
-            Should.Throw<DirectoryNotFoundException>(() => GoldenCorpusFiles.SourceDirectory("Golden", output));
+            Should.Throw<DirectoryNotFoundException>(() => GoldenCorpusFiles.SourceDirectory("Golden", null, output));
             string checkout = CreateCheckout(Path.Combine(temporary.FullName, "checkout"));
 
-            GoldenCorpusFiles.SourceDirectory("Golden", output, checkout).ShouldBe(
-                Path.Combine(checkout, "tests", "Hexalith.Works.IntegrationTests", "SchemaEvolution", "Golden"));
-            GoldenCorpusFiles.SourceDirectory("Golden", checkout, checkout).ShouldBe(
-                Path.Combine(checkout, "tests", "Hexalith.Works.IntegrationTests", "SchemaEvolution", "Golden"));
+            string corpus = Path.Combine(checkout, "tests", "Hexalith.Works.IntegrationTests", "SchemaEvolution", "Golden");
+            GoldenCorpusFiles.SourceDirectory("Golden", null, output, checkout).ShouldBe(corpus);
+            GoldenCorpusFiles.SourceDirectory("Golden", checkout, output).ShouldBe(corpus);
+            GoldenCorpusFiles.SourceDirectory("Golden", checkout, checkout).ShouldBe(corpus);
         }
         finally
         {
@@ -133,11 +158,61 @@ public sealed class GoldenCorpusFilesTests
         }
     }
 
+    /// <summary>Invalid explicit overrides fail even when ordinary search would find valid source.</summary>
+    [Fact]
+    public void InvalidOverrideCannotFallBackToDiscoveredCheckout()
+    {
+        DirectoryInfo temporary = Directory.CreateTempSubdirectory("works-golden-override-");
+        try
+        {
+            string checkout = CreateCheckout(Path.Combine(temporary.FullName, "checkout"));
+            string descendant = Directory.CreateDirectory(Path.Combine(checkout, "descendant")).FullName;
+            string missingCorpus = CreateCheckout(Path.Combine(temporary.FullName, "missing-corpus"));
+            Directory.Delete(Path.Combine(missingCorpus, "tests", "Hexalith.Works.IntegrationTests", "SchemaEvolution", "Golden"));
+            string[] invalidRoots = ["", "  ", temporary.FullName, descendant, Path.Combine(temporary.FullName, "missing"), missingCorpus];
+            foreach (string invalidRoot in invalidRoots)
+            {
+                Should.Throw<InvalidOperationException>(() => GoldenCorpusFiles.SourceDirectory("Golden", invalidRoot, checkout))
+                    .Message.ShouldContain("WORKS_GOLDEN_SOURCE_ROOT must point to the root of a Works checkout");
+            }
+        }
+        finally
+        {
+            temporary.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>The normal test runner entry point honors an invalid environment override.</summary>
+    [Fact]
+    public async Task RunnerRejectsInvalidSourceRootEnvironmentOverrideAsync()
+    {
+        var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        start.ArgumentList.Add(typeof(GoldenCorpusFilesTests).Assembly.Location);
+        start.ArgumentList.Add("-method");
+        start.ArgumentList.Add($"*{nameof(CommandGoldenCorpusTests)}.{nameof(CommandGoldenCorpusTests.ExactCommandCorpusMatchesPolicyBidirectionally)}");
+        start.Environment["WORKS_GOLDEN_SOURCE_ROOT"] = " ";
+
+        using Process child = Process.Start(start).ShouldNotBeNull();
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        Task<string> stdout = child.StandardOutput.ReadToEndAsync(cancellationToken);
+        Task<string> stderr = child.StandardError.ReadToEndAsync(cancellationToken);
+        await child.WaitForExitAsync(cancellationToken).ConfigureAwait(true);
+
+        string diagnostic = await stdout.ConfigureAwait(true) + await stderr.ConfigureAwait(true);
+        child.ExitCode.ShouldNotBe(0, diagnostic);
+        diagnostic.ShouldContain("WORKS_GOLDEN_SOURCE_ROOT must point to the root of a Works checkout");
+    }
+
     private static string CreateCheckout(string root)
     {
         string project = Directory.CreateDirectory(Path.Combine(root, "tests", "Hexalith.Works.IntegrationTests")).FullName;
         File.WriteAllText(Path.Combine(root, "Hexalith.Works.slnx"), "<Solution />");
         File.WriteAllText(Path.Combine(project, "Hexalith.Works.IntegrationTests.csproj"), "<Project />");
+        Directory.CreateDirectory(Path.Combine(project, "SchemaEvolution", "Golden"));
         return root;
     }
 }

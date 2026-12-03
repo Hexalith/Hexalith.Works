@@ -1,4 +1,5 @@
 using System.IO;
+using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 
@@ -6,6 +7,8 @@ using Hexalith.PolymorphicSerializations;
 using Hexalith.Works.Contracts;
 using Hexalith.Works.Contracts.Commands;
 using Hexalith.Works.Contracts.Extensions;
+using Hexalith.Works.Testing;
+
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 
@@ -42,7 +45,7 @@ public sealed class WorkItemSerializationRegistrationTests
         {
             Type contract = mapper.JsonDerivedType.DerivedType;
             mapper.Base.ShouldBe(typeof(Polymorphic), $"{contract.Name} must register on the durable payload base.");
-            contract.IsDefined(typeof(PolymorphicSerializationAttribute), inherit: false)
+            DurableContractDiscovery.HasWireAttribute(contract)
                 .ShouldBeTrue($"{contract.Name} must declare its polymorphic wire contract.");
         }
 
@@ -68,18 +71,91 @@ public sealed class WorkItemSerializationRegistrationTests
             .Message.ShouldContain($"Orphaned: {typeof(Polymorphic).FullName}");
     }
 
-    /// <summary>Exposes a real new decoration to the same reflection and sample-coverage checks.</summary>
-    [Fact]
-    public void NewDecoratedCommandWithoutASampleFailsCompleteness()
+    /// <summary>Each new contract is classified once and rejected for missing evidence by name.</summary>
+    [Theory]
+    [InlineData(typeof(UncatalogedDurableCommand), "commands")]
+    [InlineData(typeof(UncatalogedUndecoratedCommand), "commands")]
+    [InlineData(typeof(UncatalogedDurableEvent), "success events")]
+    [InlineData(typeof(UncatalogedDurableRejection), "rejections")]
+    public void NewContractWithoutASampleFailsCompleteness(Type newContract, string category)
     {
-        Type newCommand = typeof(UncatalogedDurableCommand);
-        var fixtureCommands = WorkItemDurableCatalog.DiscoverCommands(newCommand.Assembly);
-        fixtureCommands.ShouldContain(newCommand);
-        var expected = WorkItemDurableCatalog.All.Concat(fixtureCommands);
+        ArgumentNullException.ThrowIfNull(newContract);
+        var inventory = WorkItemDurableCatalog.Discover(newContract.Assembly);
+        string[] categories = [.. new[]
+        {
+            (Name: "commands", Contracts: inventory.Commands),
+            (Name: "success events", Contracts: inventory.SuccessEvents),
+            (Name: "rejections", Contracts: inventory.Rejections),
+        }.Where(entry => entry.Contracts.Contains(newContract)).Select(entry => entry.Name)];
+        categories.ShouldBe([category]);
 
-        Should.Throw<ShouldAssertException>(() => WorkItemDurableCatalog.AssertExactTypes(
-                expected, WorkItemV1Catalog.All.Select(sample => sample.GetType()), "catalog samples"))
-            .Message.ShouldContain($"Missing: {newCommand.FullName}");
+        Should.Throw<ShouldAssertException>(() => WorkItemDurableCatalog.IndexSamples(
+                WorkItemV1Catalog.All, WorkItemDurableCatalog.All.Concat(inventory.All)))
+            .Message.ShouldContain($"Missing: {newContract.FullName}");
+    }
+
+    /// <summary>Each discovery lane and the comparison independently reject vacuous inputs.</summary>
+    [Fact]
+    public void EmptyDiscoveryOrEvidenceFailsCompleteness()
+    {
+        Assembly empty = typeof(string).Assembly;
+        Should.Throw<ShouldAssertException>(() => WorkItemDurableCatalog.DiscoverCommands(empty))
+            .Message.ShouldContain("concrete commands");
+        Should.Throw<ShouldAssertException>(() => WorkItemDurableCatalog.DiscoverSuccessEvents(empty))
+            .Message.ShouldContain("concrete success events");
+        Should.Throw<ShouldAssertException>(() => WorkItemDurableCatalog.DiscoverRejections(empty))
+            .Message.ShouldContain("concrete rejections");
+        Should.Throw<ShouldAssertException>(() => WorkItemDurableCatalog.AssertExactTypes([], [], "catalog samples"))
+            .Message.ShouldContain("reflected inventory must not be empty");
+        Should.Throw<ShouldAssertException>(() => WorkItemDurableCatalog.IndexSamples([]))
+            .Message.ShouldContain($"Missing: {typeof(CreateWorkItem).FullName}");
+    }
+
+    /// <summary>Requires one mapper for every reflected type and refuses stale or extra registrations.</summary>
+    [Fact]
+    public void DiscriminatorCheckRejectsMissingDuplicateAndOrphanedRegistrations()
+    {
+        JsonDerivedType[] valid = ExampleRegistrations();
+        JsonDerivedType first = valid[0];
+        AssertDiscriminators(valid);
+
+        Should.Throw<ShouldAssertException>(() => AssertDiscriminators(valid.Skip(1)))
+            .Message.ShouldContain($"Missing: {first.DerivedType.FullName}");
+        Should.Throw<ShouldAssertException>(() => AssertDiscriminators([.. valid, first]))
+            .Message.ShouldContain($"Duplicate: {first.DerivedType.FullName}");
+        Should.Throw<ShouldAssertException>(() => AssertDiscriminators([.. valid, new JsonDerivedType(typeof(UncatalogedDurableCommand), "Orphan")]))
+            .Message.ShouldContain($"Orphaned: {typeof(UncatalogedDurableCommand).FullName}");
+    }
+
+    /// <summary>Distinct contracts cannot share a discriminator even with exact type membership.</summary>
+    [Fact]
+    public void DiscriminatorCheckRejectsReusedWireIdentity()
+    {
+        JsonDerivedType[] entries = ExampleRegistrations();
+        entries[0] = new JsonDerivedType(entries[0].DerivedType, (string)entries[1].TypeDiscriminator!);
+
+        Should.Throw<ShouldAssertException>(() => AssertDiscriminators(entries))
+            .Message.ShouldContain("discriminators must be unique");
+    }
+
+    /// <summary>Missing, numeric, or renamed discriminators are incompatible with the v1 string identity.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData(7)]
+    [InlineData("RenamedV2")]
+    public void DiscriminatorCheckRejectsInvalidWireIdentity(object? discriminator)
+    {
+        JsonDerivedType[] entries = ExampleRegistrations();
+        Type contract = entries[0].DerivedType;
+        entries[0] = discriminator switch
+        {
+            string text => new JsonDerivedType(contract, text),
+            int number => new JsonDerivedType(contract, number),
+            _ => new JsonDerivedType(contract),
+        };
+
+        Should.Throw<ShouldAssertException>(() => AssertDiscriminators(entries))
+            .Message.ShouldContain($"{contract.FullName} must keep its v1 discriminator");
     }
 
     [Fact]
@@ -118,16 +194,19 @@ public sealed class WorkItemSerializationRegistrationTests
     {
         JsonDerivedType[] entries = [.. registrations];
         WorkItemDurableCatalog.AssertExactTypes(WorkItemDurableCatalog.All, entries.Select(entry => entry.DerivedType), "registrations");
+        string[] duplicates = [.. entries.GroupBy(entry => entry.TypeDiscriminator)
+            .Where(group => group.Count() > 1).Select(group => $"{group.Key}")];
+        duplicates.ShouldBeEmpty("Works durable discriminators must be unique.");
+
         foreach (JsonDerivedType entry in entries)
         {
             entry.TypeDiscriminator.ShouldBe(entry.DerivedType.Name,
                 $"{entry.DerivedType.FullName} must keep its v1 discriminator.");
         }
-
-        string[] duplicates = [.. entries.GroupBy(entry => entry.TypeDiscriminator)
-            .Where(group => group.Count() > 1).Select(group => $"{group.Key}")];
-        duplicates.ShouldBeEmpty("Works durable discriminators must be unique.");
     }
+
+    private static JsonDerivedType[] ExampleRegistrations()
+        => [.. WorkItemDurableCatalog.All.Select(type => new JsonDerivedType(type, type.Name))];
 
     private static void AssertFrozenDiscriminators(IEnumerable<JsonDerivedType> registrations)
     {

@@ -1,6 +1,6 @@
 using Hexalith.EventStore.Contracts.Events;
-using Hexalith.PolymorphicSerializations;
 using Hexalith.Works.Contracts;
+using Hexalith.Works.Testing;
 
 using Shouldly;
 
@@ -11,7 +11,7 @@ namespace Hexalith.Works.ArchitectureTests.FitnessTests;
 /// carry the <c>AggregateId</c> + <c>Sequence</c> stream-correlation properties, and follow the
 /// past-tense naming rule (no "Event" suffix); every command must be sealed and never carry a
 /// "Command" suffix. Discovery reflects over the Contracts assembly, using event interfaces and
-/// the command decoration instead of a fixed catalog size. Neither scan may be empty.
+/// the polymorphic command surface instead of a fixed catalog size. Neither scan may be empty.
 /// </summary>
 public sealed class EventShapeGovernanceTests
 {
@@ -30,9 +30,8 @@ public sealed class EventShapeGovernanceTests
     [Fact]
     public void P0_CommandsAreSealedAndAvoidCommandSuffix()
     {
-        Type[] commandTypes = [.. ConcreteContracts().Where(type => !typeof(IEventPayload).IsAssignableFrom(type)
-            && type.IsDefined(typeof(PolymorphicSerializationAttribute), inherit: false))];
-        commandTypes.ShouldNotBeEmpty("Expected to discover concrete decorated commands.");
+        Type[] commandTypes = [.. ConcreteContracts().Where(DurableContractDiscovery.IsCommand)];
+        commandTypes.ShouldNotBeEmpty("Expected to discover concrete durable commands.");
 
         string[] violations = [.. commandTypes.SelectMany(CommandShapeViolations)];
 
@@ -40,8 +39,7 @@ public sealed class EventShapeGovernanceTests
     }
 
     private static IEnumerable<Type> ConcreteContracts()
-        => typeof(WorksContractsAssembly).Assembly.GetTypes()
-            .Where(type => !type.IsInterface && !type.IsAbstract && !type.ContainsGenericParameters);
+        => DurableContractDiscovery.ConcreteTypes(typeof(WorksContractsAssembly).Assembly);
 
     private static IEnumerable<string> EventShapeViolations(Type eventType)
     {
@@ -68,6 +66,11 @@ public sealed class EventShapeGovernanceTests
 
     private static IEnumerable<string> CommandShapeViolations(Type commandType)
     {
+        if (!DurableContractDiscovery.HasWireAttribute(commandType))
+        {
+            yield return $"{commandType.Name} must declare a polymorphic wire contract";
+        }
+
         if (!commandType.IsSealed)
         {
             yield return $"{commandType.Name} is not sealed";

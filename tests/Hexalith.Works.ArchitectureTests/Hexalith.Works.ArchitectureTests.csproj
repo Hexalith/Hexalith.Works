@@ -24,10 +24,10 @@
     <PackageReference Include="Microsoft.Build.Framework" PrivateAssets="all" ExcludeAssets="runtime" />
   </ItemGroup>
 
-  <!-- Reflection-based boundary-port fitness tests load the kernel assemblies, and the transitive-
-       dependency fitness gate inspects every kernel project's isolated restore assets. Referencing
-       the kernel projects from a test project violates no dependency-direction rule. -->
+  <!-- Load the Works assemblies for reflection without starting the runnable host. The transitive
+       dependency fitness gate separately inspects the isolated restore assets of the kernel. -->
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Hexalith.Works\Hexalith.Works.csproj" />
     <ProjectReference Include="..\..\src\Hexalith.Works.Contracts\Hexalith.Works.Contracts.csproj" />
     <ProjectReference Include="..\..\src\Hexalith.Works.Server\Hexalith.Works.Server.csproj" />
     <ProjectReference Include="..\..\src\Hexalith.Works.Projections\Hexalith.Works.Projections.csproj" />
@@ -36,6 +36,7 @@
 
   <ItemGroup>
     <None Include="..\..\xunit.runner.json" Link="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Compile Include="..\Shared\DurableContractDiscovery.cs" Link="DurableContractDiscovery.cs" />
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

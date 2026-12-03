@@ -1,6 +1,6 @@
 # Story 5.4: Derive Durable Catalog Completeness from Contracts
 
-Status: in-progress
+Status: review
 
 As a Hexalith quality maintainer,
 I want durable-catalog completeness derived from the Contracts assembly,
@@ -45,14 +45,14 @@ Can start independently of Story 5.1. Supplies the evidence gate for Story 5.3 c
 
 ### Review Findings
 
-- [ ] [Review][Patch] Restore unintended `references/Hexalith.Builds` submodule rewind (`46ccf74..a22f775`) to `origin/main` [references/Hexalith.Builds:1]
-- [ ] [Review][Patch] Replace remaining hardcoded catalog totals (`10`, `14`, `15`) and direct `WorkItemV1Catalog.All` loops with `WorkItemDurableCatalog` in integration tests [tests/Hexalith.Works.IntegrationTests/EnvelopeCanonicalSequencingTests.cs:451]
-- [ ] [Review][Patch] Replace fragile single-line regex in host-edge polymorphic guard with compiled-assembly reflection across all non-contract assemblies (`Works`, `Reactor`, `Projections`, `Server`) [tests/Hexalith.Works.ArchitectureTests/FitnessTests/RuntimeAdapterGovernanceTests.cs:633]
-- [ ] [Review][Patch] Align note-policy and obligation-policy command governance tests with assembly-wide decorated command discovery [tests/Hexalith.Works.ArchitectureTests/FitnessTests/RuntimeAdapterGovernanceTests.cs:871]
-- [ ] [Review][Patch] Include direct `Polymorphic` subclasses in non-event command discovery so undecorated subtypes cannot evade completeness or shape checks [tests/Hexalith.Works.IntegrationTests/WorkItemDurableCatalog.cs:38]
-- [ ] [Review][Patch] Add non-empty guards to `GoldenCorpusFiles.AssertMatches` and `CommandGoldenCorpusTests.ExactFixturesMatchCommandWriterBytesAndSharedReaderAsync` [tests/Hexalith.Works.IntegrationTests/SchemaEvolution/GoldenCorpusFiles.cs:11]
-- [ ] [Review][Patch] Harden `WORKS_GOLDEN_SOURCE_ROOT` discovery (reject whitespace/invalid override instead of failing open, fix conflict message) and add automated test coverage [tests/Hexalith.Works.IntegrationTests/SchemaEvolution/GoldenCorpusFiles.cs:34]
-- [ ] [Review][Patch] Add missing negative-control tests for newly introduced events/rejections (including single classification), discriminator validation failures, empty reflected/expected inventories, and missing copied-output fixtures [tests/Hexalith.Works.IntegrationTests/WorkItemSerializationRegistrationTests.cs:57]
+- [x] [Review][Patch] Restore unintended `references/Hexalith.Builds` submodule rewind (`46ccf74..a22f775`) to `origin/main` [references/Hexalith.Builds:1]
+- [x] [Review][Patch] Replace remaining hardcoded catalog totals (`10`, `14`, `15`) and direct `WorkItemV1Catalog.All` loops with `WorkItemDurableCatalog` in integration tests [tests/Hexalith.Works.IntegrationTests/EnvelopeCanonicalSequencingTests.cs:451]
+- [x] [Review][Patch] Replace fragile single-line regex in host-edge polymorphic guard with compiled-assembly reflection across all non-contract assemblies (`Works`, `Reactor`, `Projections`, `Server`) [tests/Hexalith.Works.ArchitectureTests/FitnessTests/RuntimeAdapterGovernanceTests.cs:633]
+- [x] [Review][Patch] Align note-policy and obligation-policy command governance tests with assembly-wide decorated command discovery [tests/Hexalith.Works.ArchitectureTests/FitnessTests/RuntimeAdapterGovernanceTests.cs:871]
+- [x] [Review][Patch] Include direct `Polymorphic` subclasses in non-event command discovery so undecorated subtypes cannot evade completeness or shape checks [tests/Hexalith.Works.IntegrationTests/WorkItemDurableCatalog.cs:38]
+- [x] [Review][Patch] Add non-empty guards to `GoldenCorpusFiles.AssertMatches` and `CommandGoldenCorpusTests.ExactFixturesMatchCommandWriterBytesAndSharedReaderAsync` [tests/Hexalith.Works.IntegrationTests/SchemaEvolution/GoldenCorpusFiles.cs:11]
+- [x] [Review][Patch] Harden `WORKS_GOLDEN_SOURCE_ROOT` discovery (reject whitespace/invalid override instead of failing open, fix conflict message) and add automated test coverage [tests/Hexalith.Works.IntegrationTests/SchemaEvolution/GoldenCorpusFiles.cs:34]
+- [x] [Review][Patch] Add missing negative-control tests for newly introduced events/rejections (including single classification), discriminator validation failures, empty reflected/expected inventories, and missing copied-output fixtures [tests/Hexalith.Works.IntegrationTests/WorkItemSerializationRegistrationTests.cs:57]
 
 #### Rejected
 
@@ -69,9 +69,9 @@ Can start independently of Story 5.1. Supplies the evidence gate for Story 5.3 c
 
 ## Compatibility and verification
 
-The current catalog lists 15 commands, 15 success events and 10 rejections by hand. Events require the tolerant Web-reader corpus and exact EventPersister writer bytes. Commands follow the command corpus policy, including exact command bytes where specified. Use the repository's representative command samples for all decorated commands. Preserve historical bytes and discriminators. This story builds the verification gate and introduces no product command or event.
+Compatibility membership is derived from the compiled Contracts assembly. Events require the tolerant Web-reader corpus and exact EventPersister writer bytes. Commands follow the command corpus policy, including exact command bytes where specified. Use the repository's representative command samples for all decorated commands. Preserve historical bytes and discriminators. This story builds the verification gate and introduces no product command or event.
 
-The assembly-derived gate is implemented. The Debug solution build and all 2,982 default tests passed. The runner did not execute 24 explicit integration tests. Existing JSON fixtures and production contracts are unchanged. See the [implementation spec](spec-5-4-derive-durable-catalog-completeness-from-contracts.md) for the focused verification and review findings.
+The [initial implementation](spec-5-4-derive-durable-catalog-completeness-from-contracts.md) established the assembly-derived gate. The [review follow-up](spec-5-4-derive-durable-catalog-completeness-from-contracts-2.md) closed all eight checklist findings and passed the Debug solution build, all 2,999 default tests, and 47 schema-evolution tests rerun from outside the checkout. The default runner did not execute 24 explicit integration tests. Production contracts, frozen discriminator values, golden payload bytes, and the Builds gitlink are unchanged.
 
 ## Source and test entry points
 
