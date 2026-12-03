@@ -16,11 +16,13 @@ revisions. A local build with an overlay qualifies the observed overlay, rather 
 
 The source manifest records the current Debug and Release pair for each dependency.
 The [EventStore API surface constraints](eventstore-api-surface-constraints.md) identify
-the selected EventStore source and the published package producer. For
-PolymorphicSerializations, the source revision and both signed NuGet packages (runtime and
-code generator) match the published `v2.0.5` tag at
-`dd42b8d09685ad1cc39845e97404a472546d655e`. The update from `v2.0.4` changes only
-the upstream AI.Tools gitlink, not the library or generator sources.
+the selected EventStore source and the published package producer. The signed
+PolymorphicSerializations `2.0.5` NuGet packages (runtime and code generator) still come
+from the `v2.0.5` tag at `dd42b8d09685ad1cc39845e97404a472546d655e`.
+The reviewed Debug checkout is `c200a6fe9d5b93aec927977959c05c59fd621661`, two
+commits later. Only upstream CI/CD configuration and the upstream Builds gitlink changed.
+The Works source build uses the root-declared Builds checkout, so that nested gitlink is not
+consumed here. The runtime and generator sources and the Release package pin are unchanged.
 
 The full local source gate and canonical Platform
 parity retain their independent requirements. Historical package authentication

@@ -2635,3 +2635,4 @@ location: src/Hexalith.Works.Contracts/State/WorkItemState.cs; references/Hexali
 severity: medium
 reason: The SDK snapshot rehydrator skips getter-only properties. Story 5.5 restores child IDs, but the separate getter-only AwaitConditions list still has the same pre-existing risk. A suspended parent recovered from a full snapshot can therefore present an empty condition list to the resume guard. Qualify an actual snapshot-only resume and restore the existing array without changing the state wire shape.
 status: open
+seen-again: 2026-12-03 (code review of spec-5-5-enforce-the-obligation-bound-without-rewriting-history.md)

@@ -67,6 +67,8 @@ public static class WorksRecoveryExtensions
             // is preserved and the SDK validates its coupled operation/quantum/freshness limits.
             if (configuration["EventStore:Processes:MaxEffectsPerEnvelope"] is null) options.MaxEffectsPerEnvelope = 5;
             if (configuration["EventStore:Processes:SourceServiceQuantum"] is null) options.SourceServiceQuantum = TimeSpan.FromSeconds(15);
+            // Allow the 1 MiB writer payload after Base64 expansion and stream envelope metadata.
+            if (configuration["EventStore:Processes:MaxEventBytes"] is null) options.MaxEventBytes = 1536 * 1024;
         });
         return services;
     }

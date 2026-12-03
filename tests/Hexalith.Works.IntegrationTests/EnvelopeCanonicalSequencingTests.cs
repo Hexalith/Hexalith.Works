@@ -3,12 +3,18 @@ using System.Text;
 using System.Text.Json;
 
 using Hexalith.EventStore.Client.Aggregates;
+using Hexalith.EventStore.Client.Gateway;
+using Hexalith.EventStore.Client.Processes;
+using Hexalith.EventStore.Client.Projections;
 using Hexalith.EventStore.Contracts.Commands;
 using Hexalith.EventStore.Contracts.Events;
 using Hexalith.EventStore.Contracts.Identity;
 using Hexalith.EventStore.Contracts.Replay;
 using Hexalith.EventStore.Contracts.Results;
 using Hexalith.EventStore.Contracts.Serialization;
+using Hexalith.EventStore.Contracts.Streams;
+using Hexalith.EventStore.DomainService;
+using Hexalith.EventStore.Server.DomainServices;
 using Hexalith.EventStore.Server.Events;
 using Hexalith.EventStore.Testing.Fakes;
 using Hexalith.Works.Contracts.Commands;
@@ -16,8 +22,13 @@ using Hexalith.Works.Contracts.Events;
 using Hexalith.Works.Contracts.Events.Rejections;
 using Hexalith.Works.Contracts.State;
 using Hexalith.Works.Contracts.ValueObjects;
+using Hexalith.Works.Recovery;
+using Hexalith.Works.Runtime;
 
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 using NSubstitute;
 
@@ -44,6 +55,109 @@ public sealed class EnvelopeCanonicalSequencingTests
     private static readonly WorkItemId Item = new("work-001");
     private static readonly AggregateIdentity Identity = new(Tenant.Value, Domain, Item.Value);
     private static readonly DateTimeOffset SnapshotCreatedAt = new(2026, 8, 28, 0, 0, 0, TimeSpan.Zero);
+
+    /// <summary>Qualifies padded Obligations from admission through commit and bounded recovery.</summary>
+    /// <param name="spawnChild">Whether to pad a child spawn instead of a root creation.</param>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PaddedObligationNearWriterLimitRemainsRecoverable(bool spawnChild)
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        var stateManager = new InMemoryStateManager();
+        var persister = new EventPersister(stateManager, Substitute.For<ILogger<EventPersister>>(),
+            new NoOpEventPayloadProtectionService());
+        var reader = new EventStreamReader(stateManager, Substitute.For<ILogger<EventStreamReader>>());
+
+        RehydrationResult? prior = null;
+        if (spawnChild)
+        {
+            var create = new CreateWorkItem(Tenant, Item, "Parent obligation");
+            const string createMessage = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
+            DomainResult created = await ProcessAsync(create, createMessage, currentStream: null);
+            await CommitAsync(stateManager, persister, create, createMessage, created, ct);
+            prior = (await reader.RehydrateAsync(Identity, snapshot: null, ct)).ShouldNotBeNull();
+        }
+
+        int writerLimit = new DomainServiceOptions().MaxEventSizeBytes;
+        string obligation = new string(' ', writerLimit - 1024) + "Keep this verbatim ";
+        object command = spawnChild
+            ? new SpawnChild(Tenant, Item, new WorkItemId("work-child"), obligation)
+            : new CreateWorkItem(Tenant, Item, obligation);
+        const string message = "01ARZ3NDEKTSV4RRFFQ69G5FAW";
+        DomainResult result = await ProcessAsync(command, message, prior);
+        result.IsSuccess.ShouldBeTrue();
+        await CommitAsync(stateManager, persister, command, message, result, ct);
+        RehydrationResult committed = (await reader.RehydrateAsync(Identity, snapshot: null, ct)).ShouldNotBeNull();
+        StreamReadEvent[] events = [.. committed.Events.Select(envelope => new StreamReadEvent(
+            envelope.SequenceNumber, envelope.EventTypeName, envelope.Payload, envelope.SerializationFormat,
+            envelope.MetadataVersion, envelope.MessageId, envelope.CorrelationId, envelope.CausationId,
+            envelope.Timestamp, envelope.UserId)
+        {
+            GlobalPosition = envelope.GlobalPosition,
+            PayloadVersion = envelope.PayloadVersion,
+        })];
+        StreamReadEvent paddedEvent = events[^1];
+        paddedEvent.Payload.Length.ShouldBeInRange(writerLimit - 1024, writerLimit);
+        var page = new StreamReadPage(Tenant.Value, Domain, Item.Value, events,
+            new StreamReadMetadata(0, null, committed.CurrentSequence, committed.CurrentSequence, events.Length, false, null));
+        int legacyLimit = new EventStoreProcessOptions().MaxEventBytes;
+        JsonSerializer.SerializeToUtf8Bytes(paddedEvent).Length.ShouldBeGreaterThan(legacyLimit);
+
+        // A host explicitly configured with the legacy limit is still bounded by it.
+        (ProcessRunResult legacy, ProcessSourceState legacyState) = await RecoverAsync(legacyLimit);
+        legacy.Status.ShouldBe(ProcessSourceStatus.Quarantined);
+        legacy.ReasonCode.ShouldBe("invalid-evidence");
+        legacyState.Checkpoint.ShouldBe(0);
+
+        (ProcessRunResult current, ProcessSourceState currentState) = await RecoverAsync(explicitLimit: null);
+        currentState.Status.ShouldBe(ProcessSourceStatus.Active);
+        current.Checkpoint.ShouldBe(committed.CurrentSequence);
+        currentState.Checkpoint.ShouldBe(committed.CurrentSequence);
+        currentState.ReasonCode.ShouldBeNull();
+
+        async Task<(ProcessRunResult, ProcessSourceState)> RecoverAsync(int? explicitLimit)
+        {
+            var configuration = new ConfigurationManager();
+            if (explicitLimit is int limit)
+                configuration["EventStore:Processes:MaxEventBytes"] = limit.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+            var gateway = Substitute.For<IEventStoreGatewayClient>();
+            gateway.ReadWorkloadStreamAsync(Arg.Is<StreamReadRequest>(request =>
+                    request.Tenant == Tenant.Value && request.Domain == Domain && request.AggregateId == Item.Value
+                    && request.FromSequence == 0 && request.PageSize >= events.Length), Arg.Any<CancellationToken>())
+                .Returns(page);
+
+            var services = new ServiceCollection();
+            services.AddLogging();
+            services.AddSingleton<IConfiguration>(configuration);
+            services.AddWorksReminderAndCascadeRecovery(configuration);
+            services.AddSingleton<IReadModelStore>(new InMemoryReadModelStore());
+            services.AddSingleton(gateway);
+            using ServiceProvider provider = services.BuildServiceProvider();
+            using IServiceScope scope = provider.CreateScope();
+            var source = new ProcessSource(Tenant.Value, Domain, Item.Value);
+            ProcessRunResult recovered = await scope.ServiceProvider.GetRequiredService<CheckpointedProcessRunner>()
+                .RunAsync(source, ct).ConfigureAwait(true);
+            if (explicitLimit is null)
+            {
+                recovered.Status.ShouldBe(ProcessSourceStatus.Active);
+                var options = scope.ServiceProvider.GetRequiredService<IOptions<EventStoreProcessOptions>>().Value;
+                int fullWriterEnvelopeBytes = JsonSerializer.SerializeToUtf8Bytes(paddedEvent with { Payload = new byte[writerLimit] }).Length;
+                options.MaxEventBytes.ShouldBeGreaterThan(fullWriterEnvelopeBytes);
+                options.MaxPageBytes.ShouldBe(new EventStoreProcessOptions().MaxPageBytes);
+                IReadOnlyList<WorksCommittedEvent> history = await scope.ServiceProvider.GetRequiredService<WorksSourceStreamReader>()
+                    .ReadAsync(source.Tenant, source.Aggregate, ct).ConfigureAwait(true);
+                string recoveredText = spawnChild
+                    ? history[^1].Payload.ShouldBeOfType<ChildSpawned>().Obligation.Description
+                    : history[^1].Payload.ShouldBeOfType<WorkItemCreated>().Obligation.Description;
+                string.Equals(recoveredText, obligation, StringComparison.Ordinal).ShouldBeTrue();
+            }
+
+            return (recovered, await scope.ServiceProvider.GetRequiredService<ProcessCheckpointStore>()
+                .GetAsync(source, ct).ConfigureAwait(true));
+        }
+    }
 
     [Theory]
     [InlineData("missing-obligation")]
