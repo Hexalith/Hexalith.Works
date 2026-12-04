@@ -6,9 +6,9 @@ This is a compact product-source extraction for the Works UX spines. It is not a
 
 Source aliases:
 
-- P: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md
-- PA: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/addendum.md
-- O: _bmad-output/planning-artifacts/ux-designs/ux-works-2026-06-14/reconcile-prd-memlog.md
+- P: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md
+- PA: _bmad-output/initiative-works/prd-works-2026-06-14/addendum.md
+- O: _bmad-output/initiative-works/ux-works-2026-06-14/reconcile-prd-memlog.md
 - WD / WE: current Works DESIGN.md / EXPERIENCE.md in this directory
 
 ## Authority and drift

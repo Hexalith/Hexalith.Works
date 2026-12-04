@@ -141,7 +141,7 @@ so that an open subtree cannot keep burning down after its parent has terminated
     existing AR-13 table intact and reference it from cascade docs/tests.
 
 - [x] **Task 7 - Update test summary and verify the slice (AC: #1-#6)**
-  - [x] Update `_bmad-output/implementation-artifacts/tests/test-summary.md` with Story 3.6 commands,
+  - [x] Update `_bmad-output/initiative-works/tests/test-summary.md` with Story 3.6 commands,
     counts, files, and any explicitly not-applicable runtime/E2E surfaces.
   - [x] Use Story 3.5's final baseline of **457** green tests: UnitTests 368, IntegrationTests 60,
     ArchitectureTests 28, PropertyTests 1.
@@ -162,7 +162,7 @@ Story 3.6 realizes the pure-domain and pure-reactor portion of FR-10 cascade sem
 or expire event can be translated into same-kind terminal command intents for still-active descendants,
 and each descendant aggregate applies its own lifecycle table. This story must make duplicate or
 redelivered cascade commands safe by relying on target aggregate idempotency, not by adding an
-out-of-band dedup store. [Source: _bmad-output/planning-artifacts/epics.md#Story 3.6: Cascade Terminal Work Through Active Descendants; _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-10]
+out-of-band dedup store. [Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 3.6: Cascade Terminal Work Through Active Descendants; _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-10]
 
 **In scope:** aggregate no-op/rejection tests for terminal duplicates and cross-terminal cases;
 tenant-safe descendant candidate contracts; pure `WorkItemCancelled` -> `CancelWorkItem` and
@@ -173,8 +173,8 @@ tests proving the reactor remains mechanical; documentation and test-summary upd
 durable cascade continuation, AppHost restart recovery, reminder reconciliation, timer scheduling,
 Aspire crash/recovery proof, production adapters, query-side authorization UI, and any new channel
 surface. Runtime cascade recovery is deliberately deferred to Story 4.6. [Source:
-_bmad-output/planning-artifacts/epics.md#Story 3.6: Cascade Terminal Work Through Active Descendants;
-_bmad-output/planning-artifacts/epics.md#Story 4.6; _bmad-output/planning-artifacts/architecture.md#C1]
+_bmad-output/initiative-works/archive-v6/epics.md#Story 3.6: Cascade Terminal Work Through Active Descendants;
+_bmad-output/initiative-works/archive-v6/epics.md#Story 4.6; _bmad-output/initiative-works/architecture-works/architecture-works.md#C1]
 
 ### Current State (files this story modifies or verifies - read before editing)
 
@@ -212,7 +212,7 @@ _bmad-output/planning-artifacts/epics.md#Story 4.6; _bmad-output/planning-artifa
 - **D1 - Target aggregates decide terminal outcomes.** The cascade translator may choose a terminal
   command kind from the parent terminal event, but it must not decide whether a descendant is allowed to
   cancel/expire. The descendant `WorkItemAggregate.Handle` applies the lifecycle matrix. [Source:
-  _bmad-output/planning-artifacts/architecture.md#C1]
+  _bmad-output/initiative-works/architecture-works/architecture-works.md#C1]
 - **D2 - Idempotency is on both sides.** The translator should avoid emitting commands for candidates
   explicitly known to be terminal, but duplicate delivery is still safe because an already-`Cancelled`
   item receiving `CancelWorkItem` and an already-`Expired` item receiving `ExpireWorkItem` return
@@ -221,29 +221,29 @@ _bmad-output/planning-artifacts/epics.md#Story 4.6; _bmad-output/planning-artifa
 - **D3 - Tenant equality fails closed.** Candidate descendant tenant must equal the parent terminal event
   tenant before a command intent is emitted. Key-prefixing alone is not enough; tenant equality must be
   explicit in the pure selection/translation step. [Source:
-  _bmad-output/planning-artifacts/architecture.md#D2; docs/work-tree-shape-guard.md#Rules]
+  _bmad-output/initiative-works/architecture-works/architecture-works.md#D2; docs/work-tree-shape-guard.md#Rules]
 - **D4 - Cascade discovery is supplied, not performed here.** The pure translator consumes a caller-supplied
   list of descendants still requiring terminal cascade. It does not query projections, recurse through
   EventStore, keep checkpoints, or scan a tree itself. [Source:
-  _bmad-output/planning-artifacts/architecture.md#C1; _bmad-output/planning-artifacts/epics.md#Story 3.6]
+  _bmad-output/initiative-works/architecture-works/architecture-works.md#C1; _bmad-output/initiative-works/archive-v6/epics.md#Story 3.6]
 - **D5 - No new durable catalog unless required.** FR-10 can be satisfied by existing terminal commands and
   events plus Reactor-local command-intent input/output. Avoid adding durable v1 event types that would
-  expand the frozen catalog without source backing. [Source: _bmad-output/planning-artifacts/epics.md#FR-7; #FR-10]
+  expand the frozen catalog without source backing. [Source: _bmad-output/initiative-works/archive-v6/epics.md#FR-7; #FR-10]
 
 ### Technical Requirements
 
 - Keep `Contracts`, `Server`, and `Projections` pure and infrastructure-free: no Dapr, EventStore.Server,
   HTTP, filesystem, timers/clocks, generated IDs, logging I/O, UI, LLM, routing, or cost-governance
-  dependencies. [Source: _bmad-output/planning-artifacts/architecture.md#Process Patterns]
+  dependencies. [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Process Patterns]
 - Keep `Reactor` pure and deterministic. It may reference `Contracts` only and produce command intents
   from explicit inputs. Runtime dispatch/checkpointing belongs outside this story. [Source:
-  _bmad-output/planning-artifacts/architecture.md#Structure Patterns]
+  _bmad-output/initiative-works/architecture-works/architecture-works.md#Structure Patterns]
 - Use the existing `DomainResult` conventions: success and rejection payloads never mix; rejections are
   `IRejectionEvent`; idempotent terminal duplicates are `DomainResult.NoOp` with no events. [Source:
-  _bmad-output/planning-artifacts/architecture.md#Format Patterns]
+  _bmad-output/initiative-works/architecture-works/architecture-works.md#Format Patterns]
 - Events and commands stay under v1 naming rules: commands imperative with no `Command` suffix, events
   past tense with no `Event` suffix, sealed records, file-scoped namespaces. [Source:
-  _bmad-output/planning-artifacts/architecture.md#Naming Patterns]
+  _bmad-output/initiative-works/architecture-works/architecture-works.md#Naming Patterns]
 - Use xUnit v3 + Shouldly; extend existing test projects and helpers instead of creating a new harness.
   [Source: Hexalith.EventStore/_bmad-output/project-context.md#Testing Rules; Directory.Packages.props]
 - No new third-party packages and no version upgrades. The repo-pinned stack remains .NET SDK `10.0.301`,
@@ -302,21 +302,21 @@ _bmad-output/planning-artifacts/epics.md#Story 4.6; _bmad-output/planning-artifa
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 3.6: Cascade Terminal Work Through Active Descendants]
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-10]
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-11]
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-13]
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#NFR-1]
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#NFR-5]
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#NFR-9]
-- [Source: _bmad-output/planning-artifacts/architecture.md#C1]
-- [Source: _bmad-output/planning-artifacts/architecture.md#D2]
-- [Source: _bmad-output/planning-artifacts/architecture.md#Communication Patterns]
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 3.6: Cascade Terminal Work Through Active Descendants]
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-10]
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-11]
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-13]
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#NFR-1]
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#NFR-5]
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#NFR-9]
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#C1]
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#D2]
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Communication Patterns]
 - [Source: docs/lifecycle-transition-matrix.md#Per-state Cancel / Expire decision (AR-13)]
 - [Source: docs/lifecycle-transition-matrix.md#Idempotent no-op list]
 - [Source: docs/work-roll-up-projection.md#Rules]
 - [Source: docs/work-tree-shape-guard.md#Rules]
-- [Source: _bmad-output/implementation-artifacts/3-5-suspend-and-resume-on-await-conditions.md#Previous Story Intelligence]
+- [Source: _bmad-output/initiative-works/tickets/epic-coordinate-durable-work-trees-and-sagas/tickets/story-suspend-and-resume-on-await-conditions-plan.md#Previous Story Intelligence]
 - [Source: AGENTS.md#Hexalith library references -- ALWAYS use ProjectReference, NEVER PackageReference]
 - [Source: AGENTS.md#Submodule rules -- READ BEFORE RUNNING ANY git submodule COMMAND]
 
@@ -393,9 +393,9 @@ GPT-5 Codex
 
 ### File List
 
-- `_bmad-output/implementation-artifacts/3-6-cascade-terminal-work-through-active-descendants.md`
-- `_bmad-output/implementation-artifacts/sprint-status.yaml`
-- `_bmad-output/implementation-artifacts/tests/test-summary.md`
+- `_bmad-output/initiative-works/tickets/epic-coordinate-durable-work-trees-and-sagas/tickets/story-cascade-terminal-work-through-active-descendants-plan.md`
+- `_bmad-output/initiative-works/archive-v6/sprint-status.yaml`
+- `_bmad-output/initiative-works/tests/test-summary.md`
 - `src/Hexalith.Works.Reactor/CascadeDescendant.cs` (new)
 - `src/Hexalith.Works.Reactor/TerminalCascadeTranslator.cs` (new)
 - `tests/Hexalith.Works.UnitTests/WorkItemTerminalCascadeIdempotencyTests.cs` (new)

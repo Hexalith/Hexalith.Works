@@ -4,11 +4,14 @@ date: 2026-06-15
 workflow: bmad-correct-course
 mode: Batch
 status: approved-and-applied
-triggering_artifact: _bmad-output/planning-artifacts/implementation-readiness-report-2026-06-15.md
-primary_artifact_to_update: _bmad-output/planning-artifacts/epics.md
+triggering_artifact: _bmad-output/initiative-works/implementation-readiness-report-2026-06-15/implementation-readiness-report-2026-06-15.md
+primary_artifact_to_update: _bmad-output/initiative-works/archive-v6/epics.md
 scope_classification: Minor
 approved_by: Administrator
 approved_at: 2026-06-15
+type: "sprint-change-proposal"
+title: "Sprint Change Proposal: Implementation Readiness Story Clarifications"
+created: "2026-06-15"
 ---
 
 # Sprint Change Proposal: Implementation Readiness Story Clarifications
@@ -20,7 +23,7 @@ The implementation readiness assessment completed on 2026-06-15 with overall sta
 covered by epics, UX is documented and aligned, and architecture supports the v1 headless-kernel
 scope.
 
-The trigger is story execution ambiguity in `_bmad-output/planning-artifacts/epics.md`, not a
+The trigger is story execution ambiguity in `_bmad-output/initiative-works/archive-v6/epics.md`, not a
 product-scope or architecture failure.
 
 Evidence from the readiness report:
@@ -110,7 +113,7 @@ and observable outcomes, not concrete storage implementation details.
 
 ## 4. Detailed Change Proposals
 
-All changes target `_bmad-output/planning-artifacts/epics.md`.
+All changes target `_bmad-output/initiative-works/archive-v6/epics.md`.
 
 ### Proposal A: Rename Epic 4 for User-Outcome Framing
 
@@ -411,7 +414,7 @@ rather than the domain cascade story.
 | --- | --- | --- |
 | 1.1 Triggering story | Done | Trigger is readiness report; affected stories are 1.1, 2.1, 2.5, 3.4, 3.5, 3.6, 4.2, 4.6. |
 | 1.2 Core problem | Done | Story acceptance criteria contain ambiguous outcomes and overlapping cascade/recovery ownership. |
-| 1.3 Evidence | Done | Evidence captured from readiness report and direct `epics.md` story text. |
+| 1.3 Evidence | Done | Evidence captured from readiness report and direct `../archive-v6/epics.md` story text. |
 | 2.1 Current epic impact | Done | Epics remain valid; story text changes required. |
 | 2.2 Epic-level changes | Done | Optional Epic 4 title rename; no new/deleted epics. |
 | 2.3 Remaining epics | Done | Epic 1 scope guard; Epic 2 matrix ownership; Epic 3 cascade boundary; Epic 4 runtime ownership. |
@@ -432,7 +435,7 @@ rather than the domain cascade story.
 | 5.5 Handoff plan | Done | Minor scope: Developer agent can apply story edits after approval. |
 | 6.1 Checklist completion | Done | All applicable analysis items addressed. |
 | 6.2 Proposal accuracy | Done | Proposal is tied to readiness findings and direct artifact text. |
-| 6.3 User approval | Done | Approved by Administrator on 2026-06-15; approved edits applied to `epics.md`. |
+| 6.3 User approval | Done | Approved by Administrator on 2026-06-15; approved edits applied to `../archive-v6/epics.md`. |
 | 6.4 Sprint status update | N/A | No story IDs/status entries change. |
 | 6.5 Next steps | Done | Re-run implementation readiness or epic-quality review after the story artifact update. |
 
@@ -444,7 +447,7 @@ Route to: Developer agent for direct planning-artifact edits after user approval
 
 Responsibilities:
 
-- Apply approved edits to `_bmad-output/planning-artifacts/epics.md`.
+- Apply approved edits to `_bmad-output/initiative-works/archive-v6/epics.md`.
 - Do not change PRD, architecture, or UX unless a later review finds new conflicts.
 - Do not create UI, MCP, chatbot, email, routing, cost, Admin, Audit, or security-hardening v1
   scope from deferred UX material.
@@ -460,7 +463,7 @@ Success criteria:
 
 ## 7. Approval Record
 
-Approved by Administrator on 2026-06-15 and applied to `_bmad-output/planning-artifacts/epics.md`.
+Approved by Administrator on 2026-06-15 and applied to `_bmad-output/initiative-works/archive-v6/epics.md`.
 
 Applied changes:
 

@@ -1,3 +1,9 @@
+---
+type: "sprint-change-proposal"
+title: "Sprint Change Proposal — Close the Remaining Epic 5 Readiness Gates (2026-09-15)"
+created: "2026-09-15"
+---
+
 # Sprint Change Proposal — Close the Remaining Epic 5 Readiness Gates (2026-09-15)
 
 **Project:** works
@@ -5,8 +11,8 @@
 **Workflow:** `bmad-correct-course`
 **Mode:** Batch
 **Status:** Approved for implementation
-**Primary evidence:** `_bmad-output/planning-artifacts/implementation-readiness.md`
-**Carries forward:** approved `_bmad-output/planning-artifacts/sprint-change-proposal-2026-09-14.md`
+**Primary evidence:** `_bmad-output/initiative-works/implementation-readiness/implementation-readiness.md`
+**Carries forward:** approved `_bmad-output/initiative-works/sprint-change-proposal-2026-09-14/sprint-change-proposal-2026-09-14.md`
 
 ## 1. Issue Summary
 
@@ -23,7 +29,7 @@ Four current findings still prevent deterministic sprint planning:
    bounds `CorrectProgress` to `0..Estimated` and says `ReEstimate` clamps `Done`; candidates F2-E and
    F2-F retain the same obsolete bounds.
 2. **IR-02 — Epic 5 has no standalone implementation artifacts.** Stories 5.1–5.5 exist in
-   `epics.md`, but no validated `5-1-*` through `5-5-*` artifacts exist in the implementation-artifact
+   `../archive-v6/epics.md`, but no validated `5-1-*` through `5-5-*` artifacts exist in the implementation-artifact
    directory.
 3. **IR-03 — multiple Await-Condition admission is underspecified.** The PRD permits multiple active
    conditions but does not bind the collection shape, duplicate policy, complete event shape, or the
@@ -119,7 +125,7 @@ The five standalone artifacts should use the existing Epic 5 titles and determin
 | --- | --- | --- |
 | PRD | Correct numeric rule; incomplete Await admission rule; FR-14 is singular | Record the ordered-collection decision consistently in Glossary, FR-5, FR-14, FR-15, UJ-3, and the memlog; rerun PRD validation. |
 | Architecture | AD-13 mostly matches delivered Resume behavior; AD-17 contradicts PRD | Amend AD-13 for collection/commit ordering and AD-17 for overrun-preserving numeric behavior and semantic migration. |
-| `epics.md` | Historical mapping and Epic 5 are now sound; selected candidates remain stale | Correct F2-E/F2-F/F3-F/F3-G and add the Story 5.2 preservation boundary without promoting any `F*` label. |
+| `../archive-v6/epics.md` | Historical mapping and Epic 5 are now sound; selected candidates remain stale | Correct F2-E/F2-F/F3-F/F3-G and add the Story 5.2 preservation boundary without promoting any `F*` label. |
 | UX DESIGN/EXPERIENCE | Behavior aligned; dated before accepted amendment | Update provenance/date and source precedence only; retain current state, accessibility, and headless-v1 rules. |
 | Lifecycle matrix | Correct high-level Suspend/Resume rows and full-set event wording | Mechanically bind the collection guard and serialized winner without duplicating Product policy in prose. |
 | Story artifacts | Missing for all Epic 5 stories | Generate and validate all five only from reconciled authorities. |
@@ -183,9 +189,9 @@ planning workflows; this workflow does not apply them directly.
 
 **Artifacts:**
 
-- `_bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md`
-- `_bmad-output/planning-artifacts/prds/prd-works-2026-06-14/.memlog.md`
-- `_bmad-output/planning-artifacts/prds/prd-works-2026-06-14/validation-report.md`
+- `_bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md`
+- `_bmad-output/initiative-works/prd-works-2026-06-14/.memlog.md`
+- `_bmad-output/initiative-works/prd-works-2026-06-14/validation-report.md`
 
 **Current:** FR-5 allows multiple conditions and says “first to fire”; FR-14 describes only one
 condition; FR-15 defines exact membership and post-resume behavior but not duplicate admission or
@@ -212,7 +218,7 @@ entry. Rerun PRD validation and close the validation report's remaining medium f
 
 ### 4.2 Architecture — align AD-13 and AD-17
 
-**Artifact:** `_bmad-output/planning-artifacts/architecture.md`
+**Artifact:** `_bmad-output/initiative-works/architecture-works/architecture-works.md`
 
 **AD-13 current:** exact set member resumes and clears the set; exact consumed retry no-ops.
 
@@ -245,7 +251,7 @@ invalidated; and write-side/read-side interpretation must change atomically befo
 
 ### 4.3 Epics — reconcile candidates without changing executable identity
 
-**Artifact:** `_bmad-output/planning-artifacts/epics.md`
+**Artifact:** `_bmad-output/initiative-works/archive-v6/epics.md`
 
 - **F2-E:** change the accepted range from `0..Estimated` to `Done >= 0`; remove `Done above
   Estimated` from the rejection case; require visible overrun and `Remaining = 0` when Done exceeds
@@ -270,8 +276,8 @@ key, or imply that later target criteria were part of delivered acceptance.
 
 **Artifacts:**
 
-- `_bmad-output/planning-artifacts/ux-designs/ux-works-2026-06-14/DESIGN.md`
-- `_bmad-output/planning-artifacts/ux-designs/ux-works-2026-06-14/EXPERIENCE.md`
+- `_bmad-output/initiative-works/ux-works-2026-06-14/DESIGN.md`
+- `_bmad-output/initiative-works/ux-works-2026-06-14/EXPERIENCE.md`
 
 Update the revision date and source precedence after PRD and Architecture validation. The final amended
 PRD/addendum govern Product semantics; `.memlog.md` records provenance and only supplies a temporary
@@ -292,7 +298,7 @@ Product and Architecture; do not silently widen Story 5.2.
 
 ### 4.6 Sprint status — remain unchanged until PASS
 
-`_bmad-output/implementation-artifacts/sprint-status.yaml` remains unchanged during Product,
+`_bmad-output/initiative-works/archive-v6/sprint-status.yaml` remains unchanged during Product,
 Architecture, epics, UX, and story-artifact reconciliation.
 
 After a new implementation-readiness assessment returns PASS, regenerate tracking once and atomically:
@@ -308,7 +314,7 @@ After a new implementation-readiness assessment returns PASS, regenerate trackin
 1. Obtain explicit approval of this proposal.
 2. Use `bmad-prd` to record and validate the Await-Condition decision.
 3. Use `bmad-architecture` to amend AD-13, AD-17, and the semantic-migration gate.
-4. Use `bmad-create-epics-and-stories` to reconcile F2-E/F2-F/F3-F/F3-G and Story 5.2 in `epics.md`.
+4. Use `bmad-create-epics-and-stories` to reconcile F2-E/F2-F/F3-F/F3-G and Story 5.2 in `../archive-v6/epics.md`.
 5. Use `bmad-ux` to refresh provenance without redesign.
 6. Use `bmad-create-epics-and-stories` to create and validate Stories 5.1–5.5 as standalone artifacts.
 7. Rerun implementation readiness.

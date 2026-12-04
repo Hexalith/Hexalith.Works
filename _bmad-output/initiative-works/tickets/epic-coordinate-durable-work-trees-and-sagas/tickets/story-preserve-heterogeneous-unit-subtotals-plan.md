@@ -185,7 +185,7 @@ so that Works never fabricates a misleading single remaining-effort number acros
   - [x] Optional fitness hardening (only if cheap and unambiguous): a test asserting `WorkItemRollUp` (and
     any new read-model) exposes no single coerced all-unit total property name, so a future change cannot
     silently reintroduce a fabricated total.
-  - [x] Update `_bmad-output/implementation-artifacts/tests/test-summary.md` with Story 3.4 final counts
+  - [x] Update `_bmad-output/initiative-works/tests/test-summary.md` with Story 3.4 final counts
     and commands (Story 3.3 baseline = **404** green: UnitTests 325, IntegrationTests 52,
     ArchitectureTests 26, PropertyTests 1).
   - [x] Preserve Hexalith dependency policy: `ProjectReference` for Hexalith libraries through root
@@ -210,8 +210,8 @@ Story 3.4 hardens the heterogeneous-unit safety of the roll-up that Story 3.3 in
 FR-12 (and the unit-safety portion of FR-11) by guaranteeing that mixed-Unit subtrees always expose
 per-Unit subtotals and never a coerced single figure, and by making the projection **fail closed** when a
 persisted child event disagrees with a node's established Unit. [Source:
-_bmad-output/planning-artifacts/epics.md#Story 3.4: Preserve Heterogeneous Unit Subtotals;
-_bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-12]
+_bmad-output/initiative-works/archive-v6/epics.md#Story 3.4: Preserve Heterogeneous Unit Subtotals;
+_bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-12]
 
 **In scope:** explicit per-Unit subtotal verification (AC #1-#3, #6), projection fail-closed handling of
 already-persisted incompatible-unit `ProgressReported`/`ReEstimated` events with degraded marking and
@@ -223,8 +223,8 @@ rejection (AC #4) already exists and is **verified, not re-implemented**.
 v1]`), the second (Cost) meter dimension (Theme 5), suspend/resume matching (Story 3.5), cascade
 traversal / runtime command emission (Story 3.6), the runtime projection adapter that actually emits log
 lines or wires EventStore, SignalR/UI rendering of subtotals, query-side authorization endpoints, and the
-"what's next" projection. [Source: _bmad-output/planning-artifacts/epics.md#Story 3.5; #Story 3.6;
-_bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-12]
+"what's next" projection. [Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 3.5; #Story 3.6;
+_bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-12]
 
 ### Current State (files this story modifies or verifies — read before editing)
 
@@ -267,12 +267,12 @@ _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-12]
   units before emission (AC #4). AC #5 is the **read-side** mirror: even a persisted/legacy/malformed
   event that disagrees with an established Unit must not corrupt the roll-up. This is exactly analogous to
   Story 3.3's D4 (tenant equality re-checked on the read side even though spawn already guards writes).
-  [Source: _bmad-output/implementation-artifacts/3-3-maintain-recursive-roll-up-with-per-child-sequence.md#Key Design Decisions;
-  _bmad-output/planning-artifacts/architecture.md#A3]
+  [Source: _bmad-output/initiative-works/tickets/epic-coordinate-durable-work-trees-and-sagas/tickets/story-maintain-recursive-roll-up-with-per-child-sequence-plan.md#Key Design Decisions;
+  _bmad-output/initiative-works/architecture-works/architecture-works.md#A3]
 - **D2 - Fail closed = refuse + retain + flag, never coerce and never crash.** A unit-incompatible event
   must not be applied (no reinterpretation under the wrong unit), the node retains its last valid value,
   and the node is marked degraded. The projection must not throw on bad data — it stays available and
-  loud-but-safe. [Source: _bmad-output/planning-artifacts/epics.md#Story 3.4 (AC #5)]
+  loud-but-safe. [Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 3.4 (AC #5)]
 - **D3 - Diagnostics are pure data, not I/O.** `Hexalith.Works.Projections` references Contracts only
   (DependencyDirectionTests + kernel-purity fitness). AC #5's "logs include only … metadata, never
   payload values" is satisfied by exposing a metadata-only diagnostic record (tenant, work item, event
@@ -284,23 +284,23 @@ _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-12]
   same-Unit subtrees; the scalar `RolledRemaining` is populated only in that degenerate case. There is
   never a coerced all-Unit total. This resolves the FR-11 (scalar) vs FR-12 (map) surface tension already
   flagged in PRD review §2.6. [Source:
-  _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/review-readiness.md#2.6;
-  _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-12]
+  _bmad-output/initiative-works/prd-works-2026-06-14/review-readiness.md#2.6;
+  _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-12]
 - **D5 - Establishment is not a mismatch.** The first effort (`WorkItemCreated.InitialEffort`, spawn
   facts, or the first `ReEstimated`) legitimately sets the Unit. Only events arriving after a Unit is
   established and disagreeing with it are incompatible. Re-derive this deterministically during the
   existing sequence-ordered rebuild so degraded state is idempotent and order-tolerant. [Source:
-  _bmad-output/planning-artifacts/architecture.md#A3; #A5]
+  _bmad-output/initiative-works/architecture-works/architecture-works.md#A3; #A5]
 - **D6 - Terminal-zero precedence over degraded.** Story 3.3's terminal-zero rule wins: a terminal child
   contributes zero regardless of any degraded flag; degraded must not resurrect a terminal contribution.
-  [Source: _bmad-output/implementation-artifacts/3-3-maintain-recursive-roll-up-with-per-child-sequence.md#Key Design Decisions (D3)]
+  [Source: _bmad-output/initiative-works/tickets/epic-coordinate-durable-work-trees-and-sagas/tickets/story-maintain-recursive-roll-up-with-per-child-sequence-plan.md#Key Design Decisions (D3)]
 
 ### Technical Requirements
 
 - Keep `Contracts` and `Projections` infrastructure-free and pure: no Dapr, EventStore.Server, HTTP,
   filesystem, timers/clocks, generated IDs, logging I/O, UI, LLM, routing, or cost-governance dependency.
   `Projections` references `Contracts` only. [Source:
-  _bmad-output/planning-artifacts/architecture.md#Architectural Boundaries;
+  _bmad-output/initiative-works/architecture-works/architecture-works.md#Architectural Boundaries;
   tests/Hexalith.Works.ArchitectureTests/FitnessTests/DependencyDirectionTests.cs;
   tests/Hexalith.Works.ArchitectureTests/FitnessTests/ScaffoldGovernanceTests.cs#P0_WorkItemKernelRemainsPure]
 - New roll-up code must live only under `src/Hexalith.Works.Contracts/Models` or
@@ -311,11 +311,11 @@ _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-12]
   shape; do not add `V2` payloads; do not rename events/commands. A new read-model field is additive and
   is **not** a durable stream payload, so it needs no golden-corpus fixture and must not be added to the
   polymorphic command/event catalog unless the existing pattern requires it. [Source:
-  _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#NFR-12;
-  _bmad-output/implementation-artifacts/3-3-maintain-recursive-roll-up-with-per-child-sequence.md#Technical Requirements]
+  _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#NFR-12;
+  _bmad-output/initiative-works/tickets/epic-coordinate-durable-work-trees-and-sagas/tickets/story-maintain-recursive-roll-up-with-per-child-sequence-plan.md#Technical Requirements]
 - Use xUnit v3 + Shouldly for unit/integration tests and FsCheck for property tests; keep tests pure and
   deterministic. Direct xUnit v3 executables are the reliable sandbox verification path when `dotnet test`
-  is blocked. [Source: _bmad-output/implementation-artifacts/3-3-maintain-recursive-roll-up-with-per-child-sequence.md#Debug Log References]
+  is blocked. [Source: _bmad-output/initiative-works/tickets/epic-coordinate-durable-work-trees-and-sagas/tickets/story-maintain-recursive-roll-up-with-per-child-sequence-plan.md#Debug Log References]
 - No new package dependencies. Repo pins .NET SDK `10.0.301`, xUnit v3 `3.2.2`, Shouldly `4.3.0`,
   FsCheck `3.3.3`. Do not upgrade. [Source: global.json; Directory.Packages.props]
 
@@ -372,18 +372,18 @@ _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-12]
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 3.4: Preserve Heterogeneous Unit Subtotals]
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-11]
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-12]
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#NFR-12]
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/review-readiness.md#2.6]
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/review-readiness.md#6.7]
-- [Source: _bmad-output/planning-artifacts/architecture.md#A3]
-- [Source: _bmad-output/planning-artifacts/architecture.md#A5]
-- [Source: _bmad-output/planning-artifacts/architecture.md#B3]
-- [Source: _bmad-output/planning-artifacts/ux-designs/ux-works-2026-06-14/EXPERIENCE.md#Burn-Down meter; #Roll-Up "one number"; #Heterogeneous Units]
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 3.4: Preserve Heterogeneous Unit Subtotals]
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-11]
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-12]
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#NFR-12]
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/review-readiness.md#2.6]
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/review-readiness.md#6.7]
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#A3]
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#A5]
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#B3]
+- [Source: _bmad-output/initiative-works/ux-works-2026-06-14/EXPERIENCE.md#Burn-Down meter; #Roll-Up "one number"; #Heterogeneous Units]
 - [Source: docs/work-roll-up-projection.md#Rules]
-- [Source: _bmad-output/implementation-artifacts/3-3-maintain-recursive-roll-up-with-per-child-sequence.md#Key Design Decisions]
+- [Source: _bmad-output/initiative-works/tickets/epic-coordinate-durable-work-trees-and-sagas/tickets/story-maintain-recursive-roll-up-with-per-child-sequence-plan.md#Key Design Decisions]
 - [Source: tests/Hexalith.Works.ArchitectureTests/FitnessTests/ScaffoldGovernanceTests.cs]
 - [Source: tests/Hexalith.Works.ArchitectureTests/FitnessTests/DependencyDirectionTests.cs]
 - [Source: CLAUDE.md#Hexalith library references — ALWAYS use ProjectReference]
@@ -415,9 +415,9 @@ GPT-5 Codex
 
 ### File List
 
-- `_bmad-output/implementation-artifacts/3-4-preserve-heterogeneous-unit-subtotals.md`
-- `_bmad-output/implementation-artifacts/sprint-status.yaml`
-- `_bmad-output/implementation-artifacts/tests/test-summary.md`
+- `_bmad-output/initiative-works/tickets/epic-coordinate-durable-work-trees-and-sagas/tickets/story-preserve-heterogeneous-unit-subtotals-plan.md`
+- `_bmad-output/initiative-works/archive-v6/sprint-status.yaml`
+- `_bmad-output/initiative-works/tests/test-summary.md`
 - `docs/work-roll-up-projection.md`
 - `src/Hexalith.Works.Contracts/Models/RollUpProjectionDiagnostic.cs`
 - `src/Hexalith.Works.Contracts/Models/WorkItemRollUp.cs`
@@ -459,8 +459,8 @@ retain-last-valid + degraded + metadata-only diagnostic, idempotent/order-tolera
 **Findings (all resolved or accepted):**
 
 - 🟡 MEDIUM (fixed) — Debug Log References under-reported the final verified state (claimed 332 unit /
-  27 arch; actual 335 / 28). Updated to the verified counts; `tests/test-summary.md` was already correct.
-- 🟢 LOW (fixed) — duplicated `## Gaps closed this run` heading in `tests/test-summary.md` removed.
+  27 arch; actual 335 / 28). Updated to the verified counts; `../../../tests/test-summary.md` was already correct.
+- 🟢 LOW (fixed) — duplicated `## Gaps closed this run` heading in `../../../tests/test-summary.md` removed.
 - 🟢 LOW (accepted, not changed) — the read model recomputes rolled value, `Degraded`, and diagnostics
   via three independent full-subtree traversals per `Get`/`Snapshot` (O(N·subtree)). Acceptable at the
   current bounded-tree, in-memory scale and consistent with the explicitly deferred runtime/perf scope;

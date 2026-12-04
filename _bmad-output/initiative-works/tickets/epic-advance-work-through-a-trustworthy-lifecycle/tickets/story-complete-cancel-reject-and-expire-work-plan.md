@@ -160,7 +160,7 @@ so that completion and abnormal endings are auditable, replayable, and enforce t
     `tests/Hexalith.Works.IntegrationTests/bin/Release/net10.0/Hexalith.Works.IntegrationTests`,
     `tests/Hexalith.Works.ArchitectureTests/bin/Release/net10.0/Hexalith.Works.ArchitectureTests`,
     and `tests/Hexalith.Works.PropertyTests/bin/Release/net10.0/Hexalith.Works.PropertyTests`.
-  - [x] Reconcile final counts in `_bmad-output/implementation-artifacts/tests/test-summary.md` and
+  - [x] Reconcile final counts in `_bmad-output/initiative-works/tests/test-summary.md` and
     this story's Dev Agent Record. Story 2.4 final baseline is **289** green tests: UnitTests 217,
     IntegrationTests 45, ArchitectureTests 26, PropertyTests 1.
 
@@ -171,8 +171,8 @@ so that completion and abnormal endings are auditable, replayable, and enforce t
 Story 2.5 owns the final Epic 2 lifecycle semantics for a **single Work Item**: explicit completion,
 cancel, reject, expire, terminal-state rejection/no-op rules, and the cancel/expire per-state table
 needed by later cascade work. It closes **FR-10** and verifies the terminal edge of **FR-6/FR-7/FR-8**.
-[Source: _bmad-output/planning-artifacts/epics.md#Story 2.5: Complete, Cancel, Reject, and Expire Work;
-_bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-8; #FR-10]
+[Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 2.5: Complete, Cancel, Reject, and Expire Work;
+_bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-8; #FR-10]
 
 **In scope:** `CompleteWorkItem`, `CancelWorkItem`, `RejectWorkItem`, `ExpireWorkItem`; replay of
 `WorkItemCompleted`, `WorkItemCancelled`, `WorkItemRejected`, `WorkItemExpired`; terminal-state
@@ -183,7 +183,7 @@ tests.
 reactor, checkpoints, Dapr dispatch, reminder/timer registration, Due-Date/TTL policy lookup,
 query-side expiry detection, "what's next" ordering, AuthorityLevel enforcement, UI/channel adapters,
 and production AppHost runtime behavior. Those belong to Stories 3.1-3.6 and Epic 4.
-[Source: _bmad-output/planning-artifacts/epics.md#Story 3.6; _bmad-output/planning-artifacts/architecture.md#C1; #C2; #C3]
+[Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 3.6; _bmad-output/initiative-works/architecture-works/architecture-works.md#C1; #C2; #C3]
 
 ### Current State (files this story modifies or verifies - read before editing)
 
@@ -226,37 +226,37 @@ and production AppHost runtime behavior. Those belong to Stories 3.1-3.6 and Epi
 - **D2 - Reject is raw-act evidence, not always terminal.** `WorkItemRejected(Requeue: true)` rests
   at `Queued`; `WorkItemRejected(Requeue: false)` rests at terminal `Rejected`. Do not conflate this
   success event with `WorkItemTransitionRejected`, which represents an illegal command.
-  [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-10]
+  [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-10]
 - **D3 - Expiry is command-driven.** The aggregate does not decide that a Due Date or TTL has passed.
   An adapter/timer later raises `ExpireWorkItem`; `Handle` stays clock-free. Deadlines are
-  advisory-until-fired. [Source: _bmad-output/planning-artifacts/architecture.md#C3]
+  advisory-until-fired. [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#C3]
 - **D4 - Cascade is defined here only as target aggregate semantics.** Cancel/expire of a parent
   will later cascade to still-active descendants, but Story 2.5 only defines how each descendant
   aggregate responds to duplicate or terminal cancel/expire commands. Runtime traversal and
-  checkpointing are Story 3.6. [Source: _bmad-output/planning-artifacts/architecture.md#C1; #AR-13]
+  checkpointing are Story 3.6. [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#C1; #AR-13]
 - **D5 - Completion paths are two distinct entry points.** Estimated work can complete through
   `ReportProgress` when Remaining reaches zero; unestimated work completes only through explicit
   `CompleteWorkItem`. Re-estimate is not a completion path. [Source:
-  _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-8; 2-4 story#D5]
+  _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-8; 2-4 story#D5]
 
 ### Technical Requirements
 
 - Durable success events carry `(AggregateId, Sequence)` first and implement `IEventPayload`.
   Rejection events implement `IRejectionEvent`, carry no `Sequence`, and are not appended as success
-  stream events. [Source: _bmad-output/planning-artifacts/epics.md#AR-4; #NFR-2]
+  stream events. [Source: _bmad-output/initiative-works/archive-v6/epics.md#AR-4; #NFR-2]
 - `DomainResult` must never mix success and rejection payloads. No-op results carry no events.
-  [Source: _bmad-output/planning-artifacts/architecture.md#Format Patterns]
+  [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Format Patterns]
 - `Handle` and `Apply` remain pure: no clock, RNG, I/O, Dapr, EventStore envelope APIs, logging, or
   scheduler/reminder calls inside `Contracts`, `Server`, or `Projections`. [Source:
-  _bmad-output/planning-artifacts/architecture.md#Process Patterns]
+  _bmad-output/initiative-works/architecture-works/architecture-works.md#Process Patterns]
 - EventStore owns envelope metadata. Works events are payloads only and must not contain
   `messageId`, `correlationId`, `causationId`, `userId`, `metadata`, or `cloudEvent`. [Source:
-  _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/addendum.md#Inherited substrate constraints]
+  _bmad-output/initiative-works/prd-works-2026-06-14/addendum.md#Inherited substrate constraints]
 - Additive, no-`V2` serialization applies to all terminal events. Preserve existing field names and
-  tolerate unknown future fields. [Source: _bmad-output/planning-artifacts/epics.md#NFR-12]
+  tolerate unknown future fields. [Source: _bmad-output/initiative-works/archive-v6/epics.md#NFR-12]
 - AuthorityLevel is carried, not enforced in v1. Do not add authorization branching to cancel,
   reject, complete, or expire handlers in this story. [Source:
-  _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-19]
+  _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-19]
 
 ### Project Structure Notes
 
@@ -274,7 +274,7 @@ and production AppHost runtime behavior. Those belong to Stories 3.1-3.6 and Epi
 ### Previous Story Intelligence
 
 - Story 2.4 finished with 289 green tests and no production-code changes during QA gap fill. Keep
-  Dev Agent Record counts and `_bmad-output/implementation-artifacts/tests/test-summary.md` in
+  Dev Agent Record counts and `_bmad-output/initiative-works/tests/test-summary.md` in
   lockstep; earlier stories had count drift that review flagged.
 - Story 2.4 established that terminal/planning guard behavior should reuse existing helpers and
   matrix documentation rather than inventing local rules. It also confirmed direct execution of the
@@ -306,7 +306,7 @@ No production UI ships in v1. The UX artifacts still matter as traceability: ter
 later render as status pills and cascade states in the Work Tree, and terminal descendants contribute
 zero to Roll-Up. Story 2.5 does not implement those surfaces or projections; it provides the raw
 terminal events and stable state semantics they will consume. [Source:
-_bmad-output/planning-artifacts/ux-designs/ux-works-2026-06-14/EXPERIENCE.md#State Patterns]
+_bmad-output/initiative-works/ux-works-2026-06-14/EXPERIENCE.md#State Patterns]
 
 ### Latest Technical Specifics
 
@@ -329,17 +329,17 @@ versions or introduce new libraries.
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 2.5: Complete, Cancel, Reject, and Expire Work]
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 2.5: Complete, Cancel, Reject, and Expire Work]
   - story statement and AC #1-#7.
-- [Source: _bmad-output/planning-artifacts/epics.md#FR-10] - cancel/reject/expire semantics and
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#FR-10] - cancel/reject/expire semantics and
   cascade traceability.
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-8] - unestimated
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-8] - unestimated
   work completes only by explicit complete act.
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-10] - reject defaults
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-10] - reject defaults
   to requeue; expire is Due-Date/TTL driven; cancel/expire cascade to active descendants later.
-- [Source: _bmad-output/planning-artifacts/architecture.md#C1] - reactor/process-manager lives
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#C1] - reactor/process-manager lives
   outside the kernel; cascade is checkpoint-driven and resumable later.
-- [Source: _bmad-output/planning-artifacts/architecture.md#C3] - deadlines are advisory-until-fired;
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#C3] - deadlines are advisory-until-fired;
   no clock read in the aggregate.
 - [Source: docs/lifecycle-transition-matrix.md] - single source of truth for lifecycle decisions,
   terminal no-op list, and per-state cancel/expire table.
@@ -397,9 +397,9 @@ GPT-5 Codex
 
 ### File List
 
-- `_bmad-output/implementation-artifacts/2-5-complete-cancel-reject-and-expire-work.md`
-- `_bmad-output/implementation-artifacts/sprint-status.yaml`
-- `_bmad-output/implementation-artifacts/tests/test-summary.md`
+- `_bmad-output/initiative-works/tickets/epic-advance-work-through-a-trustworthy-lifecycle/tickets/story-complete-cancel-reject-and-expire-work-plan.md`
+- `_bmad-output/initiative-works/archive-v6/sprint-status.yaml`
+- `_bmad-output/initiative-works/tests/test-summary.md`
 - `tests/Hexalith.Works.ArchitectureTests/FitnessTests/ScaffoldGovernanceTests.cs`
 - `tests/Hexalith.Works.UnitTests/WorkItemLifecycleTests.cs`
 - `tests/Hexalith.Works.UnitTests/WorkItemProgressTests.cs`

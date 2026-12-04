@@ -51,7 +51,7 @@ so that I can verify the kernel, projections, and substrate wiring without shipp
   - [x] Read `Hexalith.EventStore/src/Hexalith.EventStore.Client/Discovery/AssemblyScanner.cs`: EventStore discovers only `EventStoreAggregate<TState>` / `EventStoreProjection<TReadModel>` subclasses. Current Works `WorkItemAggregate` is a pure static class and will **not** be discovered.
   - [x] Read `Hexalith.EventStore/src/Hexalith.EventStore.Server/Actors/AggregateActor.cs` around the `EventsStored` checkpoint, `SaveStateAsync()`, `ConcurrencyConflictException`, and `PublishEventsAsync(...)`: this is the persist-then-publish seam to prove, not replace.
   - [x] Read `Hexalith.EventStore/src/Hexalith.EventStore.Client/Projections/IReadModelStore.cs`, `ReadModelWritePolicy.cs`, and `IProjectionChangeNotifier.cs`: these are the runtime read-model/notifier seams Story 4.4 intentionally deferred.
-  - [x] Read previous story carry-forward: `_bmad-output/implementation-artifacts/4-4-resolve-the-tenant-s-what-s-next-queue.md` (Scope Boundary, DC1, DC3, DC5, DC7, Dev Agent Record) and `_bmad-output/implementation-artifacts/tests/test-summary.md` (Story 4.4 baseline: **599** green, catalog **36**).
+  - [x] Read previous story carry-forward: `_bmad-output/initiative-works/tickets/epic-assign-discover-and-operate-work-reliably/tickets/story-resolve-the-tenant-s-what-s-next-queue-plan.md` (Scope Boundary, DC1, DC3, DC5, DC7, Dev Agent Record) and `_bmad-output/initiative-works/tests/test-summary.md` (Story 4.4 baseline: **599** green, catalog **36**).
 
 - [x] **Task 2 - Add the minimal runnable Works domain-service host at the adapter edge (AC: #1, #2, #4)**
   - [x] Add a new Web SDK host project, recommended path `src/Hexalith.Works/Hexalith.Works.csproj`, and include it in `Hexalith.Works.slnx`. This is the runtime adapter required for the command pipeline proof; keep the pure kernel projects unchanged.
@@ -100,7 +100,7 @@ so that I can verify the kernel, projections, and substrate wiring without shipp
 - [x] **Task 7 - Documentation and story bookkeeping (AC: #1-#4)**
   - [x] Update `docs/eventstore-api-surface-constraints.md` with the Story 4.5 result: actual EventStore domain-service discovery requirements, the `EventStoreAggregate<TState>` adapter wrapper, persist-then-publish proof, projection adapter limitations, and any upstream projection-model reconciliation still deferred.
   - [x] Update `docs/boundary-decision-record.md` with a Story 4.5 note: AppHost/Works host are adapter-edge runtime proof only; kernel remains pure; EventStore owns persistence/concurrency/envelopes/public command/query gateway; Works owns only domain behavior and read model transformations.
-  - [x] Add a Story 4.5 section to `_bmad-output/implementation-artifacts/tests/test-summary.md` with baseline counts, new topology tests, skipped infrastructure conditions if any, final counts, catalog size, and verification commands.
+  - [x] Add a Story 4.5 section to `_bmad-output/initiative-works/tests/test-summary.md` with baseline counts, new topology tests, skipped infrastructure conditions if any, final counts, catalog size, and verification commands.
   - [x] Update this story's Dev Agent Record and File List accurately before moving to review. Do not claim Aspire tests ran if they skipped due to Docker/Dapr absence.
 
 - [x] **Task 8 - Verify the slice (AC: #1-#4)**
@@ -119,7 +119,7 @@ so that I can verify the kernel, projections, and substrate wiring without shipp
 
 ### Scope Boundary (read first - prevents the likely implementation failure)
 
-Story 4.5 is the first runtime adapter proof for the Works command/event pipeline. It is **not** a kernel feature story. The pure domain remains in `Contracts`, `Server`, `Projections`, and `Reactor`; this story adds the minimum runnable host and AppHost topology needed for EventStore to invoke Works through Dapr, persist events, publish them, update read models, and serve the already-defined query/read-model seams. [Source: _bmad-output/planning-artifacts/epics.md#Story 4.5; _bmad-output/planning-artifacts/architecture.md#Architectural Boundaries; docs/boundary-decision-record.md]
+Story 4.5 is the first runtime adapter proof for the Works command/event pipeline. It is **not** a kernel feature story. The pure domain remains in `Contracts`, `Server`, `Projections`, and `Reactor`; this story adds the minimum runnable host and AppHost topology needed for EventStore to invoke Works through Dapr, persist events, publish them, update read models, and serve the already-defined query/read-model seams. [Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 4.5; _bmad-output/initiative-works/architecture-works/architecture-works.md#Architectural Boundaries; docs/boundary-decision-record.md]
 
 The most important trap: current `src/Hexalith.Works.Server/Aggregates/WorkItemAggregate.cs` is a pure static class. EventStore discovery scans for concrete `EventStoreAggregate<TState>` subclasses only. Therefore a runnable Works host must provide a small adapter-edge aggregate wrapper, decorated with `[EventStoreDomain("work")]`, whose `Handle(...)` methods delegate to the pure static aggregate. Do **not** move EventStore inheritance into `Server`; that would violate the dependency-direction contract and pollute the kernel with runtime concerns. [Source: Hexalith.EventStore/src/Hexalith.EventStore.Client/Discovery/AssemblyScanner.cs; src/Hexalith.Works.Server/Aggregates/WorkItemAggregate.cs; tests/Hexalith.Works.ArchitectureTests/FitnessTests/DependencyDirectionTests.cs]
 
@@ -155,7 +155,7 @@ The most important trap: current `src/Hexalith.Works.Server/Aggregates/WorkItemA
   are now characterized in-process by `WorkItemClaimPersistenceConflictTests`; live provider-ETag proof remains
   out of scope. Do not add `ClaimRejected` or `ConcurrencyRejected`; the loser still re-handles to existing
   domain rejection semantics.
-- **Epic 3 retrospective lessons:** test-count bookkeeping drift is a recurring review finding; reconcile this story, `tests/test-summary.md`, and actual test output before review. `dotnet test` may be unusable in this sandbox because of Microsoft.Testing.Platform named-pipe permissions; direct xUnit v3 binaries are the reliable fallback.
+- **Epic 3 retrospective lessons:** test-count bookkeeping drift is a recurring review finding; reconcile this story, `../../../tests/test-summary.md`, and actual test output before review. `dotnet test` may be unusable in this sandbox because of Microsoft.Testing.Platform named-pipe permissions; direct xUnit v3 binaries are the reliable fallback.
 
 ### Git Intelligence
 
@@ -182,13 +182,13 @@ Recent commits before this story:
   - Query/projection adapter files if they reference EventStore runtime/client abstractions.
 - **Updated AppHost:** `src/Hexalith.Works.AppHost/Program.cs`, `.csproj`, and `DaprComponents/*`.
 - **Tests:** topology and runtime smoke proof under `tests/Hexalith.Works.IntegrationTests`; architecture guardrails under `tests/Hexalith.Works.ArchitectureTests`.
-- **Docs/bookkeeping:** `docs/eventstore-api-surface-constraints.md`, `docs/boundary-decision-record.md`, `_bmad-output/implementation-artifacts/tests/test-summary.md`, and this story file.
+- **Docs/bookkeeping:** `docs/eventstore-api-surface-constraints.md`, `docs/boundary-decision-record.md`, `_bmad-output/initiative-works/tests/test-summary.md`, and this story file.
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 4.5: Prove the Command/Event Pipeline Under Aspire] - story statement and ACs.
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-24 / #FR-25] - Aspire host and command pipeline test harness.
-- [Source: _bmad-output/planning-artifacts/architecture.md#Selected Starter / #Core Architectural Decisions / #Architectural Boundaries] - canonical project layout, pure kernel vs adapter ring, AppHost role.
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 4.5: Prove the Command/Event Pipeline Under Aspire] - story statement and ACs.
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-24 / #FR-25] - Aspire host and command pipeline test harness.
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Selected Starter / #Core Architectural Decisions / #Architectural Boundaries] - canonical project layout, pure kernel vs adapter ring, AppHost role.
 - [Source: src/Hexalith.Works.AppHost/Program.cs] - current empty AppHost skeleton.
 - [Source: src/Hexalith.Works.AppHost/Hexalith.Works.AppHost.csproj] - existing AppHost references and base-path validation.
 - [Source: src/Hexalith.Works.ServiceDefaults/Extensions.cs] - health/OTel/service-discovery defaults.
@@ -199,7 +199,7 @@ Recent commits before this story:
 - [Source: Hexalith.EventStore/src/Hexalith.EventStore.Aspire/HexalithEventStoreExtensions.cs; HexalithEventStoreDomainModuleExtensions.cs] - AppHost helper APIs.
 - [Source: Hexalith.EventStore/src/Hexalith.EventStore.Server/Actors/AggregateActor.cs; EventPersister.cs; ConcurrencyConflictException.cs] - persist-then-publish and ETag conflict behavior.
 - [Source: Hexalith.EventStore/src/Hexalith.EventStore.Client/Projections/IReadModelStore.cs; ReadModelWritePolicy.cs; IProjectionChangeNotifier.cs] - read model and notifier seams.
-- [Source: _bmad-output/implementation-artifacts/4-4-resolve-the-tenant-s-what-s-next-queue.md] - previous story scope boundary, pure projection assets, and deferred runtime adapter.
+- [Source: _bmad-output/initiative-works/tickets/epic-assign-discover-and-operate-work-reliably/tickets/story-resolve-the-tenant-s-what-s-next-queue-plan.md] - previous story scope boundary, pure projection assets, and deferred runtime adapter.
 - [Source: docs/boundary-decision-record.md; docs/eventstore-api-surface-constraints.md] - current boundary decisions and EventStore surface constraints.
 - [Source: Directory.Packages.props; Directory.Build.props] - pinned versions and root submodule path variables.
 - [Source: https://www.nuget.org/packages/xunit.v3/3.2.2] - external version check for xUnit v3 stable package.
@@ -265,8 +265,8 @@ Claude Opus 4.8 (1M context) — `claude-opus-4-8[1m]`.
 - `global.json`
 - `docs/eventstore-api-surface-constraints.md`
 - `docs/boundary-decision-record.md`
-- `_bmad-output/implementation-artifacts/tests/test-summary.md`
-- `_bmad-output/implementation-artifacts/sprint-status.yaml`
+- `_bmad-output/initiative-works/tests/test-summary.md`
+- `_bmad-output/initiative-works/archive-v6/sprint-status.yaml`
 
 ### Post-story correction — 2026-08-28
 

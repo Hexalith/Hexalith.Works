@@ -214,7 +214,7 @@ treating them as errors.
     - `tests/Hexalith.Works.PropertyTests/bin/Release/net10.0/Hexalith.Works.PropertyTests`
   - [x] Baseline after Story 2.3 is **254** green (UnitTests 188, IntegrationTests 39,
     ArchitectureTests 26, PropertyTests 1). Reconcile the final counts in
-    `_bmad-output/implementation-artifacts/tests/test-summary.md` and this story's Dev Agent Record.
+    `_bmad-output/initiative-works/tests/test-summary.md` and this story's Dev Agent Record.
 
 ## Dev Notes
 
@@ -224,7 +224,7 @@ Story 2.4 owns **FR-9** for a single Work Item: re-estimate effort (`ReEstimate`
 reschedule Priority/Due-Date (`RescheduleWorkItem` → `WorkItemRescheduled`) as **normal expected
 raw-act events**, not errors. It mints the last two of Epic 2's catalog events; after this story 13 of
 the frozen-14 v1 events exist (`ChildSpawned` is the only remaining one, owned by Story 3.2).
-[Source: _bmad-output/planning-artifacts/epics.md#Story 2.4; #FR-9; #AR-5; #AR-6]
+[Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 2.4; #FR-9; #AR-5; #AR-6]
 
 **In scope:** `ReEstimate`/`ReEstimated`, `RescheduleWorkItem`/`WorkItemRescheduled`, the
 `WorkItemReEstimateRejected` domain rejection; `WorkItemEffort.ReEstimate` math; `WorkItemState` replay
@@ -235,7 +235,7 @@ for the two events; the per-act status guards + matrix documentation; Polymorphi
 + Due Date (Story 4.4 — this story only records the Schedule *facts* it will sort on); recursive
 Roll-Up / re-deriving rolled-Remaining after a re-estimate (Epic 3, Stories 3.3/3.4); SignalR/notifier
 seams; AppHost/Dapr/EventStore-append wiring; reminders/timers/reactor; cost meter; routing/scoring.
-[Source: _bmad-output/planning-artifacts/epics.md#Scope reminder; #FR-20; #UX-DR2/3]
+[Source: _bmad-output/initiative-works/archive-v6/epics.md#Scope reminder; #FR-20; #UX-DR2/3]
 
 ### Current State (files this story modifies — read before editing)
 
@@ -273,35 +273,35 @@ seams; AppHost/Dapr/EventStore-append wiring; reminders/timers/reactor; cost met
 - **D1 — Absolute estimate, not a delta.** `ReEstimate.Estimated` is the **new total** estimate (like
   `CreateWorkItem`), distinct from `ReportProgress.DoneDelta` (an increment). This is the natural read
   of "re-estimate effort … with a non-negative value" and keeps replay deterministic. [Source:
-  _bmad-output/planning-artifacts/epics.md#Story 2.4 AC #1; #AR-6]
+  _bmad-output/initiative-works/archive-v6/epics.md#Story 2.4 AC #1; #AR-6]
 - **D2 — First estimate via `ReEstimate` (recommended: allow).** FR-1 permits unestimated creation, and
   FR-9 frames re-estimate as the normal estimate-adjustment event, so an unestimated item's first
   `ReEstimate` should **establish** its Unit + Estimated (Unit immutable thereafter). The conservative
   alternative (reject re-estimate until an estimate exists) is acceptable **if** documented in the
   matrix and covered by a rejection test — but the recommended path unblocks estimating items that were
   created without one. Either way, the AC #2 "different Unit after the first estimate" rejection still
-  applies once a Unit is established. [Source: _bmad-output/planning-artifacts/epics.md#FR-1; #FR-9; #AR-6]
+  applies once a Unit is established. [Source: _bmad-output/initiative-works/archive-v6/epics.md#FR-1; #FR-9; #AR-6]
 - **D3 — Reschedule replaces the whole `WorkItemSchedule` (recommended).** The command/event carry the
   desired **end-state** `WorkItemSchedule`, and `Apply` does `Schedule = e.Schedule`. This keeps the
   event a self-contained Raw Act and replay order-independent. A both-null schedule is a valid "clear to
   sorts-last" act (AC #4). The alternative (per-field patch where null = "unchanged") is **not**
   recommended — it makes the Raw Act ambiguous and replay history-dependent. If the dev needs
   patch-style ergonomics, build the full target `WorkItemSchedule` at the command edge, not in `Handle`.
-  [Source: _bmad-output/planning-artifacts/epics.md#Story 2.4 AC #3/#4; #FR-4; architecture.md#A2]
+  [Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 2.4 AC #3/#4; #FR-4; architecture.md#A2]
 - **D4 — Accepted-status set for both acts: every non-terminal status.** Accept `ReEstimate` and
   `RescheduleWorkItem` from `Created`, `Assigned`, `Queued`, `InProgress`, `Suspended`; reject from the
   four terminal statuses (`Completed`, `Cancelled`, `Rejected`, `Expired`) and from `Unknown`/null with
   `WorkItemTransitionRejected`. Rationale: re-estimate/reschedule adjust the *plan*, valid while work is
   live (including `Suspended`, which rejects *progress* but not planning), and a terminal item's plan is
   frozen. Unlike `ReportProgress` (which only `InProgress` accepts), do not over-narrow these. Record
-  the full per-status decision in the matrix. [Source: _bmad-output/planning-artifacts/epics.md#FR-6;
+  the full per-status decision in the matrix. [Source: _bmad-output/initiative-works/archive-v6/epics.md#FR-6;
   docs/lifecycle-transition-matrix.md]
 - **D5 — Re-estimate is NOT a completion path.** Even when a re-estimate clamps Remaining to 0 (new
   estimate ≤ Done), emit only `ReEstimated` — never `WorkItemCompleted`. The synchronous
   "Remaining 0 → Completed" rule (AR-9) is owned exclusively by `ReportProgress` (Story 2.3) and
   explicit `CompleteWorkItem`. Mixing completion into re-estimate would let a planning act silently
   terminate work. Document this in the "Re-estimate act" matrix section.
-  [Source: _bmad-output/planning-artifacts/epics.md#AR-9; #FR-8; 2-3 story#AC #3]
+  [Source: _bmad-output/initiative-works/archive-v6/epics.md#AR-9; #FR-8; 2-3 story#AC #3]
 
 ### Technical Requirements
 
@@ -345,7 +345,7 @@ seams; AppHost/Dapr/EventStore-append wiring; reminders/timers/reactor; cost met
   matrix "act" section, catalog-count bump, and a golden fixture + schema-evolution trio. Mirror it.
   [Source: 2-3-report-progress-with-unit-tagged-burn-down.md#Tasks; #Completion Notes List]
 - **2.3 review/QA learnings to pre-empt:** (1) **reconcile counts everywhere** — Dev Agent Record, File
-  List, Change Log, and `tests/test-summary.md` drifted in 2.2/2.3 and were flagged MEDIUM; keep them
+  List, Change Log, and `../../../tests/test-summary.md` drifted in 2.2/2.3 and were flagged MEDIUM; keep them
   in lockstep. (2) The **golden corpus must cover the new durable events** — 2.2 shipped only 3/10 and
   QA had to backfill; freeze both new events up front. (3) Golden fixtures are **generated from the
   production serializer**, never hand-authored, so casing/order are byte-exact. (4) The **File List must
@@ -396,23 +396,23 @@ string and `Priority` to its enum name via the existing `JsonStringEnumConverter
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 2.4: Re-Estimate and Reschedule Work] — story
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 2.4: Re-Estimate and Reschedule Work] — story
   statement + AC #1–#5.
-- [Source: _bmad-output/planning-artifacts/epics.md#FR-9] — re-estimate adjusts Estimated/Remaining as a
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#FR-9] — re-estimate adjusts Estimated/Remaining as a
   normal event; Priority/Due-Date changes emit events and update "what's next" ordering.
-- [Source: _bmad-output/planning-artifacts/epics.md#FR-4] — Schedule = Priority + optional Due Date;
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#FR-4] — Schedule = Priority + optional Due Date;
   changeable later (each change emits an event); neither → sorts last.
-- [Source: _bmad-output/planning-artifacts/epics.md#AR-5] — Priority ordered enum `{Critical, High,
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#AR-5] — Priority ordered enum `{Critical, High,
   Normal, Low}`, additive-tolerant (vs numeric routing bands — YAGNI/SM-C2).
-- [Source: _bmad-output/planning-artifacts/epics.md#AR-6] — Unit immutable after first estimate;
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#AR-6] — Unit immutable after first estimate;
   `ReEstimated` carries the same Unit or is rejected; Estimated ≥ 0; Remaining clamped ≥ 0.
-- [Source: _bmad-output/planning-artifacts/epics.md#AR-9] — own-Remaining/Status synchronous; rolled
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#AR-9] — own-Remaining/Status synchronous; rolled
   Remaining is a distinct eventual projection (out of scope here).
-- [Source: _bmad-output/planning-artifacts/architecture.md#Data Architecture] — A2 Priority enum, A3
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Data Architecture] — A2 Priority enum, A3
   Unit immutability, A4 cost-ready `Meter` with derived Remaining.
-- [Source: _bmad-output/planning-artifacts/architecture.md#Infrastructure & Deployment] — E2 validation
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Infrastructure & Deployment] — E2 validation
   domains (Estimated ≥ 0, Unit immutable, Remaining clamped).
-- [Source: _bmad-output/planning-artifacts/architecture.md#Naming Patterns] — `ReEstimate` /
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Naming Patterns] — `ReEstimate` /
   `RescheduleWorkItem` commands, `ReEstimated` / `WorkItemRescheduled` events (no suffixes, sealed).
 - [Source: docs/lifecycle-transition-matrix.md] — single source of truth; "Progress act" pattern to
   mirror for the new acts; terminal-row rule.
@@ -427,7 +427,7 @@ string and `Priority` to its enum name via the existing `JsonStringEnumConverter
 - [Source: tests/Hexalith.Works.ArchitectureTests/FitnessTests/LifecycleTransitionMatrixDocTests.cs] —
   `RequiredCommands` array to extend.
 - [Source: tests/Hexalith.Works.UnitTests/WorkItemProgressTests.cs] — unit-test structure to mirror.
-- [Source: _bmad-output/implementation-artifacts/2-3-report-progress-with-unit-tagged-burn-down.md] —
+- [Source: _bmad-output/initiative-works/tickets/epic-advance-work-through-a-trustworthy-lifecycle/tickets/story-report-progress-with-unit-tagged-burn-down-plan.md] —
   sibling-story template + review/QA learnings.
 
 ## Dev Agent Record
@@ -447,7 +447,7 @@ GPT-5 Codex
 - 2026-06-16 (review reconciliation): re-ran Release build (0 warnings / 0 errors) and all four xUnit v3
   executables. Reconciled **final** counts — UnitTests **217/217**, IntegrationTests **45/45**,
   ArchitectureTests **26/26**, PropertyTests **1/1** (total **289**). The +4 over the dev baseline are the
-  QA gap-fill unit tests recorded in `tests/test-summary.md` (D2→AC#2 establish-then-reject, the zero
+  QA gap-fill unit tests recorded in `../../../tests/test-summary.md` (D2→AC#2 establish-then-reject, the zero
   re-estimate boundary, the D3 whole-schedule clear, and the due-date-only partial). Dev Agent Record and
   `test-summary.md` are now in lockstep at 289.
 
@@ -466,9 +466,9 @@ GPT-5 Codex
 
 ### File List
 
-- `_bmad-output/implementation-artifacts/2-4-re-estimate-and-reschedule-work.md`
-- `_bmad-output/implementation-artifacts/sprint-status.yaml`
-- `_bmad-output/implementation-artifacts/tests/test-summary.md`
+- `_bmad-output/initiative-works/tickets/epic-advance-work-through-a-trustworthy-lifecycle/tickets/story-re-estimate-and-reschedule-work-plan.md`
+- `_bmad-output/initiative-works/archive-v6/sprint-status.yaml`
+- `_bmad-output/initiative-works/tests/test-summary.md`
 - `docs/lifecycle-transition-matrix.md`
 - `src/Hexalith.Works.Contracts/Commands/ReEstimate.cs`
 - `src/Hexalith.Works.Contracts/Commands/RescheduleWorkItem.cs`
@@ -527,9 +527,9 @@ PropertyTests 1 — **289 green**. File List matches `git status` exactly.
 **Findings (auto-fixed):**
 
 - *Medium* — Dev Agent Record Debug Log recorded the 285 dev baseline as final; reconciled to the post-QA
-  **289** (217 unit) to match `tests/test-summary.md`, closing the count-drift the story explicitly warned
+  **289** (217 unit) to match `../../../tests/test-summary.md`, closing the count-drift the story explicitly warned
   about.
-- *Low* — `sprint-status.yaml` `last_updated` had been written as a bare date; restored to a full ISO-8601
+- *Low* — `../../../archive-v6/sprint-status.yaml` `last_updated` had been written as a bare date; restored to a full ISO-8601
   offset timestamp for format consistency with `generated:`.
 
 **Observation (no change — by convention):** the accepted-status set for the two planning acts is encoded in

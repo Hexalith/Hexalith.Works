@@ -187,7 +187,7 @@ so that long-running work can park safely until a child completes, a date arrive
   - [x] Keep architecture fitness tests green: no clock/timer/Dapr/HTTP/file/infra references in
     `Contracts`, `Server`, or `Projections`; reactor pure translation only; no UI/MCP/channel adapter
     project is created.
-  - [x] Update `_bmad-output/implementation-artifacts/tests/test-summary.md` with final Story 3.5 commands
+  - [x] Update `_bmad-output/initiative-works/tests/test-summary.md` with final Story 3.5 commands
     and counts. Story 3.4 baseline is **416** green tests: UnitTests 335, IntegrationTests 52,
     ArchitectureTests 28, PropertyTests 1.
   - [x] Preserve Hexalith dependency policy: use `ProjectReference` for Hexalith libraries via root
@@ -211,8 +211,8 @@ Story 3.5 realizes FR-14 and FR-15 in the pure domain slice: the aggregate can p
 Work Item on a set of await conditions and resume only when an inbound command presents a matching
 condition key. The accepted resume is first-match: it consumes one condition, clears the full set from
 that suspension, records the consumed key in `WorkItemResumed`, and returns the item to `InProgress`.
-[Source: _bmad-output/planning-artifacts/epics.md#Story 3.5: Suspend and Resume on Await-Conditions;
-_bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-14; #FR-15]
+[Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 3.5: Suspend and Resume on Await-Conditions;
+_bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-14; #FR-15]
 
 **In scope:** await-condition contract shape for `ChildCompleted`, `DateReached`, and `ExternalSignal`;
 multi-condition suspension; matching resume; mismatch rejection; duplicate consumed-key no-op; replay
@@ -223,8 +223,8 @@ serialization/golden-corpus updates; unit/integration/architecture/roll-up regre
 restart, Dapr dispatch, checkpoint persistence, retry loops, AppHost crash/recovery proof, external
 webhook/email adapters, UI rendering of "Waiting on", cascade terminal behavior, and any production
 channel adapter. Timer/runtime recovery is deferred to Story 4.6; cascade terminal traversal is Story
-3.6. [Source: _bmad-output/planning-artifacts/sprint-change-proposal-2026-06-15.md#Proposal F;
-_bmad-output/planning-artifacts/epics.md#Story 3.6: Cascade Terminal Work Through Active Descendants]
+3.6. [Source: _bmad-output/initiative-works/sprint-change-proposal-2026-06-15/sprint-change-proposal-2026-06-15.md#Proposal F;
+_bmad-output/initiative-works/archive-v6/epics.md#Story 3.6: Cascade Terminal Work Through Active Descendants]
 
 ### Current State (files this story modifies or verifies - read before editing)
 
@@ -270,7 +270,7 @@ _bmad-output/planning-artifacts/epics.md#Story 3.6: Cascade Terminal Work Throug
 - **D1 - First-match clears the whole suspension set.** A matching resume consumes one condition but clears
   all conditions from that suspension. The sprint change proposal explicitly replaced ambiguous
   "clear or retain" wording with "all Await-Conditions from that suspension are cleared." [Source:
-  _bmad-output/planning-artifacts/sprint-change-proposal-2026-06-15.md#Proposal F]
+  _bmad-output/initiative-works/sprint-change-proposal-2026-06-15/sprint-change-proposal-2026-06-15.md#Proposal F]
 - **D2 - Duplicate resume needs replayed consumed-key state.** After a successful resume, `Status` is
   `InProgress` and the current await set is empty. To return `DomainResult.NoOp` for a duplicate consumed
   key after rehydration, `WorkItemResumed` must carry the consumed key/value and `WorkItemState.Apply`
@@ -281,36 +281,36 @@ _bmad-output/planning-artifacts/epics.md#Story 3.6: Cascade Terminal Work Throug
 - **D4 - Reactor remains mechanical.** The pure reactor translation may map a child-completed event plus
   explicit awaiting-parent input into `ResumeWorkItem` intents. It must not decide whether the resume is
   legal, current, or duplicate; `WorkItemAggregate.Handle` owns that decision. [Source:
-  _bmad-output/planning-artifacts/architecture.md#C1]
+  _bmad-output/initiative-works/architecture-works/architecture-works.md#C1]
 - **D5 - Date/external awaits are contracts, not adapters.** Story 3.5 defines the data shape and command
   path for date and external signals. It does not schedule timers, inspect clocks, or call external
   systems. `Handle` remains clock-free. [Source:
-  _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/addendum.md#Await-Condition (FR-14)]
+  _bmad-output/initiative-works/prd-works-2026-06-14/addendum.md#Await-Condition (FR-14)]
 - **D6 - Additive event evolution only.** Existing Story 3.2/3.4 golden payloads include
   `WorkItemSuspended` and `WorkItemResumed`. Any contract update must preserve deserialization of older
   payloads and intentionally update/add fixtures for the new shape. [Source:
-  _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#NFR-12]
+  _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#NFR-12]
 
 ### Technical Requirements
 
 - Keep `Contracts`, `Server`, and `Projections` pure and infrastructure-free: no Dapr, EventStore.Server,
   HTTP, filesystem, timers/clocks, generated IDs, logging I/O, UI, LLM, routing, or cost-governance
-  dependency. [Source: _bmad-output/planning-artifacts/architecture.md#Architectural Boundaries]
+  dependency. [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Architectural Boundaries]
 - Use the existing `DomainResult` conventions: success and rejection payloads never mix; rejections are
   `IRejectionEvent`; duplicate consumed-key resume is `DomainResult.NoOp` with no events. [Source:
-  _bmad-output/planning-artifacts/architecture.md#Format Patterns]
+  _bmad-output/initiative-works/architecture-works/architecture-works.md#Format Patterns]
 - Every new or changed command/event stays under the v1 naming rules: commands imperative with no
   `Command` suffix, events past-tense with no `Event` suffix, sealed records, file-scoped namespaces.
-  [Source: _bmad-output/planning-artifacts/architecture.md#Naming Patterns]
+  [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Naming Patterns]
 - Keep event payloads as raw acts and Works-owned facts only. Do not copy Party, Tenant, Conversation,
   EventStore envelope, external adapter, or timer runtime details into suspend/resume events. [Source:
-  _bmad-output/planning-artifacts/epics.md#FR-7; #FR-21]
+  _bmad-output/initiative-works/archive-v6/epics.md#FR-7; #FR-21]
 - Use xUnit v3 + Shouldly; tests must be deterministic and pure unless they explicitly exercise the
   existing serialization boundary. No wall-clock sleeps for date awaits. [Source:
-  Hexalith.EventStore/_bmad-output/project-context.md#Testing Rules; _bmad-output/planning-artifacts/architecture.md#Test-type taxonomy]
+  Hexalith.EventStore/_bmad-output/project-context.md#Testing Rules; _bmad-output/initiative-works/architecture-works/architecture-works.md#Test-type taxonomy]
 - No new third-party packages and no version upgrades. The repo-pinned stack remains .NET SDK `10.0.301`,
   Aspire `13.4.3`, Dapr `1.18.2`, xUnit v3 `3.2.2`, Shouldly `4.3.0`, FsCheck `3.3.3`. [Source:
-  global.json; Directory.Packages.props; _bmad-output/planning-artifacts/architecture.md#Selected Starter]
+  global.json; Directory.Packages.props; _bmad-output/initiative-works/architecture-works/architecture-works.md#Selected Starter]
 
 ### Project Structure Notes
 
@@ -360,19 +360,19 @@ _bmad-output/planning-artifacts/epics.md#Story 3.6: Cascade Terminal Work Throug
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 3.5: Suspend and Resume on Await-Conditions]
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-5]
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-14]
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-15]
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#NFR-5]
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#NFR-9]
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/addendum.md#Await-Condition (FR-14)]
-- [Source: _bmad-output/planning-artifacts/sprint-change-proposal-2026-06-15.md#Proposal F: Pin First-Match Await-Condition Behavior]
-- [Source: _bmad-output/planning-artifacts/architecture.md#C1]
-- [Source: _bmad-output/planning-artifacts/architecture.md#C4]
-- [Source: _bmad-output/planning-artifacts/architecture.md#Communication Patterns]
-- [Source: _bmad-output/planning-artifacts/ux-designs/ux-works-2026-06-14/EXPERIENCE.md#Status pill]
-- [Source: _bmad-output/implementation-artifacts/3-4-preserve-heterogeneous-unit-subtotals.md#Previous Story Intelligence]
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 3.5: Suspend and Resume on Await-Conditions]
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-5]
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-14]
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-15]
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#NFR-5]
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#NFR-9]
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/addendum.md#Await-Condition (FR-14)]
+- [Source: _bmad-output/initiative-works/sprint-change-proposal-2026-06-15/sprint-change-proposal-2026-06-15.md#Proposal F: Pin First-Match Await-Condition Behavior]
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#C1]
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#C4]
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Communication Patterns]
+- [Source: _bmad-output/initiative-works/ux-works-2026-06-14/EXPERIENCE.md#Status pill]
+- [Source: _bmad-output/initiative-works/tickets/epic-coordinate-durable-work-trees-and-sagas/tickets/story-preserve-heterogeneous-unit-subtotals-plan.md#Previous Story Intelligence]
 - [Source: docs/lifecycle-transition-matrix.md]
 - [Source: AGENTS.md#Hexalith library references — ALWAYS use ProjectReference, NEVER PackageReference]
 - [Source: AGENTS.md#Submodule rules — READ BEFORE RUNNING ANY git submodule COMMAND]
@@ -389,7 +389,7 @@ GPT-5 Codex
 - 2026-06-16: `DOTNET_CLI_HOME=/tmp dotnet restore Hexalith.Works.slnx -p:NuGetAudit=false -m:1 -v minimal` passed.
 - 2026-06-16: `DOTNET_CLI_HOME=/tmp dotnet build Hexalith.Works.slnx -c Release --no-restore -m:1 -v minimal` passed with 0 warnings and 0 errors.
 - 2026-06-16: Direct xUnit v3 binaries passed (dev-story pass): UnitTests 352/352, IntegrationTests 54/54, ArchitectureTests 28/28, PropertyTests 1/1.
-- 2026-06-16: Final counts after the QA gap-filling pass (+16 unit, +6 integration): UnitTests 368/368, IntegrationTests 60/60, ArchitectureTests 28/28, PropertyTests 1/1 (457 total). See `tests/test-summary.md`.
+- 2026-06-16: Final counts after the QA gap-filling pass (+16 unit, +6 integration): UnitTests 368/368, IntegrationTests 60/60, ArchitectureTests 28/28, PropertyTests 1/1 (457 total). See `../../../tests/test-summary.md`.
 - 2026-06-17: Automated review pass re-verified the slice — clean build (0 warnings / 0 errors) and 457/457 green binaries reproduced.
 
 ### Completion Notes List
@@ -408,9 +408,9 @@ GPT-5 Codex
 
 ### File List
 
-- `_bmad-output/implementation-artifacts/3-5-suspend-and-resume-on-await-conditions.md`
-- `_bmad-output/implementation-artifacts/sprint-status.yaml`
-- `_bmad-output/implementation-artifacts/tests/test-summary.md`
+- `_bmad-output/initiative-works/tickets/epic-coordinate-durable-work-trees-and-sagas/tickets/story-suspend-and-resume-on-await-conditions-plan.md`
+- `_bmad-output/initiative-works/archive-v6/sprint-status.yaml`
+- `_bmad-output/initiative-works/tests/test-summary.md`
 - `docs/lifecycle-transition-matrix.md`
 - `docs/work-tree-shape-guard.md`
 - `src/Hexalith.Works.Contracts/Commands/ResumeWorkItem.cs`

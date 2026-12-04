@@ -8,7 +8,7 @@ updated: 2026-06-14
 # Addendum — Hexalith.Works
 
 Depth that supports the brief but belongs in the PRD or Architecture rather than the brief itself.
-The source of record for the domain ideas is `_bmad-output/brainstorming/brainstorming-session-2026-06-14-0910.md`
+The source of record for the domain ideas is `_bmad-output/initiative-works/brainstorming-session-2026-06-14-0910/brainstorming-session-2026-06-14-0910.md`
 (44 ideas, 6 themes). This addendum carries the **foundation action plan**, the **deferred-theme backlog**,
 and the **competitive landscape digest** that grounds *What Makes This Different*.
 

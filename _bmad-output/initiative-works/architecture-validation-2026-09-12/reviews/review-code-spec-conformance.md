@@ -1,6 +1,6 @@
 # Architecture Validation — Code / Spec Conformance Lens
 
-- **Target:** `_bmad-output/planning-artifacts/architecture.md`
+- **Target:** `_bmad-output/initiative-works/architecture-works/architecture-works.md`
 - **Mode:** standalone Validate, brownfield, platform altitude
 - **Repository baseline:** root `HEAD 0cbc7c442da23f0565966fecf43d2d2046855630` on 2026-09-12
 - **Comparison baseline:** prior gate at `0527d12`; inspected `0527d12..HEAD`, including `5c86eab` and all root submodule pointer changes
@@ -58,7 +58,7 @@ Summary: **12 ratified, 7 drifted, 6 target/unbuilt**. `Target/unbuilt` is not a
 
 ## Current specification, story, and capability coverage
 
-The effective product source is `prds/prd-works-2026-06-14/prd.md` plus `addendum.md`, both updated 2026-09-08. The target architecture is dated 2026-09-06 and still claims a 25-FR baseline; `epics.md` is stamped 2026-09-05 with partial later notes. That ordering matters: the later product contract adds FR-26 and strengthens Registry, Reactor, identity, and acceptance requirements which the downstream planning artifacts have not absorbed.
+The effective product source is `../../prd-works-2026-06-14/prd-works-2026-06-14.md` plus `addendum.md`, both updated 2026-09-08. The target architecture is dated 2026-09-06 and still claims a 25-FR baseline; `../../archive-v6/epics.md` is stamped 2026-09-05 with partial later notes. That ordering matters: the later product contract adds FR-26 and strengthens Registry, Reactor, identity, and acceptance requirements which the downstream planning artifacts have not absorbed.
 
 | Required capability | Current implementation | Current allocation / revisit condition | Disposition |
 |---|---|---|---|
@@ -194,7 +194,7 @@ Parking recovery, reconciliation exhaustion, current-to-target runtime pin owner
 | Change | Conformance effect |
 |---|---|
 | `5c86eab fix: keep date-reminder recovery live after parked projection faults` | **Local closures:** reserved `tenants` rejection is applied at command/projection boundaries; projection failure classification and event IDs improve; parking writes are copy-on-write/idempotent; focused tests broaden. **Architecture delta:** terminal parking now covers more malformed known-event failures, while reminder reconciliation still treats that derived park as reason not to read the stream. CONF-06/15 therefore persist and the parking-veto concern widens. |
-| `0cbc7c4 Refactor code structure for improved readability and maintainability` | Root commit primarily records the prior validation artifacts and submodule pointers. It does not update `architecture.md`, the current PRD/epics baseline, or direct Works capability code. |
+| `0cbc7c4 Refactor code structure for improved readability and maintainability` | Root commit primarily records the prior validation artifacts and submodule pointers. It does not update `../../architecture-works/architecture-works.md`, the current PRD/epics baseline, or direct Works capability code. |
 | EventStore `7598f67..6b0247a` | Current Works builds against it. Generic core projection/query/rebuild/gateway APIs remain available, but no R4 relationship fan-out, R6 reminder/reconciliation, or R7 process-runner capability closes AD-20. |
 | Tenants `e7f3666..2fac183` | Keycloak/environment and query ETag changes do not establish Works OIDC claim-to-tenant membership/delegation. |
 | Conversations `3d941eb..b819a7c`; FrontComposer `053b200..1b3608c` | No relevant closure of AD-20…AD-25 was found. Treat the pointer changes as dependency movement, not acceptance evidence. |

@@ -106,7 +106,7 @@ so that date resumes and cascade continuation survive restarts without making th
 - [x] **Task 8 - Documentation and story bookkeeping (AC: #1-#6)**
   - [x] Update `docs/eventstore-api-surface-constraints.md` with the real reminder/recovery surface: actor reminder registration, scheduler dependency, reconciliation query/index, cascade checkpoint storage, and any restart-proof limitations.
   - [x] Update `docs/boundary-decision-record.md` with a Story 4.6 note: EventStore still owns persistence/envelopes/concurrency; Works owns only adapter-edge reminder/recovery orchestration and pure domain behavior remains unchanged.
-  - [x] Update `_bmad-output/implementation-artifacts/tests/test-summary.md` with test counts, skipped Tier-3 prerequisites, final verification commands, and catalog size.
+  - [x] Update `_bmad-output/initiative-works/tests/test-summary.md` with test counts, skipped Tier-3 prerequisites, final verification commands, and catalog size.
   - [x] Update this story's Dev Agent Record and File List accurately before moving to review. Do not claim Aspire restart tests ran if they skipped.
 
 - [x] **Task 9 - Verify the slice (AC: #1-#6)**
@@ -125,7 +125,7 @@ so that date resumes and cascade continuation survive restarts without making th
 
 ### Scope Boundary
 
-Story 4.6 is the runtime recovery proof for two adapter-owned concerns that were deliberately deferred: date-based Dapr actor reminders and reactor checkpoint/replay for cascade continuation. It is **not** a new kernel behavior story. The pure domain remains in `Contracts`, `Server`, `Projections`, and `Hexalith.Works.Reactor`; runtime scheduling, dispatch, checkpointing, Dapr actors, stores, clocks/time providers, and logs belong at the runnable host/AppHost edge. [Source: _bmad-output/planning-artifacts/epics.md#Story 4.6; _bmad-output/planning-artifacts/architecture.md#Architectural Boundaries; _bmad-output/implementation-artifacts/4-5-prove-the-command-event-pipeline-under-aspire.md#Scope Boundary]
+Story 4.6 is the runtime recovery proof for two adapter-owned concerns that were deliberately deferred: date-based Dapr actor reminders and reactor checkpoint/replay for cascade continuation. It is **not** a new kernel behavior story. The pure domain remains in `Contracts`, `Server`, `Projections`, and `Hexalith.Works.Reactor`; runtime scheduling, dispatch, checkpointing, Dapr actors, stores, clocks/time providers, and logs belong at the runnable host/AppHost edge. [Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 4.6; _bmad-output/initiative-works/architecture-works/architecture-works.md#Architectural Boundaries; _bmad-output/initiative-works/tickets/epic-assign-discover-and-operate-work-reliably/tickets/story-prove-the-command-event-pipeline-under-aspire-plan.md#Scope Boundary]
 
 The likely implementation failure is putting Dapr reminders or checkpoint logic into `src/Hexalith.Works.Reactor` because the architecture document names `Reactor/Timer` and `Reactor/Cascade`. In the realized codebase, `src/Hexalith.Works.Reactor` is pure and references `Contracts` only. Put runtime folders under the runnable host `src/Hexalith.Works/` unless the architecture tests are intentionally updated to preserve purity another way. [Source: src/Hexalith.Works.Reactor/Hexalith.Works.Reactor.csproj; tests/Hexalith.Works.ArchitectureTests/FitnessTests/DependencyDirectionTests.cs; tests/Hexalith.Works.ArchitectureTests/FitnessTests/RuntimeAdapterGovernanceTests.cs]
 
@@ -156,10 +156,10 @@ The likely implementation failure is putting Dapr reminders or checkpoint logic 
 
 ### Previous Story Intelligence
 
-- **Story 4.5** added `src/Hexalith.Works` as the runtime adapter and AppHost topology, kept kernel projects pure, documented that live notification and Tier-3 persist-then-publish proofs are gated by Dapr prerequisites, and left reminder/recovery resources out of scope. Build/test baseline was **608 green + 1 skipped**, catalog **36**. [Source: _bmad-output/implementation-artifacts/4-5-prove-the-command-event-pipeline-under-aspire.md]
-- **Story 4.4** built the pure what's-next projection, authorization filter, and notifier seam, then explicitly deferred live runtime adapter and reminder/reactor recovery to Stories 4.5/4.6. [Source: _bmad-output/implementation-artifacts/tests/test-summary.md]
-- **Story 3.6** provided aggregate cascade behavior, idempotent target commands, tenant-safe descendant input contracts, and pure mechanical cascade command intents only. It did not implement Dapr dispatch, checkpoint persistence, AppHost restart recovery, reminder reconciliation, or Aspire recovery proof. [Source: _bmad-output/planning-artifacts/epics.md#Story 3.6; src/Hexalith.Works.Reactor/TerminalCascadeTranslator.cs]
-- **Epic 3 retrospective / prior review pattern:** test-count bookkeeping drift was a recurring review issue; reconcile actual output, this story, and `tests/test-summary.md` before review.
+- **Story 4.5** added `src/Hexalith.Works` as the runtime adapter and AppHost topology, kept kernel projects pure, documented that live notification and Tier-3 persist-then-publish proofs are gated by Dapr prerequisites, and left reminder/recovery resources out of scope. Build/test baseline was **608 green + 1 skipped**, catalog **36**. [Source: _bmad-output/initiative-works/tickets/epic-assign-discover-and-operate-work-reliably/tickets/story-prove-the-command-event-pipeline-under-aspire-plan.md]
+- **Story 4.4** built the pure what's-next projection, authorization filter, and notifier seam, then explicitly deferred live runtime adapter and reminder/reactor recovery to Stories 4.5/4.6. [Source: _bmad-output/initiative-works/tests/test-summary.md]
+- **Story 3.6** provided aggregate cascade behavior, idempotent target commands, tenant-safe descendant input contracts, and pure mechanical cascade command intents only. It did not implement Dapr dispatch, checkpoint persistence, AppHost restart recovery, reminder reconciliation, or Aspire recovery proof. [Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 3.6; src/Hexalith.Works.Reactor/TerminalCascadeTranslator.cs]
+- **Epic 3 retrospective / prior review pattern:** test-count bookkeeping drift was a recurring review issue; reconcile actual output, this story, and `../../../tests/test-summary.md` before review.
 
 ### Git Intelligence
 
@@ -187,14 +187,14 @@ Recent commits before this story:
 - **Do not add runtime code to:** `src/Hexalith.Works.Reactor/`, `src/Hexalith.Works.Server/`, `src/Hexalith.Works.Projections/`, or `src/Hexalith.Works.Contracts/`.
 - **Likely AppHost updates:** `src/Hexalith.Works.AppHost/Program.cs`, `DaprComponents/statestore.yaml`, `DaprComponents/accesscontrol.works.yaml`, and topology tests.
 - **Tests:** deterministic adapter/unit tests under `UnitTests` or `IntegrationTests`; model-only AppHost test under `IntegrationTests`; Tier-3 Aspire restart/recovery tests may skip when Docker/Dapr prerequisites are absent; architecture guardrails under `ArchitectureTests`.
-- **Docs/bookkeeping:** `docs/eventstore-api-surface-constraints.md`, `docs/boundary-decision-record.md`, `_bmad-output/implementation-artifacts/tests/test-summary.md`, and this story file.
+- **Docs/bookkeeping:** `docs/eventstore-api-surface-constraints.md`, `docs/boundary-decision-record.md`, `_bmad-output/initiative-works/tests/test-summary.md`, and this story file.
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 4.6: Prove Reminder and Reactor Recovery] - story statement and ACs.
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-15 / #FR-24 / #FR-25] - date/external resumes as commands, Aspire host, test harness.
-- [Source: _bmad-output/planning-artifacts/architecture.md#C1 / #C2 / #Architectural Boundaries] - reactor outside kernel, Dapr actor reminders, adapter-ring runtime placement.
-- [Source: _bmad-output/implementation-artifacts/4-5-prove-the-command-event-pipeline-under-aspire.md] - current runtime host/AppHost baseline and deferred reminder/recovery scope.
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 4.6: Prove Reminder and Reactor Recovery] - story statement and ACs.
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-15 / #FR-24 / #FR-25] - date/external resumes as commands, Aspire host, test harness.
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#C1 / #C2 / #Architectural Boundaries] - reactor outside kernel, Dapr actor reminders, adapter-ring runtime placement.
+- [Source: _bmad-output/initiative-works/tickets/epic-assign-discover-and-operate-work-reliably/tickets/story-prove-the-command-event-pipeline-under-aspire-plan.md] - current runtime host/AppHost baseline and deferred reminder/recovery scope.
 - [Source: src/Hexalith.Works/Program.cs; src/Hexalith.Works/Hexalith.Works.csproj] - runnable Works host and current adapter dependencies.
 - [Source: src/Hexalith.Works.AppHost/Program.cs; src/Hexalith.Works.AppHost/DaprComponents/statestore.yaml] - current AppHost and actor-capable state store.
 - [Source: src/Hexalith.Works.Contracts/ValueObjects/AwaitCondition.cs; src/Hexalith.Works.Contracts/Commands/ResumeWorkItem.cs] - deterministic date await key and resume command shape.
@@ -236,9 +236,9 @@ GPT-5 Codex
 
 ### File List
 
-- `_bmad-output/implementation-artifacts/4-6-prove-reminder-and-reactor-recovery.md`
-- `_bmad-output/implementation-artifacts/sprint-status.yaml`
-- `_bmad-output/implementation-artifacts/tests/test-summary.md`
+- `_bmad-output/initiative-works/tickets/epic-assign-discover-and-operate-work-reliably/tickets/story-prove-reminder-and-reactor-recovery-plan.md`
+- `_bmad-output/initiative-works/archive-v6/sprint-status.yaml`
+- `_bmad-output/initiative-works/tests/test-summary.md`
 - `docs/boundary-decision-record.md`
 - `docs/eventstore-api-surface-constraints.md`
 - `src/Hexalith.Works.AppHost/DaprComponents/statestore.yaml`

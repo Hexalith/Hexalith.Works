@@ -9,13 +9,16 @@ stepsCompleted:
   - step-05-epic-quality-review
   - step-06-final-assessment
 selectedDocuments:
-  prd: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/
-  architecture: _bmad-output/planning-artifacts/architecture.md
-  epics: _bmad-output/planning-artifacts/epics.md
-  ux: _bmad-output/planning-artifacts/ux-designs/ux-works-2026-06-14/
+  prd: _bmad-output/initiative-works/prd-works-2026-06-14/
+  architecture: _bmad-output/initiative-works/architecture-works/architecture-works.md
+  epics: _bmad-output/initiative-works/archive-v6/epics.md
+  ux: _bmad-output/initiative-works/ux-works-2026-06-14/
 status: complete
 assessor: bmad-check-implementation-readiness
 completedAt: 2026-06-15
+type: "implementation-readiness"
+title: "Implementation Readiness Assessment Report"
+created: "2026-06-15"
 ---
 
 # Implementation Readiness Assessment Report
@@ -31,7 +34,7 @@ completedAt: 2026-06-15
 - None
 
 **Sharded / Foldered Documents:**
-- Folder: `_bmad-output/planning-artifacts/prds/prd-works-2026-06-14/`
+- Folder: `_bmad-output/initiative-works/prd-works-2026-06-14/`
   - `.decision-log.md` (10,609 bytes, modified 2026-06-14 16:03)
   - `addendum.md` (6,402 bytes, modified 2026-06-14 16:02)
   - `prd.md` (49,810 bytes, modified 2026-06-14 16:02)
@@ -43,7 +46,7 @@ completedAt: 2026-06-15
 ### Architecture Files Found
 
 **Whole Documents:**
-- `_bmad-output/planning-artifacts/architecture.md` (57,200 bytes, modified 2026-06-14 20:12)
+- `_bmad-output/initiative-works/architecture-works/architecture-works.md` (57,200 bytes, modified 2026-06-14 20:12)
 
 **Sharded Documents:**
 - None
@@ -51,7 +54,7 @@ completedAt: 2026-06-15
 ### Epics & Stories Files Found
 
 **Whole Documents:**
-- `_bmad-output/planning-artifacts/epics.md` (65,323 bytes, modified 2026-06-15 17:56)
+- `_bmad-output/initiative-works/archive-v6/epics.md` (65,323 bytes, modified 2026-06-15 17:56)
 
 **Sharded Documents:**
 - None
@@ -62,7 +65,7 @@ completedAt: 2026-06-15
 - None
 
 **Sharded / Foldered Documents:**
-- Folder: `_bmad-output/planning-artifacts/ux-designs/ux-works-2026-06-14/`
+- Folder: `_bmad-output/initiative-works/ux-works-2026-06-14/`
   - `.decision-log.md` (14,852 bytes, modified 2026-06-14 17:39)
   - `DESIGN.md` (14,172 bytes, modified 2026-06-14 17:39)
   - `EXPERIENCE.md` (17,564 bytes, modified 2026-06-14 17:39)
@@ -78,22 +81,22 @@ completedAt: 2026-06-15
 
 ### Confirmed Assessment Inputs
 
-- PRD: `_bmad-output/planning-artifacts/prds/prd-works-2026-06-14/`
-- Architecture: `_bmad-output/planning-artifacts/architecture.md`
-- Epics & Stories: `_bmad-output/planning-artifacts/epics.md`
-- UX Design: `_bmad-output/planning-artifacts/ux-designs/ux-works-2026-06-14/`
+- PRD: `_bmad-output/initiative-works/prd-works-2026-06-14/`
+- Architecture: `_bmad-output/initiative-works/architecture-works/architecture-works.md`
+- Epics & Stories: `_bmad-output/initiative-works/archive-v6/epics.md`
+- UX Design: `_bmad-output/initiative-works/ux-works-2026-06-14/`
 
 ## Step 2: PRD Analysis
 
 ### PRD Source Files Read
 
-- `_bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md`
-- `_bmad-output/planning-artifacts/prds/prd-works-2026-06-14/addendum.md`
-- `_bmad-output/planning-artifacts/prds/prd-works-2026-06-14/.decision-log.md`
-- `_bmad-output/planning-artifacts/prds/prd-works-2026-06-14/review-readiness.md`
-- `_bmad-output/planning-artifacts/prds/prd-works-2026-06-14/review-rubric.md`
-- `_bmad-output/planning-artifacts/prds/prd-works-2026-06-14/reconcile-brief.md`
-- `_bmad-output/planning-artifacts/prds/prd-works-2026-06-14/reconcile-brainstorm.md`
+- `_bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md`
+- `_bmad-output/initiative-works/prd-works-2026-06-14/addendum.md`
+- `_bmad-output/initiative-works/prd-works-2026-06-14/.decision-log.md`
+- `_bmad-output/initiative-works/prd-works-2026-06-14/review-readiness.md`
+- `_bmad-output/initiative-works/prd-works-2026-06-14/review-rubric.md`
+- `_bmad-output/initiative-works/prd-works-2026-06-14/reconcile-brief.md`
+- `_bmad-output/initiative-works/prd-works-2026-06-14/reconcile-brainstorm.md`
 
 The canonical requirements below are extracted from the final PRD (`prd.md`). The addendum supplies inherited substrate constraints and non-binding event/port sketches; the review and reconciliation files were read as context and confirm that the final PRD incorporated the major readiness fixes.
 
@@ -266,8 +269,8 @@ No missing PRD FR coverage was found. The epics document maps all PRD FRs from F
 
 UX documentation exists and is final:
 
-- `_bmad-output/planning-artifacts/ux-designs/ux-works-2026-06-14/DESIGN.md`
-- `_bmad-output/planning-artifacts/ux-designs/ux-works-2026-06-14/EXPERIENCE.md`
+- `_bmad-output/initiative-works/ux-works-2026-06-14/DESIGN.md`
+- `_bmad-output/initiative-works/ux-works-2026-06-14/EXPERIENCE.md`
 - Supporting files: `.decision-log.md`, `reconcile-prd.md`, `reconcile-brief.md`, `review-rubric.md`
 
 The UX documentation explicitly states that v1 is a headless domain kernel and that human-facing UX surfaces are designed ahead for Themes 3-6. This matches the PRD and architecture scope.

@@ -1,11 +1,16 @@
+---
+epic: epic-assign-discover-and-operate-work-reliably
+date: 2026-06-17
+---
+
 # Epic 4 Retrospective — Shared Work Execution and Builder Runtime Validation
 
 - **Project:** Hexalith.Works
 - **Date:** 2026-06-17
 - **Facilitator:** Amelia (Senior Software Engineer)
 - **Project Lead:** Administrator
-- **Mode:** Autonomous (YOLO) — synthesized from sprint-status, story records 4.1–4.6, dev notes, senior reviews, `tests/test-summary.md`, `architecture.md`, the PRD, and `epics.md`.
-- **Retrospective type:** Second recorded retrospective. Follows up directly against `epic-3-retro-2026-06-17.md` (the first recorded retro). Epic 1/2 retros were `optional` and never run.
+- **Mode:** Autonomous (YOLO) — synthesized from sprint-status, story records 4.1–4.6, dev notes, senior reviews, `../../tests/test-summary.md`, `architecture.md`, the PRD, and `epics.md`.
+- **Retrospective type:** Second recorded retrospective. Follows up directly against `../epic-coordinate-durable-work-trees-and-sagas/epic-coordinate-durable-work-trees-and-sagas-retrospective.md` (the first recorded retro). Epic 1/2 retros were `optional` and never run.
 - **Milestone:** Epic 4 is the **final epic** of the v1 roadmap (FRs FR-17–FR-20, FR-24, FR-25). With it complete, the planned MVP domain slice — pure kernel + runtime proof — is delivered. There is no Epic 5 defined; "what's next" below is roadmap-level (runtime hardening + Theme 3–6 productization), not an existing epic.
 
 ---
@@ -145,7 +150,7 @@ If a future epic is planned, the standing inputs it should account for are E1–
 
 **Process**
 
-1. **Close the test-count drift for good.** Reconcile the Dev Agent Record against `tests/test-summary.md` as the final step before requesting review; treat a count mismatch as a blocking self-check. Owner: Amelia (Dev). Success: zero test-count findings in future reviews. *(Carryover of Epic 3 A1 — partially done.)*
+1. **Close the test-count drift for good.** Reconcile the Dev Agent Record against `../../tests/test-summary.md` as the final step before requesting review; treat a count mismatch as a blocking self-check. Owner: Amelia (Dev). Success: zero test-count findings in future reviews. *(Carryover of Epic 3 A1 — partially done.)*
 2. **Require the named, authored proof for every "live/restart/recovery" AC before claiming the task done.** A deterministic test does not satisfy an AC that asks for an end-to-end live proof; the gated lane must at least exist and skip cleanly. Owner: Amelia (Dev) / Dana (QA). Success: no repeat of the 4.6 C1 false-completion class of finding. *(New — direct from the only CRITICAL of the epic.)*
 
 **Technical**
@@ -208,4 +213,4 @@ doc already matched the code.
 
 ---
 
-*Retrospective generated autonomously from sprint-status, story records 4.1–4.6, dev notes, senior reviews, `tests/test-summary.md`, `architecture.md`, the PRD, and `epics.md`. No time-based estimates are included by design.*
+*Retrospective generated autonomously from sprint-status, story records 4.1–4.6, dev notes, senior reviews, `../../tests/test-summary.md`, `architecture.md`, the PRD, and `epics.md`. No time-based estimates are included by design.*

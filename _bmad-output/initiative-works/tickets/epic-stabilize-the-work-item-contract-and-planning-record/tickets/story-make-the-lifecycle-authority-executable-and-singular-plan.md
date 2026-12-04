@@ -64,16 +64,16 @@ The present documentation fitness test checks names. Extend it to compare outcom
 
 ## Source and test entry points
 
-- [WorkItemLifecycle.cs](../../src/Hexalith.Works.Server/Aggregates/WorkItemLifecycle.cs)
-- [LifecycleOutcome.cs](../../src/Hexalith.Works.Server/Aggregates/LifecycleOutcome.cs)
-- [WorkItemAggregate.cs](../../src/Hexalith.Works.Server/Aggregates/WorkItemAggregate.cs)
-- [lifecycle-transition-matrix.md](../../docs/lifecycle-transition-matrix.md)
-- [LifecycleTransitionMatrixDocTests.cs](../../tests/Hexalith.Works.ArchitectureTests/FitnessTests/LifecycleTransitionMatrixDocTests.cs)
-- [WorkItemLifecycleTests.cs](../../tests/Hexalith.Works.UnitTests/WorkItemLifecycleTests.cs)
-- [WorkItemSuspendResumeTests.cs](../../tests/Hexalith.Works.UnitTests/WorkItemSuspendResumeTests.cs)
-- [AwaitConditionSerializationContractFlowTests.cs](../../tests/Hexalith.Works.IntegrationTests/AwaitConditionSerializationContractFlowTests.cs)
+- [WorkItemLifecycle.cs](../../../../../src/Hexalith.Works.Server/Aggregates/WorkItemLifecycle.cs)
+- [LifecycleOutcome.cs](../../../../../src/Hexalith.Works.Server/Aggregates/LifecycleOutcome.cs)
+- [WorkItemAggregate.cs](../../../../../src/Hexalith.Works.Server/Aggregates/WorkItemAggregate.cs)
+- [lifecycle-transition-matrix.md](../../../../../docs/lifecycle-transition-matrix.md)
+- [LifecycleTransitionMatrixDocTests.cs](../../../../../tests/Hexalith.Works.ArchitectureTests/FitnessTests/LifecycleTransitionMatrixDocTests.cs)
+- [WorkItemLifecycleTests.cs](../../../../../tests/Hexalith.Works.UnitTests/WorkItemLifecycleTests.cs)
+- [WorkItemSuspendResumeTests.cs](../../../../../tests/Hexalith.Works.UnitTests/WorkItemSuspendResumeTests.cs)
+- [AwaitConditionSerializationContractFlowTests.cs](../../../../../tests/Hexalith.Works.IntegrationTests/AwaitConditionSerializationContractFlowTests.cs)
 
-[Product requirements](../planning-artifacts/prds/prd-works-2026-06-14/prd.md) · [Architecture decisions](../planning-artifacts/architecture.md) · [Epic 5 acceptance criteria](../planning-artifacts/epics.md#story-52-make-the-lifecycle-authority-executable-and-singular) · [September handoff and retrospective gates](../planning-artifacts/sprint-change-proposal-2026-09-14.md)
+[Product requirements](../../../prd-works-2026-06-14/prd-works-2026-06-14.md) · [Architecture decisions](../../../architecture-works/architecture-works.md) · [Epic 5 acceptance criteria](../../../archive-v6/epics.md#story-52-make-the-lifecycle-authority-executable-and-singular) · [September handoff and retrospective gates](../../../sprint-change-proposal-2026-09-14/sprint-change-proposal-2026-09-14.md)
 
 ## Original epic acceptance criteria
 

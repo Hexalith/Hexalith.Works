@@ -92,14 +92,14 @@ so that Works proves it can record a durable, replayable obligation without copy
 
 ### Scope Boundary
 
-Story 1.2 is the first real domain behavior slice. It creates one Work Item and replays the resulting state. It does **not** implement lifecycle transitions beyond `Created`, progress reporting, roll-up, suspend/resume, queueing, claim, assignment behavior, projection rebuild, reactor runtime, timers, UI, MCP, routing, LLM, cost, email, or security hardening. Those are later stories. [Source: _bmad-output/planning-artifacts/epics.md#Story 1.2: Create a Tenant-Scoped Work Item; _bmad-output/planning-artifacts/architecture.md#Requirements to Structure Mapping]
+Story 1.2 is the first real domain behavior slice. It creates one Work Item and replays the resulting state. It does **not** implement lifecycle transitions beyond `Created`, progress reporting, roll-up, suspend/resume, queueing, claim, assignment behavior, projection rebuild, reactor runtime, timers, UI, MCP, routing, LLM, cost, email, or security hardening. Those are later stories. [Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 1.2: Create a Tenant-Scoped Work Item; _bmad-output/initiative-works/architecture-works/architecture-works.md#Requirements to Structure Mapping]
 
 ### Required Domain Model Shape
 
-- Domain name for EventStore identity is `work`; canonical identity is `{tenant}:work:{workItemId}`. Use `Hexalith.EventStore.Contracts.Identity.AggregateIdentity` for tests rather than inventing string parsing. [Source: _bmad-output/planning-artifacts/epics.md#FR-1; Hexalith.EventStore/src/Hexalith.EventStore.Contracts/Identity/AggregateIdentity.cs]
-- `CreateWorkItem` must take the ID from the edge. The aggregate must never generate IDs. Use supplied `TenantId` and `WorkItemId` values only. [Source: _bmad-output/planning-artifacts/architecture.md#Data Architecture]
-- `WorkItemCreated` is a domain payload, not an EventStore envelope. It must not carry `MessageId`, `CorrelationId`, `CausationId`, `UserId`, EventStore metadata, persisted CloudEvent fields, or generated ID implementation details. [Source: _bmad-output/planning-artifacts/architecture.md#Format Patterns; Hexalith.EventStore/src/Hexalith.EventStore.Contracts/Commands/CommandEnvelope.cs]
-- Architecture requires every Works domain event payload to carry `(AggregateId, Sequence)`. For this first create event, use `AggregateId = workItemId` and `Sequence = 1` when prior state is `null`; later stories can increment from state. [Source: _bmad-output/planning-artifacts/epics.md#Additional Requirements; Hexalith.EventStore/src/Hexalith.EventStore.Client/Aggregates/AggregateReplayer.cs]
+- Domain name for EventStore identity is `work`; canonical identity is `{tenant}:work:{workItemId}`. Use `Hexalith.EventStore.Contracts.Identity.AggregateIdentity` for tests rather than inventing string parsing. [Source: _bmad-output/initiative-works/archive-v6/epics.md#FR-1; Hexalith.EventStore/src/Hexalith.EventStore.Contracts/Identity/AggregateIdentity.cs]
+- `CreateWorkItem` must take the ID from the edge. The aggregate must never generate IDs. Use supplied `TenantId` and `WorkItemId` values only. [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Data Architecture]
+- `WorkItemCreated` is a domain payload, not an EventStore envelope. It must not carry `MessageId`, `CorrelationId`, `CausationId`, `UserId`, EventStore metadata, persisted CloudEvent fields, or generated ID implementation details. [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Format Patterns; Hexalith.EventStore/src/Hexalith.EventStore.Contracts/Commands/CommandEnvelope.cs]
+- Architecture requires every Works domain event payload to carry `(AggregateId, Sequence)`. For this first create event, use `AggregateId = workItemId` and `Sequence = 1` when prior state is `null`; later stories can increment from state. [Source: _bmad-output/initiative-works/archive-v6/epics.md#Additional Requirements; Hexalith.EventStore/src/Hexalith.EventStore.Client/Aggregates/AggregateReplayer.cs]
 - Rejection payloads implement `IRejectionEvent`; success payloads implement `IEventPayload`. `DomainResult` enforces that success and rejection payloads cannot be mixed. [Source: Hexalith.EventStore/src/Hexalith.EventStore.Contracts/Events/IEventPayload.cs; Hexalith.EventStore/src/Hexalith.EventStore.Contracts/Events/IRejectionEvent.cs; Hexalith.EventStore/src/Hexalith.EventStore.Contracts/Results/DomainResult.cs]
 
 ### Suggested File Layout
@@ -148,7 +148,7 @@ This list is intentionally contract-heavy because Story 1.2 must carry optional 
 
 ### EventStore.Client Decision
 
-Story 1.1 found that `EventStoreAggregate<TState>` lives in `Hexalith.EventStore.Client`, and that project carries a direct `Dapr.Client` package reference. Referencing it from `Hexalith.Works.Server` would make the kernel's "no Dapr type" fitness signal incomplete because the existing test only scans direct project text. [Source: _bmad-output/implementation-artifacts/1-1-set-up-initial-project-from-starter-template.md#Kernel-purity vs EventStore.Client]
+Story 1.1 found that `EventStoreAggregate<TState>` lives in `Hexalith.EventStore.Client`, and that project carries a direct `Dapr.Client` package reference. Referencing it from `Hexalith.Works.Server` would make the kernel's "no Dapr type" fitness signal incomplete because the existing test only scans direct project text. [Source: _bmad-output/initiative-works/tickets/epic-create-and-integrate-a-tenant-safe-work-kernel/tickets/story-set-up-initial-project-from-starter-template-plan.md#Kernel-purity vs EventStore.Client]
 
 For Story 1.2, the safest approach is a pure aggregate class with static `Handle`/state `Apply` methods tested directly. The EventStore command processor integration can be introduced in the command-pipeline/Aspire story after the team decides whether `EventStore.Client` is an accepted kernel exception or whether an adapter seam should own it.
 
@@ -156,12 +156,12 @@ For Story 1.2, the safest approach is a pure aggregate class with static `Handle
 
 - Use xUnit v3 and Shouldly. Do not use raw `Assert.*`, Moq, or FluentAssertions. [Source: Hexalith.EventStore/_bmad-output/project-context.md#Testing Rules; Hexalith.Parties/_bmad-output/project-context.md#Testing Rules]
 - Run test projects individually. Use `.slnx` for restore/build only. [Source: Hexalith.EventStore/_bmad-output/project-context.md#Testing Rules]
-- Keep Tier-1 tests pure: no Dapr, Aspire, containers, network, file I/O, or sleeps. [Source: _bmad-output/planning-artifacts/architecture.md#Implementation Patterns & Consistency Rules]
+- Keep Tier-1 tests pure: no Dapr, Aspire, containers, network, file I/O, or sleeps. [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Implementation Patterns & Consistency Rules]
 - Because the repo has `TreatWarningsAsErrors=true`, analyzer warnings are build failures. Use `ArgumentNullException.ThrowIfNull` and `ArgumentException.ThrowIfNullOrWhiteSpace` patterns where appropriate. [Source: Hexalith.EventStore/_bmad-output/project-context.md#C# Language-Specific Rules]
 
 ### Latest Technical Notes
 
-- Local version pins remain authoritative for this story: .NET SDK `10.0.301`, Dapr packages `1.18.2`, Aspire `13.4.3`, xUnit v3 `3.2.2`, central package management. Do not upgrade as part of Story 1.2. [Source: _bmad-output/planning-artifacts/architecture.md#Starter Template Evaluation; Directory.Packages.props]
+- Local version pins remain authoritative for this story: .NET SDK `10.0.301`, Dapr packages `1.18.2`, Aspire `13.4.3`, xUnit v3 `3.2.2`, central package management. Do not upgrade as part of Story 1.2. [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Starter Template Evaluation; Directory.Packages.props]
 - Microsoft documents `global.json` as the SDK selection mechanism and `rollForward` as the allowed fallback policy; this reinforces keeping the existing pinned `global.json` instead of changing SDK selection in this story. [Source: https://learn.microsoft.com/en-us/dotnet/core/tools/global-json]
 - Dapr v1.18 docs identify reminders as Scheduler-persisted and distinct from non-persisted timers. That matters later for suspend/resume; Story 1.2 must not add timer/reminder behavior. [Source: https://docs.dapr.io/developing-applications/building-blocks/actors/actors-timers-reminders/]
 - xUnit.net v3 docs describe Microsoft Testing Platform support for `dotnet test`; this matches the existing .NET 10/MTP setup. Keep the current test package style. [Source: https://xunit.net/docs/getting-started/v3/getting-started]
@@ -182,13 +182,13 @@ Recent implementation commit `37b65f5 feat(story-1.1): Set up initial project fr
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 1.2: Create a Tenant-Scoped Work Item] - story statement and acceptance criteria.
-- [Source: _bmad-output/planning-artifacts/epics.md#Functional Requirements] - FR-1, FR-2, FR-21, FR-22 tenant-scoped create/reference rules.
-- [Source: _bmad-output/planning-artifacts/epics.md#Additional Requirements] - AR-3, AR-4, AR-20, AR-21, AR-22.
-- [Source: _bmad-output/planning-artifacts/architecture.md#Data Architecture] - aggregate ID at edge, payload sequence, event-sourcing constraints.
-- [Source: _bmad-output/planning-artifacts/architecture.md#Format Patterns] - raw-act payloads, no mixed success/rejection, additive serialization.
-- [Source: _bmad-output/planning-artifacts/architecture.md#Project Structure & Boundaries] - target source/test layout and kernel/adapter boundary.
-- [Source: _bmad-output/implementation-artifacts/1-1-set-up-initial-project-from-starter-template.md#Kernel-purity vs EventStore.Client] - deferred purity decision for this story.
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 1.2: Create a Tenant-Scoped Work Item] - story statement and acceptance criteria.
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#Functional Requirements] - FR-1, FR-2, FR-21, FR-22 tenant-scoped create/reference rules.
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#Additional Requirements] - AR-3, AR-4, AR-20, AR-21, AR-22.
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Data Architecture] - aggregate ID at edge, payload sequence, event-sourcing constraints.
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Format Patterns] - raw-act payloads, no mixed success/rejection, additive serialization.
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Project Structure & Boundaries] - target source/test layout and kernel/adapter boundary.
+- [Source: _bmad-output/initiative-works/tickets/epic-create-and-integrate-a-tenant-safe-work-kernel/tickets/story-set-up-initial-project-from-starter-template-plan.md#Kernel-purity vs EventStore.Client] - deferred purity decision for this story.
 - [Source: docs/eventstore-api-surface-constraints.md] - live EventStore API constraints recorded by Story 1.1.
 - [Source: Hexalith.EventStore/src/Hexalith.EventStore.Contracts/Identity/AggregateIdentity.cs] - canonical identity validation and formatting.
 - [Source: Hexalith.EventStore/src/Hexalith.EventStore.Contracts/Results/DomainResult.cs] - success/rejection/no-op invariants.
@@ -220,9 +220,9 @@ GPT-5 Codex
 
 ### File List
 
-- `_bmad-output/implementation-artifacts/1-2-create-a-tenant-scoped-work-item.md`
-- `_bmad-output/implementation-artifacts/sprint-status.yaml`
-- `_bmad-output/implementation-artifacts/tests/test-summary.md`
+- `_bmad-output/initiative-works/tickets/epic-create-and-integrate-a-tenant-safe-work-kernel/tickets/story-create-a-tenant-scoped-work-item-plan.md`
+- `_bmad-output/initiative-works/archive-v6/sprint-status.yaml`
+- `_bmad-output/initiative-works/tests/test-summary.md`
 - `src/Hexalith.Works.Contracts/Commands/CreateWorkItem.cs`
 - `src/Hexalith.Works.Contracts/Events/WorkItemCreated.cs`
 - `src/Hexalith.Works.Contracts/Events/Rejections/WorkItemCannotBeCreatedWithoutObligation.cs`

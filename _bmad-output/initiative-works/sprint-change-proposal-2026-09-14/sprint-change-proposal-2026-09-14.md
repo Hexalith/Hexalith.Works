@@ -1,3 +1,9 @@
+---
+type: "sprint-change-proposal"
+title: "Sprint Change Proposal — Restore Implementation Readiness and Story Provenance (2026-09-14)"
+created: "2026-09-14"
+---
+
 # Sprint Change Proposal — Restore Implementation Readiness and Story Provenance (2026-09-14)
 
 **Project:** works
@@ -5,8 +11,8 @@
 **Workflow:** `bmad-correct-course`
 **Mode:** Batch
 **Status:** Approved for implementation
-**Primary evidence:** `_bmad-output/planning-artifacts/implementation-readiness.md`
-**Carries forward:** approved `_bmad-output/planning-artifacts/sprint-change-proposal-2026-09-13.md`
+**Primary evidence:** `_bmad-output/initiative-works/implementation-readiness/implementation-readiness.md`
+**Carries forward:** approved `_bmad-output/initiative-works/sprint-change-proposal-2026-09-13/sprint-change-proposal-2026-09-13.md`
 
 ## 1. Issue Summary
 
@@ -17,7 +23,7 @@ overrun-preserving re-estimation rule still conflicts with architecture and rewr
 
 The readiness report records four findings:
 
-1. **IR-01 — historical and forward story identities conflict.** Current `epics.md` assigns new scopes,
+1. **IR-01 — historical and forward story identities conflict.** Current `../archive-v6/epics.md` assigns new scopes,
    titles, and acceptance criteria to historical `1.x` and `2.x` identities that already identify five
    delivered stories in each epic.
 2. **IR-02 — re-estimation semantics conflict.** PRD FR-8/FR-9 and UX preserve cumulative `Done` and
@@ -30,7 +36,7 @@ The readiness report records four findings:
    4,000-character Obligation bound also has no implementation story.
 
 The required all-epic review found the same identity-collision class beyond the four recorded findings:
-current `epics.md` reuses historical `3.x` and `4.x` identities for different target decompositions.
+current `../archive-v6/epics.md` reuses historical `3.x` and `4.x` identities for different target decompositions.
 Sprint status and durable artifacts track six historical Epic 3 stories and nine historical Epic 4
 stories, while the current planning document defines ten different stories in each range. Leaving those
 collisions in place would make a later readiness PASS nondeterministic even after IR-01–IR-04 were fixed.
@@ -115,7 +121,7 @@ dependency review, validated story artifact, and traceability to the aligned PRD
 
 | Artifact | Conflict | Required change |
 | --- | --- | --- |
-| `epics.md` | Historical and forward decompositions share IDs across Epics 1–4 | Restore historical maps; relabel current rewritten bodies as non-executable candidates; add Epic 5 |
+| `../archive-v6/epics.md` | Historical and forward decompositions share IDs across Epics 1–4 | Restore historical maps; relabel current rewritten bodies as non-executable candidates; add Epic 5 |
 | PRD FR-2 | 4,000-character Obligation bound is target behavior without an executable story | Keep the bound and map it to Story 5.5; clarify delivered-versus-target provenance |
 | PRD FR-8/FR-9 | Product rule is correct but still contradicted downstream | Add an explicit normative statement that ReEstimate never changes cumulative `Done` |
 | Architecture AD-17 | Clamps `Done` and bounds correction to `0..Estimated` | Preserve `Done`, clamp only Remaining, permit visible overrun, and require replay/rebuild proof |
@@ -187,7 +193,7 @@ reader-first rollout, and atomic tracker generation are the principal controls.
 
 ### 4.1 Epics — separate delivered history from forward targets
 
-**File:** `_bmad-output/planning-artifacts/epics.md`
+**File:** `_bmad-output/initiative-works/archive-v6/epics.md`
 
 **OLD:**
 
@@ -216,7 +222,7 @@ the change is identity quarantine and traceability, not deletion.
 
 ### 4.2 PRD — bind provenance, overrun, and Obligation delivery
 
-**File:** `_bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md`
+**File:** `_bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md`
 
 **OLD:**
 
@@ -243,7 +249,7 @@ amendment history only when approved and applied.
 
 ### 4.3 Architecture — align numeric authority and migration gates
 
-**File:** `_bmad-output/planning-artifacts/architecture.md`
+**File:** `_bmad-output/initiative-works/architecture-works/architecture-works.md`
 
 **OLD (AD-17):**
 
@@ -328,7 +334,7 @@ before unattended implementation resumes. Epic 1 item 4 gates any new correction
 
 ### 4.5 UX — refresh authority only
 
-**Files:** `_bmad-output/planning-artifacts/ux-designs/ux-works-2026-06-14/DESIGN.md` and
+**Files:** `_bmad-output/initiative-works/ux-works-2026-06-14/DESIGN.md` and
 `EXPERIENCE.md`
 
 **OLD:** source precedence predates the approved re-estimation and historical/target boundary.
@@ -339,7 +345,7 @@ human-facing implementation outside v1.
 
 ### 4.6 Sprint status — update only from validated sources
 
-**File:** `_bmad-output/implementation-artifacts/sprint-status.yaml`
+**File:** `_bmad-output/initiative-works/archive-v6/sprint-status.yaml`
 
 Keep the file unchanged during this proposal workflow and during artifact reconciliation. After
 Stories 5.1–5.5 exist and validate, perform one atomic update:
@@ -374,7 +380,7 @@ Action transitions occur only with full evidence:
 
 1. Approve this consolidated proposal.
 2. Apply PRD and architecture corrections and record their provenance.
-3. Reconcile `epics.md` across Epics 1–4 and preserve the rewrite under provisional labels.
+3. Reconcile `../archive-v6/epics.md` across Epics 1–4 and preserve the rewrite under provisional labels.
 4. Create and validate Stories 5.1–5.5 with `bmad-create-epics-and-stories`.
 5. Update sprint status and eligible action-item states atomically from the reconciled sources.
 6. Resolve Epic 1 item 2 before accepting any Epic 5 story as done; resolve item 13 before unattended
@@ -453,7 +459,7 @@ Dana (QA), and Administrator.
 **Approved by:** Administrator.
 **Date:** 2026-09-14.
 **Conditions or revisions:** Execute the remediation sequence in §4.7. Keep `sprint-status.yaml`
-unchanged until `epics.md`, the PRD, architecture, and validated Story 5.1–5.5 artifacts agree; do not
+unchanged until `../archive-v6/epics.md`, the PRD, architecture, and validated Story 5.1–5.5 artifacts agree; do not
 promote provisional `F*` labels or reuse historical story identities.
 
 Approval authorizes the implementation handoff and ordered artifact corrections above. It does not

@@ -2,8 +2,8 @@
 
 > **Verdict: PASS with concerns.** All five 2026-09-05 critical findings (VAL-C01…C05) and VAL-H01 are now closed by binding AD entries with stable IDs and Binds/Prevents/Rule shape; the autofix items are substantively applied; the open-findings register is honest; the legacy-label map is complete. Three medium residuals (one stale version comment, one leftover universal-key claim, one unbound compensation path in AD-21) and three low residuals remain — none reopens a gate critical.
 
-Target: [`architecture.md`](../../../architecture.md) (1149 lines, updated 2026-09-06).
-Baseline gate: [`ARCHITECTURE-VALIDATION.md`](../../../architecture-validation-2026-09-05/ARCHITECTURE-VALIDATION.md) (FAIL, 5 critical).
+Target: [`../../architecture-works/architecture-works.md`](../../architecture-works/architecture-works.md) (1149 lines, updated 2026-09-06).
+Baseline gate: [`ARCHITECTURE-VALIDATION.md`](../../architecture-validation-2026-09-05/architecture-validation-2026-09-05.md) (FAIL, 5 critical).
 Source not modified by this review.
 
 ---
@@ -84,22 +84,22 @@ No contradiction found.
 ## Findings
 
 ### F1 — MEDIUM — Stale SDK version asserted in the current-target directory tree
-`architecture.md:849` — `├── global.json  # SDK 10.0.301, rollForward latestPatch, MTP runner`. The Project Structure section is presented as the current target (not a historical snapshot), so this comment violates AD-19's own rule ("this document never states a version as 'current'", :215–216) and is precisely the VAL-H05 defect class. Fix: drop the number ("SDK pinned per AD-19").
+`../../architecture-works/architecture-works.md:849` — `├── global.json  # SDK 10.0.301, rollForward latestPatch, MTP runner`. The Project Structure section is presented as the current target (not a historical snapshot), so this comment violates AD-19's own rule ("this document never states a version as 'current'", :215–216) and is precisely the VAL-H05 defect class. Fix: drop the number ("SDK pinned per AD-19").
 
 ### F2 — MEDIUM — Retired universal key-derivation claim survives in Data boundaries
-`architecture.md:938` — "event streams + state keys + projection keys all under `{tenant}:work:{id}`" restates the universal derivation the same document explicitly retires (:711–714: "The **universal-derivation claim is retired**… generation-based projection keys, hashed reminder identities…") and that the open register keeps open as VAL-H09 (:402). The register-wins clause contains it, but a builder reading only §Architectural Boundaries would re-adopt the retired rule. Fix: reword to canonical logical identity + pointer to VAL-H09.
+`../../architecture-works/architecture-works.md:938` — "event streams + state keys + projection keys all under `{tenant}:work:{id}`" restates the universal derivation the same document explicitly retires (:711–714: "The **universal-derivation claim is retired**… generation-based projection keys, hashed reminder identities…") and that the open register keeps open as VAL-H09 (:402). The register-wins clause contains it, but a builder reading only §Architectural Boundaries would re-adopt the retired rule. Fix: reword to canonical logical identity + pointer to VAL-H09.
 
 ### F3 — MEDIUM — AD-21 reserve-then-reject compensation path unbound
 `architecture.md:269–271, 280–283`. The protocol is reserve edge in the registry, then reactor drives `SpawnChild` on the parent — but the behavior when the parent subsequently domain-rejects `SpawnChild` (e.g., terminal parent) is not bound: no edge-release/compensating event is specified, only the generic "registry authoritative + suppress until audited operator repair" branch. As written, every ordinary parent-side rejection becomes an operator-repair event. A one-line rule (mechanical release of a reserved edge on parent rejection, or parent-state revalidated in the registry `Handle`) closes it. Does not reopen VAL-C02 — single-parent/acyclicity/serialization are sound — but the partial-failure path will diverge across implementers.
 
 ### F4 — LOW — ETag-primary shorthand survives in three late-document summaries
-`architecture.md:999` ("ETag-backed optimistic concurrency"), `:1026` ("concurrency (ETag-backed atomic save, single-claim-wins)"), `:1073` ("resolved: single-aggregate under ETag-backed optimistic concurrency"). Each omits the turn-lock-primary framing AD-08 binds (:100–105). The register wins, but these are the drift seeds VAL-M03 targeted.
+`../../architecture-works/architecture-works.md:999` ("ETag-backed optimistic concurrency"), `:1026` ("concurrency (ETag-backed atomic save, single-claim-wins)"), `:1073` ("resolved: single-aggregate under ETag-backed optimistic concurrency"). Each omits the turn-lock-primary framing AD-08 binds (:100–105). The register wins, but these are the drift seeds VAL-M03 targeted.
 
 ### F5 — LOW — Four unnamed "designated platform host" references remain
 `architecture.md:667, 725, 976, 1072`. Post-AD-20 these resolve unambiguously, but the gate's C01 complaint was exactly this phrasing; substituting "`Hexalith.Platform` (AD-20)" removes the last ambiguity for a reader landing mid-document.
 
 ### F6 — LOW — Open-findings register promises owners it does not name
-`architecture.md:393` claims "each has an owner-of-record", but the table (:396–407) has no owner column; H09/H10/H11/H12/M01 name work and revisit conditions but no accountable role, unlike the matrix-bound rows that inherit the AD-20 owner.
+`../../architecture-works/architecture-works.md:393` claims "each has an owner-of-record", but the table (:396–407) has no owner column; H09/H10/H11/H12/M01 name work and revisit conditions but no accountable role, unlike the matrix-bound rows that inherit the AD-20 owner.
 
 ---
 

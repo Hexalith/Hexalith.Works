@@ -1,5 +1,5 @@
 ---
-epic: 1
+epic: epic-create-and-integrate-a-tenant-safe-work-kernel
 date: 2026-09-13
 verdict: accepted-with-open-items
 criteria: declared
@@ -37,12 +37,12 @@ Unattributed commits inside Range A: `beba4f2` (scaffold — Story 1.1 work, sub
 
 | Evidence | Available | Source |
 |---|---|---|
-| Epic spec (as-built) | ✅ | `_bmad-output/implementation-artifacts/epic-1-context.md` |
+| Epic spec (as-built) | ✅ | `_bmad-output/initiative-works/archive-v6/epic-1-context.md` |
 | Epic spec (`epics.md`) | ⚠️ see findings | HEAD copy is an unfilled template; working tree carries an uncommitted re-decomposition |
 | Story artifacts 1.1–1.4 | ✅ | `_bmad-output/implementation-artifacts/1-{1..4}-*.md` |
 | Story artifact 1.5 | ⚠️ | `spec-1-5-...md` (stories-mode spec, not the sprint-mode story key filename) |
 | Commits / diff | ✅ | `git_evidence.py` over both ranges |
-| Sprint status | ✅ | `_bmad-output/implementation-artifacts/sprint-status.yaml` |
+| Sprint status | ✅ | `_bmad-output/initiative-works/archive-v6/sprint-status.yaml` |
 | Previous retro | n/a | Epic 1 is the first epic; epic-3 and epic-4 retros exist (run out of order) |
 | `action_items` in sprint status | ❌ absent | No `action_items:` key exists in the file at all |
 | Session logs | ⚠️ partial | `_bmad-output/story-automator/*` (Range A); `bmad-build-auto-result-1-5-*.md` (Range B, status `blocked`) |
@@ -58,13 +58,13 @@ evidence and lives under **Behavior verification** below, where its one finding 
 
 **A1 — `epics.md` has never held Epic 1's real decomposition.** The committed copy is an unfilled
 template: below `## Epic List` it contains only `## Epic {{N}}: {{epic_title_N}}` and
-`### Story {{N}}.{{M}}: {{story_title_N_M}}` placeholders (`git show HEAD:_bmad-output/planning-artifacts/epics.md`,
+`### Story {{N}}.{{M}}: {{story_title_N_M}}` placeholders (`git show HEAD:_bmad-output/initiative-works/archive-v6/epics.md`,
 lines 259/265). The working-tree copy (uncommitted, +1,857 / −280) now describes a *different* Epic 1:
 four stories — 1.1 "Integrate Through a Stable Headless Contract", 1.2 "Create and Rehydrate a
 Tenant-Scoped Work Item", 1.3 "Link a Conversation Without Owning Dialogue", 1.4 "Preserve Durable
 Contract Compatibility" (`epics.md:261,299,342,385`). As built, Epic 1 was five differently-titled
-stories (`sprint-status.yaml:49-53`; `epic-1-context.md:9-15`). The only artifact recording what Epic 1
-actually was is `epic-1-context.md`, which is a compiled context file, not the project's epic spec of
+stories (`../../archive-v6/sprint-status.yaml:49-53`; `../../archive-v6/epic-1-context.md:9-15`). The only artifact recording what Epic 1
+actually was is `../../archive-v6/epic-1-context.md`, which is a compiled context file, not the project's epic spec of
 record. — *disposition: fix now (spec reconciliation).*
 
 **A2 — The re-decomposed Epic 1 carries an acceptance criterion the shipped code does not meet.**
@@ -79,17 +79,17 @@ moving forward, not an Epic 1 regression, but it is an open and currently unstor
 Epic 1's territory. — *disposition: fix now (needs a story or an explicit deferral).*
 
 **A3 — Story 1.5 is `done` with no story artifact under its sprint key, and its build-auto result says
-`blocked`.** `sprint-status.yaml:53` reads `1-5-link-a-conversation-after-creation: done`, but no
+`blocked`.** `../../archive-v6/sprint-status.yaml:53` reads `1-5-link-a-conversation-after-creation: done`, but no
 `1-5-*.md` exists in `_bmad-output/implementation-artifacts/`. The artifacts are
-`spec-1-5-link-a-conversation-after-creation.md` (stories-mode frontmatter, `status: 'done'`,
-`baseline_commit: '33a27e2…'`) and `bmad-build-auto-result-1-5-link-a-conversation-after-creation.md`,
+`tickets/story-link-a-conversation-after-creation-plan.md` (stories-mode frontmatter, `status: 'done'`,
+`baseline_commit: '33a27e2…'`) and `../../../implementation-artifacts/bmad-build-auto-result-1-5-link-a-conversation-after-creation.md`,
 whose frontmatter reads `status: blocked` with "Blocking condition: dirty working tree…". The work did
 land (`0b38153`), so the `blocked` artifact is stale and contradicts both the spec and sprint status.
 Epic 1 is therefore a *mixed-mode* epic: four sprint-mode stories and one stories-mode spec.
 — *disposition: fix now (delete or supersede the stale result artifact).*
 
 **A4 — Story 1.5's deferred-work entries record Story 4.8's debt under Story 1.5's provenance.** All
-four entries `0b38153` added to `deferred-work.md` carry
+four entries `0b38153` added to `../../deferred-work.md` carry
 `source_spec: …/spec-1-5-link-a-conversation-after-creation.md`, yet every one describes concurrent
 Story 4.8 topology work — Dapr placement/scheduler ports, mTLS `controlPlaneTrustDomain`, and the
 scheduler's `--etcd-client-listen-address=0.0.0.0`. Their own text says "the concurrent Story 4.8".
@@ -106,10 +106,10 @@ deviation is three months old and still open.** `beba4f2` created
 its own `*.AppHost`, `*.Aspire`, or `*.ServiceDefaults` project, and must not re-implement … telemetry
 sources, health checks …"). `ServiceDefaults/Extensions.cs` implements exactly the named categories:
 `ConfigureOpenTelemetry`, `AddDefaultHealthChecks`, `MapDefaultEndpoints` (`/health`, `/alive`,
-`/ready`) at lines 36, 64, 94. The deviation was *recorded*, not drifted — `epic-1-context.md:44` says
+`/ready`) at lines 36, 64, 94. The deviation was *recorded*, not drifted — `../../archive-v6/epic-1-context.md:44` says
 "do not remove them as part of Epic 1 work — Story 4.9 owns removal", and Story 1.1's artifact opens
 with a "Superseded hosting target (approved 2026-09-05)" banner. But Story 4.9 is still `backlog`
-(`sprint-status.yaml:79`), both projects still exist, and the real runtime host now contradicts the
+(`../../archive-v6/sprint-status.yaml:79`), both projects still exist, and the real runtime host now contradicts the
 AppHost: `src/Hexalith.Works/Hexalith.Works.csproj:26-30` states a domain module must NOT fork its own
 ServiceDefaults and refuses the reference, while `src/Hexalith.Works.AppHost/Hexalith.Works.AppHost.csproj:17`
 still takes it. — *disposition: defer (owned by Story 4.9), but the age is the finding.*
@@ -119,7 +119,7 @@ revisited.** `Directory.Build.props:15` (created in `beba4f2`) disables package 
 repo-wide. Story 1.1's Review Findings patch says: "Revisit `NuGetAudit=false` … once references build
 — re-enabling audit under `TreatWarningsAsErrors=true` can turn a package advisory into a build error,
 so verify before flipping." It is still `false`, and unlike Epic 1's other deferrals it was never
-entered into the `deferred-work.md` ledger. — *disposition: fix now.*
+entered into the `../../deferred-work.md` ledger. — *disposition: fix now.*
 
 **A8 — The XML-documentation rule has no enforcement gate, and Epic 1 is where the build configuration
 was authored.** `Directory.Build.props` (created `beba4f2`) sets `TreatWarningsAsErrors=true` but never
@@ -204,7 +204,7 @@ or EventStore.Client. Central package management held (no inline `Version=` anyw
 ProjectReference-not-PackageReference rule for Hexalith libraries.
 
 **B7 (win) — Most of Epic 1's structure survived unchanged.** `Server → Contracts` only,
-`Reactor → Contracts` only, `Projections → Contracts` only, `Testing` under `tests/` referencing
+`Reactor → Contracts` only, `Projections → Contracts` only, `Testing` under `../../tests/` referencing
 Contracts, `.slnx` not `.sln`, and the forbidden-project-fragment guard (no `.UI`/`.Mcp`/portal/
 `.Security`/`.Routing`/`.Llm`/`.CostGovernance`/`.Email`/`.Channel`) are all still in force today
 (`ScaffoldGovernanceTests.cs:22-34`). What changed was additive: submodules moved under `references/`
@@ -314,7 +314,7 @@ log is the most informative evidence in this retrospective.
 "2026-06-16T13:34:20Z - Epic 1 complete: all stories done; triggering retrospective." immediately
 followed by "2026-06-16T13:39:54Z - Epic 1 retrospective skipped: retro session stayed idle/no progress
 and was cleaned up; continuing to next story." (`orchestration-1-20260615-182114.md:170-171`). Epics 3
-and 4 got theirs the next day (`epic-3-retro-2026-06-17.md`, `epic-4-retro-2026-06-17.md`); Epic 1 and
+and 4 got theirs the next day (`../epic-coordinate-durable-work-trees-and-sagas/epic-coordinate-durable-work-trees-and-sagas-retrospective.md`, `../epic-assign-discover-and-operate-work-reliably/epic-assign-discover-and-operate-work-reliably-retrospective.md`); Epic 1 and
 Epic 2 did not. This is why Epic 1's retrospective is being run three months late, and why
 `epic-1-retrospective` and `epic-2-retrospective` are still `optional` in sprint status
 (`sprint-status.yaml:54,61`). The skip was logged but never escalated — nothing downstream treated a
@@ -420,7 +420,7 @@ matters depends on Conversations' own authorization — but the decision is not 
 
 **F6 (CONFIRMED, reframed) — The repo has a mixed line-ending tree, an `.editorconfig` that 88% of files
 violate, and no `.gitattributes`.** `.editorconfig:8` mandates `end_of_line = crlf`. Measured: **34 of
-276** tracked `.cs` files under `src/` and `tests/` contain CR; the other 242 are LF. There is no
+276** tracked `.cs` files under `src/` and `../../tests/` contain CR; the other 242 are LF. There is no
 `.gitattributes` at the repository root. `EnforceCodeStyleInBuild` is currently unset, which is the only
 reason `IDE0055` + `TreatWarningsAsErrors=true` is not failing the build today.
 *(The lens reported the tree as "entirely LF"; it is not — it is mixed, which is worse.)*
@@ -501,7 +501,7 @@ PackageReference." The rewritten version at `0b38153` evaluates MSBuild properly
 
 **G2 (CONFIRMED with correction) — Story 1.5 checked off review remediations that did not exist in its
 own commit; four of them landed in Story 4.8's commit a day later.**
-`spec-1-5-link-a-conversation-after-creation.md` marks five review findings `[x]`. At `0b38153` — Story
+`tickets/story-link-a-conversation-after-creation-plan.md` marks five review findings `[x]`. At `0b38153` — Story
 1.5's own and only commit — at least four were absent: the null-correlation guard in
 `WhatsNextPayloadDescriptor`, and three `ProcessAsync` test cases (envelope-`Domain`-only mismatch,
 envelope-`TenantId`-only mismatch, and omitted `ConversationCorrelationId`).
@@ -633,7 +633,7 @@ named-pipe permissions fail here; the xUnit v3 executables are run directly):
 | UnitTests | `./tests/Hexalith.Works.UnitTests/bin/Release/net10.0/Hexalith.Works.UnitTests` | **568/568** |
 | ArchitectureTests | `./tests/Hexalith.Works.ArchitectureTests/bin/Release/net10.0/Hexalith.Works.ArchitectureTests` | **236/237 — 1 failed** |
 | PropertyTests | `./tests/Hexalith.Works.PropertyTests/bin/Release/net10.0/Hexalith.Works.PropertyTests` | **3/3** (2 × 100 FsCheck cases) |
-| IntegrationTests (deterministic) | `./tests/…/Hexalith.Works.IntegrationTests -class- "*SmokeTests"` | **328/328** |
+| IntegrationTests (deterministic) | `../../tests/…/Hexalith.Works.IntegrationTests -class- "*SmokeTests"` | **328/328** |
 
 **Epic 1's own flows, isolated:**
 
@@ -656,7 +656,7 @@ globalJson["sdk"]?["version"]  should be "10.0.400" but was "10.0.401"
 
 `global.json` was bumped to `10.0.401` by the current HEAD commit `0572f79` (2026-09-13, "fix: add UX
 validation artifacts for Works project"); `BuildConfigurationTests.cs:17` still asserts the literal
-`"10.0.400"` and was last touched 2026-09-08 (`42c4318`). `_bmad-output/implementation-artifacts/tests/test-summary.md`
+`"10.0.400"` and was last touched 2026-09-08 (`42c4318`). `_bmad-output/initiative-works/tests/test-summary.md`
 records ArchitectureTests at **237/237** as of 2026-09-08, so the regression is one commit and one day old.
 
 The test is doing exactly the job Story 1.1 built it for — catching an SDK pin changed without its guard
@@ -674,16 +674,16 @@ Epic 1. Epic 1 contributed no live-infrastructure behavior.
 exist to follow through on. Nothing was skipped here — the category is empty by definition.
 
 **But the follow-through channel itself is broken, and that is worth recording.**
-`_bmad-output/implementation-artifacts/sprint-status.yaml` is readable and parses cleanly, yet it
+`_bmad-output/initiative-works/archive-v6/sprint-status.yaml` is readable and parses cleanly, yet it
 carries **no `action_items` key at all** (`sed -n '/^action_items:/,$p'` returns nothing). This is not
 "no outstanding items" — it is "the file has never held any."
 
 Two retrospectives have already run on this project out of order — Epic 3's and Epic 4's, both on
 2026-06-17, before Epic 1's. Between them they committed to seven action items plus a carried D1–D6
 debt list, and Epic 4's retro explicitly scored Epic 3's: two `Done`, one `Partial`, and **two
-`Not addressed` / `Not done (grew)`** (`epic-4-retro-2026-06-17.md:103-108`). Every one of those items
+`Not addressed` / `Not done (grew)`** (`../epic-assign-discover-and-operate-work-reliably/epic-assign-discover-and-operate-work-reliably-retrospective.md:103-108`). Every one of those items
 and scores lives only in the prose of the two retro documents. None was ever written into
-`sprint-status.yaml`.
+`../../archive-v6/sprint-status.yaml`.
 
 Consequences, all currently true:
 
@@ -714,14 +714,14 @@ Ordered by priority.
 | 3 | **Decide one malformed-payload policy and make it uniform.** `Apply(ConversationLinked)` throws where `Apply(ReEstimated)` tolerates and the projection decoder parks — three layers, three policies. Add `JsonRequired` to `ConversationLinked.ConversationCorrelationId` so binding fails first, or make `Apply` consume-and-retain. Then add a fitness test asserting no `Apply` overload throws for any catalog payload with a null value-object member, and correct the VAL-H11 "replay/binding fails" row if it stays inaccurate. | Winston (Architect) | F3, H2 |
 | 4 | **Extend the envelope/payload identity check to all 15 command wrappers.** Verified: `WorkItemEventStoreAggregate.cs` has 15 `Handle` wrappers and exactly one references `CommandEnvelope`. Hoist `EnsureEstablishedIdentityMatches` into the shared dispatch path, decide once whether a routing mismatch is a rejection event or an infrastructure fault, unwrap `TargetInvocationException`, and fix the `Status == Unknown` early-return that lets a foreign-tenant command reach the disclosing rejection. | Charlie (Senior Dev) | F10, H1, H3 |
 | 5 | **Re-open DW-6.** It was closed 2026-09-01 on the stated condition "future key or topic adoption must define validation then." Story 1.5 made `ConversationCorrelationId` an exact-equality conflict key five days later. Normalize (trim at minimum), cap the length, and add a test that a padded retry links idempotently. | Winston (Architect) | F9 |
-| 6 | **Reconcile `epics.md` with reality, and story the 4,000-character Obligation bound.** The committed `epics.md` is an unfilled template; the uncommitted rewrite describes a four-story Epic 1 that was never built and requires an Obligation bound that exists nowhere in the code. Decide whether `epic-1-context.md` is the as-built record of Epic 1, and either story the bound or record it as deferred. | John (PM) | A1, A2 |
-| 7 | **Fix the three artifact-provenance defects.** Re-attribute Story 1.5's four `deferred-work.md` entries to Story 4.8 (their own text says so); delete or supersede `bmad-build-auto-result-1-5-*.md`, which still reads `status: blocked` for a story that shipped; and correct `spec-1-5`'s `[x]` remediations to record that they landed in `785e32a` under Story 4.8. | Amelia (Dev) | A3, A4, G2 |
-| 8 | **Repair the action-item channel.** `sprint-status.yaml` has no `action_items` key, so Epic 3's and Epic 4's committed items — two of which Epic 4 scored not-done — are invisible to tooling. Backfill them with `--add-action` and `--set-action-status`. Then transition `epic-1`, `epic-2` and `epic-3` from `in-progress` to `done`, which the file's own rule requires. | Administrator | Previous-retro follow-through, A5 |
+| 6 | **Reconcile `epics.md` with reality, and story the 4,000-character Obligation bound.** The committed `epics.md` is an unfilled template; the uncommitted rewrite describes a four-story Epic 1 that was never built and requires an Obligation bound that exists nowhere in the code. Decide whether `../../archive-v6/epic-1-context.md` is the as-built record of Epic 1, and either story the bound or record it as deferred. | John (PM) | A1, A2 |
+| 7 | **Fix the three artifact-provenance defects.** Re-attribute Story 1.5's four `../../deferred-work.md` entries to Story 4.8 (their own text says so); delete or supersede `bmad-build-auto-result-1-5-*.md`, which still reads `status: blocked` for a story that shipped; and correct `spec-1-5`'s `[x]` remediations to record that they landed in `785e32a` under Story 4.8. | Amelia (Dev) | A3, A4, G2 |
+| 8 | **Repair the action-item channel.** `../../archive-v6/sprint-status.yaml` has no `action_items` key, so Epic 3's and Epic 4's committed items — two of which Epic 4 scored not-done — are invisible to tooling. Backfill them with `--add-action` and `--set-action-status`. Then transition `epic-1`, `epic-2` and `epic-3` from `in-progress` to `done`, which the file's own rule requires. | Administrator | Previous-retro follow-through, A5 |
 | 9 | **Close three guards that assert less than they promise.** Make the `.slnx` check set-equality against the filesystem glob; extend the warnings-as-errors assertion to every `Hexalith.Works*.csproj` (Contracts already carries an invisible `<NoWarn>…;1591</NoWarn>`); add `TimeProvider` to the kernel banned-symbol list. | Dana (QA) | G3 |
 | 10 | **Replace the sibling-data denylist with a structural check.** `ShouldNotContain("displayName")` is ordinal, so `"partyDisplayName"` defeats it; the NFR-11 guard matches only `typeof(Expectation)` exactly, so a collection or wrapper slips through. Use the reflection idiom `BoundaryPortTests` already demonstrates. | Dana (QA) | G4 |
 | 11 | **Fix the build-configuration debts Epic 1 created and never revisited.** Re-enable or explicitly scope `NuGetAudit` (off in three places, alongside several preview/RC pins) with a recorded reason; set `GenerateDocumentationFile` so the XML-doc rule has a gate at all; add a `.gitattributes` and settle the line-ending policy (`.editorconfig` says CRLF; 34 of 276 `.cs` files have CR, 242 do not). | Winston (Architect) | A7, A8, F6 |
 | 12 | **Align the two boundary seams' documentation.** `IExecutorRouter` is declared abstraction-only-for-v1 and fitness-guarded; `IExpectationResolver` is described as delivered but is reachable from no command and registered in no container. Say so in `docs/boundary-decision-record.md`, or wire an `ExpectationReference` through `CreateWorkItem`. Also record why the conflict rejection returns the existing correlation to a refused caller, or drop the field. | Paige (Tech Writer) + Winston | F4, F5 |
-| 13 | **Escalate a skipped retrospective instead of logging it.** The orchestrator logged "Epic 1 retrospective skipped: retro session stayed idle" and moved on; nothing downstream treated it as actionable, and it stayed invisible for three months. Make a skipped retro a pending decision, and carry the remaining unverified lens findings into `deferred-work.md` for triage. | Administrator | D1, F10, G5 |
+| 13 | **Escalate a skipped retrospective instead of logging it.** The orchestrator logged "Epic 1 retrospective skipped: retro session stayed idle" and moved on; nothing downstream treated it as actionable, and it stayed invisible for three months. Make a skipped retro a pending decision, and carry the remaining unverified lens findings into `../../deferred-work.md` for triage. | Administrator | D1, F10, G5 |
 
 ### Note on the Phase 5 write
 
@@ -755,7 +755,7 @@ Restoring CRLF on this file is a one-line fix if the noisy diff is unwelcome.
 `done`. Nothing forces a machine **rejected**.
 
 **Criteria.** Declared, not profiled: each of the five stories carries explicit Given/When/Then
-acceptance criteria, and the epic goal is stated in `epic-1-context.md`. Story 1.4's review records a
+acceptance criteria, and the epic goal is stated in `../../archive-v6/epic-1-context.md`. Story 1.4's review records a
 per-AC verdict ("AC #1 — IMPLEMENTED" … "AC #5 — IMPLEMENTED") with green verification evidence; Story
 1.2's was "Approved after auto-fix" with six findings fixed; Story 1.3's was "All 5 ACs functionally
 met; 0 Blocker, 0 High."
@@ -800,7 +800,7 @@ open to override.
    +1,857/−280 in the working tree, describes a four-story Epic 1 that was never built, and carries at
    least one acceptance criterion the code does not meet. Until a human answers, "what Epic 1 was" has
    two contradictory answers and the acceptance judgement above rests on the as-built one
-   (`epic-1-context.md`).
+   (`../../archive-v6/epic-1-context.md`).
 2. **Is `Hexalith.Commons.UniqueIds` resolving from NuGet deliberate?** If the submodule is checked out
    only for reference and the package is the intended source, then G1 is a doc-and-test fix rather than
    a build fix, and the Story 1.1 criterion should be reworded. If it is not deliberate, the kernel is

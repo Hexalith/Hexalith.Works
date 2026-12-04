@@ -6,8 +6,8 @@ This record isolates the five newest accepted product decisions that have not ye
 
 Sources:
 
-- `M`: `_bmad-output/planning-artifacts/prds/prd-works-2026-06-14/.memlog.md`
-- `P`: `_bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md`
+- `M`: `_bmad-output/initiative-works/prd-works-2026-06-14/.memlog.md`
+- `P`: `_bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md`
 
 ## Source precedence
 

@@ -13,11 +13,11 @@ binds:
   - FR-1..FR-26
   - Works security, recovery, data-integrity, and platform-migration NFRs
 sources:
-  - _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md
-  - _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/.memlog.md
-  - _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/addendum.md
-  - _bmad-output/planning-artifacts/architecture-validation-2026-09-12/ARCHITECTURE-VALIDATION.md
-  - _bmad-output/planning-artifacts/architecture-validation-2026-11-21/ARCHITECTURE-VALIDATION.md
+  - _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md
+  - _bmad-output/initiative-works/prd-works-2026-06-14/.memlog.md
+  - _bmad-output/initiative-works/prd-works-2026-06-14/addendum.md
+  - _bmad-output/initiative-works/architecture-validation-2026-09-12/architecture-validation-2026-09-12.md
+  - _bmad-output/initiative-works/architecture-validation-2026-11-21/architecture-validation-2026-11-21.md
   - docs/platform-hosting-cutover.md
   - docs/sdk-projection-query-adoption.md
   - docs/sdk-reminder-process-adoption.md
@@ -27,6 +27,7 @@ sources:
   - references/Hexalith.AI.Tools/hexalith-llm-instructions.md
 companions:
   - architecture/architecture-works-2026-09-08/.memlog.md
+title: "Architecture Spine — Hexalith.Works"
 ---
 
 # Architecture Spine — Hexalith.Works
@@ -117,7 +118,7 @@ There is no parent spine. These repository-wide constraints are binding inputs.
   Priority, earliest Due Date (absent last), then ordinal WorkItemId. No routing score or creation
   coordinate participates. The current comparator maps a missing date to `DateOnly.MaxValue`, so
   an undated item can precede a dated one on 9999-12-31. Compare date presence before date value.
-  Prove the dated item wins at equal priority with either ordinal ID assignment. [Queue comparator](../../src/Hexalith.Works.Projections/Strategies/WhatsNextOrdering.cs)
+  Prove the dated item wins at equal priority with either ordinal ID assignment. [Queue comparator](../../../src/Hexalith.Works.Projections/Strategies/WhatsNextOrdering.cs)
 
   Authorization runs before Works reads state. The gateway supplies authenticated actor and workload
   claims. Works resolves the requested Party through the Parties client with separate service authority.
@@ -142,7 +143,7 @@ There is no parent spine. These repository-wide constraints are binding inputs.
   from one of those sources. If both are absent, the child may start unestimated and its first
   estimate must supply the Unit. A later change to the parent cannot alter the captured choice.
   The first estimate of a root establishes its Unit. Once fixed, a different Unit on an estimate,
-  report or correction rejects. Mixed-Unit trees expose per-Unit subtotals. [FR-12 truth table](prds/prd-works-2026-06-14/prd.md#fr-12-roll-up-across-heterogeneous-units-safely)
+  report or correction rejects. Mixed-Unit trees expose per-Unit subtotals. [FR-12 truth table](../prd-works-2026-06-14/prd-works-2026-06-14.md#fr-12-roll-up-across-heterogeneous-units-safely)
 
 ### AD-05 [ADOPTED] [CURRENT] — WorkItemEffort is the burn-down contract
 
@@ -272,7 +273,7 @@ There is no parent spine. These repository-wide constraints are binding inputs.
   under AD-26. Other fresh triggers and all fresh Resume commands on terminal items reject.
   Today's Resume carries tenant, item and condition. For trusted child reconciliation, the approved AD-21 target requires
   an additional target-turn check of the wait occurrence before issuing the domain Resume. The
-  public command retains its existing match and rejection rules. [Resume contract](../../src/Hexalith.Works.Contracts/Commands/ResumeWorkItem.cs)
+  public command retains its existing match and rejection rules. [Resume contract](../../../src/Hexalith.Works.Contracts/Commands/ResumeWorkItem.cs)
 
 ### AD-14 [ADOPTED] [TARGET] — At most one Executor Binding per Work Item
 
@@ -295,7 +296,7 @@ There is no parent spine. These repository-wide constraints are binding inputs.
 - **Rule:** today Works passes the authenticated query's tenant and the `works-runtime-v3` family
   in a `SharedProjectionScope`. `WorksReadModelKeys.RuntimeRollUpKey(item)` supplies the logical key
   `works-runtime-v3:rollup:<item>`. The SDK coordinator reads queue, roll-up and parking together
-  in its selected generation and derives the physical keys. [Current lookup](../../src/Hexalith.Works/Queries/GetWorkItemQueryHandler.cs) · [Key definitions](../../src/Hexalith.Works/Projections/WorksReadModelKeys.cs)
+  in its selected generation and derives the physical keys. [Current lookup](../../../src/Hexalith.Works/Queries/GetWorkItemQueryHandler.cs) · [Key definitions](../../../src/Hexalith.Works/Projections/WorksReadModelKeys.cs)
 
   The registry migration targets separate namespaces `works:v3:tenant:<base64url(UTF-8 canonical TenantId)>`
   and `works:v3:control`. Before switching formats, prove a new reader can open the existing writer's
@@ -412,7 +413,7 @@ and leaves routing unwired. The November PRD records zero enrolled Works operati
   it as `HexalithBuildsRoot`. The Works verifier selects its SDK and fleet toolchain from that linked
   catalog. Its separate Agents check materializes Platform's recorded Builds gitlink and verifies
   its catalog against the published binding. Record each input's revision and catalog digest under
-  its consumer. Exercise the two paths with different catalog pins. [Works bootstrap](../../scripts/verify-platform-parity-ci.py) · [Platform verifier](../../references/Hexalith.Platform/eng/verify_works_host.py)
+  its consumer. Exercise the two paths with different catalog pins. [Works bootstrap](../../../scripts/verify-platform-parity-ci.py) · [Platform verifier](../../../references/Hexalith.Platform/eng/verify_works_host.py)
   A Debug source pairing requires the same source revision in the reviewed manifest,
   Works gitlink and checkout, plus the matching evaluated Release version. An independently advanced
   checkout needs a fresh source review. Package-only Release and exact-source Platform parity each
@@ -443,9 +444,9 @@ and leaves routing unwired. The November PRD records zero enrolled Works operati
 | R10 | Platform security policy | mTLS, origin refusals and production admission controls |
 | R11 | SDK gateway and Works delegated effects | Target receipt replay and identity conflicts |
 
-The refreshed Platform Development preview requires an owner-provisioned `Platform:Works:DevelopmentCatalogProfile`. When receipts are retained, restore the exact private profile, digest key ring, SDK catalogue custody and matching Redis/Scheduler fleet together. [Development profile](../../references/Hexalith.Platform/docs/works-development-catalog-profile.md)
+The refreshed Platform Development preview requires an owner-provisioned `Platform:Works:DevelopmentCatalogProfile`. When receipts are retained, restore the exact private profile, digest key ring, SDK catalogue custody and matching Redis/Scheduler fleet together. [Development profile](../../../references/Hexalith.Platform/docs/works-development-catalog-profile.md)
 
-The October cutover established this boundary with a passing 11-row, 44-proof packet and fleet restore on EventStore 3.126.0. The archived topology serves rollback qualification. The Platform preview refuses production admission. Historical proofs, the local identity preflight and the current CI result have distinct scopes. See [the cutover record](../../docs/platform-hosting-cutover.md).
+The October cutover established this boundary with a passing 11-row, 44-proof packet and fleet restore on EventStore 3.126.0. The archived topology serves rollback qualification. The Platform preview refuses production admission. Historical proofs, the local identity preflight and the current CI result have distinct scopes. See [the cutover record](../../../docs/platform-hosting-cutover.md).
 
 ### AD-21 [TARGET] [ASSUMPTION] — The Work-Tree Registry is the sole topology authority
 
@@ -741,11 +742,11 @@ host and its release evidence own the deployed runtime versions.
 Works records Builds 6.4.4 (`fe68718b`), selecting EventStore 5.4.0 and Dapr runtime 1.19.1.
 The local Builds checkout (`e1380b81`) selects EventStore 5.4.0 and Dapr runtime 1.19.2 for Works.
 Platform `abb62da8` binds the Agents check to `fe68718b`. Dapr CLI is 1.19.1 in both catalogs.
-These values describe inputs. The parity bootstrap stopped before launch. [Platform producer verification](../../references/Hexalith.Platform/eng/bound_builds.py) · [Reviewed source pairs](../../tools/source-debug-dependencies.json)
+These values describe inputs. The parity bootstrap stopped before launch. [Platform producer verification](../../../references/Hexalith.Platform/eng/bound_builds.py) · [Reviewed source pairs](../../../tools/source-debug-dependencies.json)
 
 ## Structural Seed
 
-The Works solution contains four pure kernel libraries under `src/` (Contracts, Server, Projections and Reactor), the `Hexalith.Works` domain-service executable and the infrastructure-free `Hexalith.Works.Testing` package under `tests/`. Unit, property, integration and architecture tests exercise these boundaries. The sample host is a consumer. The Work-Tree Registry in AD-21 is proposed. [Solution inventory](../../Hexalith.Works.slnx)
+The Works solution contains four pure kernel libraries under `src/` (Contracts, Server, Projections and Reactor), the `Hexalith.Works` domain-service executable and the infrastructure-free `Hexalith.Works.Testing` package under `tests/`. Unit, property, integration and architecture tests exercise these boundaries. The sample host is a consumer. The Work-Tree Registry in AD-21 is proposed. [Solution inventory](../../../Hexalith.Works.slnx)
 
 ## Capability → Architecture Map
 
@@ -775,7 +776,7 @@ Readiness is conditional. Each gate applies to the source, package and environme
 | Lifecycle and schema | Update the transition matrix, catalog, validators, folds, golden corpus and affected tests together. Cover handoff, correction/reopen, child-before-wait, termination after reopen and active-item detail authorization. Apply AD-29 to new wire fields and G5 to mixed-version readers. |
 | Capacity and recovery budgets (G8) | Product and Architecture bind an environment, realistic history sizes, latency percentiles, measurement window and failure policy. Exercise journal capacity and recovery at that load. |
 
-The PRD's G1–G8 exit criteria apply separately. G4 requires authorization and audit for the tenant control index. G6 requires approved retention and a restore drill. G7 requires verified identity and trusted ingress. G2 requires a successful production-policy reminder test. [Product gates](prds/prd-works-2026-06-14/prd.md#101-v1-dependency-and-exit-gates)
+The PRD's G1–G8 exit criteria apply separately. G4 requires authorization and audit for the tenant control index. G6 requires approved retention and a restore drill. G7 requires verified identity and trusted ingress. G2 requires a successful production-policy reminder test. [Product gates](../prd-works-2026-06-14/prd-works-2026-06-14.md#101-v1-dependency-and-exit-gates)
 
 ## Deferred
 

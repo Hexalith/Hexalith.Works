@@ -156,7 +156,7 @@ so that system agents and people can pull from the same backlog without double o
     owns the **concurrency mechanism**, ~L36) and the Theme-4 line (routing/eligibility deferred, ~L77–78) with
     a one-line 4.3 note: single-claim-wins is the kernel lifecycle + substrate expected-version composition;
     Works adds no claim-eligibility/routing type in v1.
-  - [x] `_bmad-output/implementation-artifacts/tests/test-summary.md` — add a Story 4.3 section (verification
+  - [x] `_bmad-output/initiative-works/tests/test-summary.md` — add a Story 4.3 section (verification
     commands, before/after counts, files changed, gaps closed, not-applicable runtime/UI surfaces), mirroring
     the Story 4.2 entry structure.
 
@@ -187,11 +187,11 @@ authoritative queue aggregate). The claim transition and rejection were **alread
 (`ClaimWorkItem`/`WorkItemClaimed`, `WorkItemTransitionRejected`, the pure `WorkItemLifecycle.Decide` table) and
 proved uniform across executor kinds in Story 4.1. The **expected-version optimistic concurrency mechanism is
 owned by `Hexalith.EventStore`** (the `AggregateActor` → `EventPersister` → ETag `SaveStateAsync` pipeline), not
-by Works. **Do not re-build or re-shape any of that.** [Source: _bmad-output/planning-artifacts/epics.md#Story
-4.3: Claim Queued Work with Single-Claim-Wins; _bmad-output/planning-artifacts/architecture.md#API &
+by Works. **Do not re-build or re-shape any of that.** [Source: _bmad-output/initiative-works/archive-v6/epics.md#Story
+4.3: Claim Queued Work with Single-Claim-Wins; _bmad-output/initiative-works/architecture-works/architecture-works.md#API &
 Communication Patterns (B1); #Architectural Risk & Assumption Stress-Test (invariant 2; RR-3);
-_bmad-output/implementation-artifacts/2-1-define-the-lifecycle-state-machine.md;
-_bmad-output/implementation-artifacts/4-1-bind-work-to-a-uniform-party-executor.md]
+_bmad-output/initiative-works/tickets/epic-advance-work-through-a-trustworthy-lifecycle/tickets/story-define-the-lifecycle-state-machine-plan.md;
+_bmad-output/initiative-works/tickets/epic-assign-discover-and-operate-work-reliably/tickets/story-bind-work-to-a-uniform-party-executor-plan.md]
 
 **In scope:** reconcile the claim + substrate-concurrency surface; a **deterministic** single-claim-wins test
 (two claims at the same expected version → one `WorkItemClaimed`, loser → `WorkItemTransitionRejected(InProgress,
@@ -207,7 +207,7 @@ reminder/reactor recovery (Story 4.6); production UI, MCP/chatbot/
 email adapters, executor routing, eligibility filtering, escalation ladders, `AuthorityLevel` enforcement, signed
 links, security hardening, LLM/NL parsing, cost governance. **Do not add a `ClaimRejected` or `ConcurrencyRejected`
 type** (DC1). v1 claim is unconditional — any tenant Executor may claim a queued item; eligibility is a Theme-4
-routing concern. [Source: _bmad-output/planning-artifacts/architecture.md#API & Communication Patterns (B1, B2,
+routing concern. [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#API & Communication Patterns (B1, B2,
 Ports); #6.x Out of Scope; docs/boundary-decision-record.md (EventStore owns concurrency; Theme 4 owns
 claim/queue eligibility)]
 
@@ -238,7 +238,7 @@ now-`InProgress` state → `Handle` returns `WorkItemTransitionRejected(InProgre
 `IRejectionEvent`**. Exactly one `WorkItemClaimed`; the loser gets a domain rejection. This is what the
 **deterministic** Task 2 test reproduces at the domain level (no threads) — faithful to RR-3 ("same expected
 version → one commits, loser gets observable rejection event; not a thread-race"). [Source:
-_bmad-output/planning-artifacts/architecture.md#Pattern Examples ("Claim race: both append at expected version N →
+_bmad-output/initiative-works/architecture-works/architecture-works.md#Pattern Examples ("Claim race: both append at expected version N →
 one commits, the other emits ClaimRejected"); #Architectural Risk & Assumption Stress-Test (RR-3, invariant 2)]
 
 ### Design Decisions and Guardrails
@@ -252,17 +252,17 @@ one commits, the other emits ClaimRejected"); #Architectural Risk & Assumption S
   grow the **frozen catalog beyond 36** (SM-C1 "don't grow the kernel"), force golden-corpus additions, and add
   vocabulary no v1 behavior branches on (SM-C2). A future theme that must distinguish "lost a race" from "never
   claimable" can add `ConcurrencyRejected` **additively** then (no `V2`). [Source:
-  _bmad-output/planning-artifacts/architecture.md#Data Model & Schema (Events catalog, e.g. list); #Counter-metrics
-  SM-C1/SM-C2; _bmad-output/planning-artifacts/ux-designs/ux-works-2026-06-14/EXPERIENCE.md (voice/microcopy)]
+  _bmad-output/initiative-works/architecture-works/architecture-works.md#Data Model & Schema (Events catalog, e.g. list); #Counter-metrics
+  SM-C1/SM-C2; _bmad-output/initiative-works/ux-works-2026-06-14/EXPERIENCE.md (voice/microcopy)]
 - **DC2 — Retry-exhaustion is an infrastructure failure, not a domain rejection.** If the substrate's
   conflict-retry budget exhausts under hot contention, it returns a failed `CommandProcessingResult` with
   `ConcurrencyConflict`; it is not a domain rejection and is not dead-lettered. The deterministic Task 2 test
   models the domain outcome. A 2026-08-28 post-story correction adds real in-process `AggregateActor` and
   `EventPersister` coverage in `WorkItemClaimPersistenceConflictTests`; this remains distinct from live provider
   ETag coverage, and Story 4.5 did not issue competing claims. [Source:
-  _bmad-output/planning-artifacts/architecture.md#Core Principles (event-sourcing invariants: rejections are
+  _bmad-output/initiative-works/architecture-works/architecture-works.md#Core Principles (event-sourcing invariants: rejections are
   events, infra failures are exceptions/dead-letter); Hexalith.EventStore/src/Hexalith.EventStore.Server/Actors/
-  AggregateActor.cs (retry/exhaustion); _bmad-output/planning-artifacts/epics.md#Story 4.5]
+  AggregateActor.cs (retry/exhaustion); _bmad-output/initiative-works/archive-v6/epics.md#Story 4.5]
 - **DC3 — No new production code is expected in the Works kernel** (mirroring Story 4.2). The claim transition,
   the rejection, and the substrate concurrency mechanism all already exist; 4.3 *proves and guards* them. Run
   Task 1 reconciliation first and only then confirm "no production change". If reconciliation surfaces a genuine
@@ -271,8 +271,8 @@ one commits, the other emits ClaimRejected"); #Architectural Risk & Assumption S
   only `TenantId`/`WorkItemId`/`Binding` and the lifecycle cell. No eligibility filter, routing score, escalation
   ladder, authority gate, or AI decision record. `IExecutorRouter` stays an abstraction with no wired impl;
   `AuthorityLevel` stays carried-not-enforced. The Task 4 fitness test makes a regression here a build break.
-  [Source: _bmad-output/planning-artifacts/epics.md#Story 4.3 (AC #4); architecture.md#Ports;
-  _bmad-output/implementation-artifacts/4-1-bind-work-to-a-uniform-party-executor.md (carried-not-enforced
+  [Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 4.3 (AC #4); architecture.md#Ports;
+  _bmad-output/initiative-works/tickets/epic-assign-discover-and-operate-work-reliably/tickets/story-bind-work-to-a-uniform-party-executor-plan.md (carried-not-enforced
   AuthorityLevel)]
 - **DC5 — Duplicate-claim idempotency lives in the substrate, not the kernel.** Re-delivery of the *same* claim
   command is deduped by the actor's CausationId/offset idempotency (NFR-9/AR-11). At the domain level, a second
@@ -362,7 +362,7 @@ All paths under the `Hexalith.Works` root unless noted; line numbers are approxi
 - Evolve serialization additively only: every event/command is `[PolymorphicSerialization] sealed partial record`,
   file-scoped namespace; **no `V2` types**; the v1 catalog stays **36** and the golden corpus stays byte-compatible.
   Events carry `(AggregateId, Sequence)`; rejection events carry context, no sequence. [Source:
-  architecture.md#Format Patterns / Serialization; _bmad-output/implementation-artifacts/tests/test-summary.md]
+  architecture.md#Format Patterns / Serialization; _bmad-output/initiative-works/tests/test-summary.md]
 - Tests: xUnit v3 + Shouldly (no raw `Assert.*`, no FluentAssertions; NSubstitute only where a double is genuinely
   needed — none expected here); Tier-1 pure (no Dapr/Aspire/network/containers/sleeps/threads). Concurrency proof
   is **deterministic** (RR-3), reusing `WorkItemStateBuilder` and the Story 4.1 binding fixtures. [Source:
@@ -378,22 +378,22 @@ All paths under the `Hexalith.Works` root unless noted; line numbers are approxi
   cells, the `WorkItemClaimed` event, the `WorkItemTransitionRejected` rejection, and the matrix doc. Single-claim
   -wins was explicitly left to 4.3 (matrix note). Do not redefine transitions locally; if a cell ever changes,
   change `WorkItemLifecycle.cs` and the doc together. [Source:
-  _bmad-output/implementation-artifacts/2-1-define-the-lifecycle-state-machine.md]
+  _bmad-output/initiative-works/tickets/epic-advance-work-through-a-trustworthy-lifecycle/tickets/story-define-the-lifecycle-state-machine-plan.md]
 - **Story 4.1** hardened `ExecutorBinding` (rejects `AuthorityLevel.Unknown`/undefined `Channel`; every test
   binding must pass a **valid** `AuthorityLevel`: `Read`/`Contribute`/`Coordinate`/`Administer`, or construction
   throws) and proved uniform create/assign/**claim** across the three executor kinds. Reuse those fixtures for the
   concurrency test's two distinct bindings. [Source:
-  _bmad-output/implementation-artifacts/4-1-bind-work-to-a-uniform-party-executor.md]
+  _bmad-output/initiative-works/tickets/epic-assign-discover-and-operate-work-reliably/tickets/story-bind-work-to-a-uniform-party-executor-plan.md]
 - **Story 4.2** was the analogous **no-production-code** proof/guardrail story (FR-17/FR-18 reconcile + tests +
   fitness): it added the `…CatalogStays37` fitness test to mirror, finalized matrix edge cells, and confirmed the
   claim path "models the transition only; single-claim-wins is Story 4.3." [Source:
-  _bmad-output/implementation-artifacts/4-2-assign-reassign-and-hand-off-work.md]
+  _bmad-output/initiative-works/tickets/epic-assign-discover-and-operate-work-reliably/tickets/story-assign-reassign-and-hand-off-work-plan.md]
 - **Epic 3 retrospective lessons** (carry forward): (1) first passes can pass under-cover — make an explicit QA
-  gap-filling pass and reconcile counts against `tests/test-summary.md` before review; (2) `dotnet test` is
+  gap-filling pass and reconcile counts against `../../../tests/test-summary.md` before review; (2) `dotnet test` is
   unreliable in this sandbox (named-pipe perms) — restore, Release build, then run the direct xUnit v3 binaries
   under `bin/Release/net10.0/`. (3) EventStore's own review history (CLAUDE.md) shows reviewers find ≥1 real gap
   per story — budget for review-found rework even on a "proof" story. [Source:
-  _bmad-output/implementation-artifacts/epic-3-retro-2026-06-17.md; Hexalith.EventStore/CLAUDE.md#Code Review
+  _bmad-output/initiative-works/tickets/epic-coordinate-durable-work-trees-and-sagas/epic-coordinate-durable-work-trees-and-sagas-retrospective.md; Hexalith.EventStore/CLAUDE.md#Code Review
   Process]
 
 ### Git Intelligence
@@ -427,22 +427,22 @@ it untouched (do not run recursive submodule commands).
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 4.3: Claim Queued Work with Single-Claim-Wins] — story statement and the five acceptance criteria.
-- [Source: _bmad-output/planning-artifacts/epics.md#Epic 4] — shared work execution scope; FR-17–20, 24, 25.
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-18: Push and Pull coexist] — single claim wins (one success, loser domain-rejected, serialized by optimistic concurrency); any tenant Executor may claim; eligibility deferred to Theme 4.
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#NFR-3: Concurrency] — single-writer/optimistic per item; two claims → exactly one success, rest domain-rejected; no lost updates.
-- [Source: _bmad-output/planning-artifacts/architecture.md#API & Communication Patterns (B1)] — claim is a single-aggregate operation under expected-version (ETag) concurrency; claimable pool is a read projection, not a queue aggregate; loser receives a domain rejection.
-- [Source: _bmad-output/planning-artifacts/architecture.md#Architectural Risk & Assumption Stress-Test] — invariant 2 (write-path expected-version → version-conflict loser gets observable `IRejectionEvent`); RR-3 (deterministic version-conflict test, not a thread race).
-- [Source: _bmad-output/planning-artifacts/architecture.md#Data Model & Schema] — frozen 14-event catalog; rejections implement `IRejectionEvent` (`WorkItemTransitionRejected`, *e.g.* `ClaimRejected`/`ConcurrencyRejected`).
-- [Source: _bmad-output/planning-artifacts/architecture.md#Pattern Examples] — "Claim race: both append at expected version N → one commits, the other emits ClaimRejected."
-- [Source: _bmad-output/planning-artifacts/architecture.md#AR-10 / AR-11 / NFR-9] — single-aggregate claim under expected-version; no reliance on pub/sub ordering; resume/dedup idempotency in the substrate.
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 4.3: Claim Queued Work with Single-Claim-Wins] — story statement and the five acceptance criteria.
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#Epic 4] — shared work execution scope; FR-17–20, 24, 25.
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-18: Push and Pull coexist] — single claim wins (one success, loser domain-rejected, serialized by optimistic concurrency); any tenant Executor may claim; eligibility deferred to Theme 4.
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#NFR-3: Concurrency] — single-writer/optimistic per item; two claims → exactly one success, rest domain-rejected; no lost updates.
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#API & Communication Patterns (B1)] — claim is a single-aggregate operation under expected-version (ETag) concurrency; claimable pool is a read projection, not a queue aggregate; loser receives a domain rejection.
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Architectural Risk & Assumption Stress-Test] — invariant 2 (write-path expected-version → version-conflict loser gets observable `IRejectionEvent`); RR-3 (deterministic version-conflict test, not a thread race).
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Data Model & Schema] — frozen 14-event catalog; rejections implement `IRejectionEvent` (`WorkItemTransitionRejected`, *e.g.* `ClaimRejected`/`ConcurrencyRejected`).
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Pattern Examples] — "Claim race: both append at expected version N → one commits, the other emits ClaimRejected."
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#AR-10 / AR-11 / NFR-9] — single-aggregate claim under expected-version; no reliance on pub/sub ordering; resume/dedup idempotency in the substrate.
 - [Source: docs/lifecycle-transition-matrix.md] — the single source of truth; the `Claim` cells and the "single-claim-wins is Story 4.3" note this story finalizes.
 - [Source: Hexalith.EventStore/src/Hexalith.EventStore.Server/Actors/AggregateActor.cs; Events/EventPersister.cs; Commands/ConcurrencyConflictException.cs; Configuration/CommandConcurrencyOptions.cs; Events/AggregateMetadata.cs] — the substrate's expected-version ETag append + conflict-retry pipeline that realizes single-claim-wins.
 - [Source: Hexalith.EventStore/src/Hexalith.EventStore.Contracts/Results/DomainResult.cs] — `IsSuccess`/`IsRejection`/`IsNoOp`; mixed results rejected at construction.
-- [Source: _bmad-output/implementation-artifacts/2-1-define-the-lifecycle-state-machine.md] — origin of the claim transition and the matrix.
-- [Source: _bmad-output/implementation-artifacts/4-1-bind-work-to-a-uniform-party-executor.md] — uniform `ExecutorBinding`, valid-`AuthorityLevel` requirement, claim-binding proof across kinds.
-- [Source: _bmad-output/implementation-artifacts/4-2-assign-reassign-and-hand-off-work.md] — the analogous no-production-code proof/guardrail pattern and the `…CatalogStays37` fitness test to mirror.
-- [Source: _bmad-output/implementation-artifacts/tests/test-summary.md] — authoritative baseline counts (549 green) and catalog size (36).
+- [Source: _bmad-output/initiative-works/tickets/epic-advance-work-through-a-trustworthy-lifecycle/tickets/story-define-the-lifecycle-state-machine-plan.md] — origin of the claim transition and the matrix.
+- [Source: _bmad-output/initiative-works/tickets/epic-assign-discover-and-operate-work-reliably/tickets/story-bind-work-to-a-uniform-party-executor-plan.md] — uniform `ExecutorBinding`, valid-`AuthorityLevel` requirement, claim-binding proof across kinds.
+- [Source: _bmad-output/initiative-works/tickets/epic-assign-discover-and-operate-work-reliably/tickets/story-assign-reassign-and-hand-off-work-plan.md] — the analogous no-production-code proof/guardrail pattern and the `…CatalogStays37` fitness test to mirror.
+- [Source: _bmad-output/initiative-works/tests/test-summary.md] — authoritative baseline counts (549 green) and catalog size (36).
 - [Source: Hexalith.Projects/_bmad-output/project-context.md#Critical Implementation Rules] — purity, persist-then-publish, rejection-as-event, additive serialization, file-scoped namespaces, sealed records, xUnit v3 + Shouldly.
 - [Source: CLAUDE.md] — root-submodule and `ProjectReference`-not-`PackageReference` rules.
 
@@ -496,9 +496,9 @@ claude-opus-4-8[1m] (Claude Opus 4.8, 1M context)
 - `tests/Hexalith.Works.ArchitectureTests/FitnessTests/ScaffoldGovernanceTests.cs` — **+1 fitness method** (Task 4).
 - `docs/lifecycle-transition-matrix.md` — finalized the claim/single-claim-wins note (no cell change) (Task 6).
 - `docs/boundary-decision-record.md` — added the Story 4.3 note (Task 6).
-- `_bmad-output/implementation-artifacts/tests/test-summary.md` — added the Story 4.3 section (Task 6).
-- `_bmad-output/implementation-artifacts/sprint-status.yaml` — status `ready-for-dev → in-progress → review`.
-- `_bmad-output/implementation-artifacts/4-3-claim-queued-work-with-single-claim-wins.md` — checkboxes, Dev Agent Record, Change Log, Status.
+- `_bmad-output/initiative-works/tests/test-summary.md` — added the Story 4.3 section (Task 6).
+- `_bmad-output/initiative-works/archive-v6/sprint-status.yaml` — status `ready-for-dev → in-progress → review`.
+- `_bmad-output/initiative-works/tickets/epic-assign-discover-and-operate-work-reliably/tickets/story-claim-queued-work-with-single-claim-wins-plan.md` — checkboxes, Dev Agent Record, Change Log, Status.
 
 ### Post-story correction — 2026-08-28
 

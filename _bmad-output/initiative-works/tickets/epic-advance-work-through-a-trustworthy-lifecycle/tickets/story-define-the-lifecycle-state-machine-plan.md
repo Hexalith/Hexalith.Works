@@ -228,7 +228,7 @@ tests/Hexalith.Works.IntegrationTests/bin/Release/net10.0/Hexalith.Works.Integra
 tests/Hexalith.Works.ArchitectureTests/bin/Release/net10.0/Hexalith.Works.ArchitectureTests
 tests/Hexalith.Works.PropertyTests/bin/Release/net10.0/Hexalith.Works.PropertyTests
 ```
-[Source: _bmad-output/implementation-artifacts/tests/test-summary.md]
+[Source: _bmad-output/initiative-works/tests/test-summary.md]
 
 ### Previous Story Intelligence
 
@@ -250,21 +250,21 @@ tests/Hexalith.Works.PropertyTests/bin/Release/net10.0/Hexalith.Works.PropertyTe
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 2.1: Define the Lifecycle State Machine] — story statement + ACs.
-- [Source: _bmad-output/planning-artifacts/epics.md#FR-6] — 9-status lifecycle, forward path, illegal transitions as `IRejectionEvent`, no transition out of terminal.
-- [Source: _bmad-output/planning-artifacts/epics.md#FR-7] — frozen 14-event raw-act catalog (event names).
-- [Source: _bmad-output/planning-artifacts/epics.md#FR-10] — cancel/reject/expire; reject defaults to requeue (Queued), terminal only when non-requeuable; cascade context.
-- [Source: _bmad-output/planning-artifacts/epics.md#NFR-2; #NFR-5; #NFR-9; #NFR-12] — event-sourcing invariants, domain purity, idempotency, additive no-`V2` serialization.
-- [Source: _bmad-output/planning-artifacts/architecture.md#9-state machine + per-state cancel/expire table (lines 100, 267, 461-462); #AR-13] — transition-table design + per-state cancel/expire.
-- [Source: _bmad-output/planning-artifacts/architecture.md#Naming, structure & dependency direction (lines 292-324); #AR-22] — command/event naming, file-scoped namespaces, dependency direction.
-- [Source: _bmad-output/planning-artifacts/architecture.md#B1 (line 244); #C2/C3 (lines 256-258); #AR-15] — claim single-aggregate, expire advisory-until-fired/clock-free.
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 2.1: Define the Lifecycle State Machine] — story statement + ACs.
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#FR-6] — 9-status lifecycle, forward path, illegal transitions as `IRejectionEvent`, no transition out of terminal.
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#FR-7] — frozen 14-event raw-act catalog (event names).
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#FR-10] — cancel/reject/expire; reject defaults to requeue (Queued), terminal only when non-requeuable; cascade context.
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#NFR-2; #NFR-5; #NFR-9; #NFR-12] — event-sourcing invariants, domain purity, idempotency, additive no-`V2` serialization.
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#9-state machine + per-state cancel/expire table (lines 100, 267, 461-462); #AR-13] — transition-table design + per-state cancel/expire.
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Naming, structure & dependency direction (lines 292-324); #AR-22] — command/event naming, file-scoped namespaces, dependency direction.
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#B1 (line 244); #C2/C3 (lines 256-258); #AR-15] — claim single-aggregate, expire advisory-until-fired/clock-free.
 - [Source: src/Hexalith.Works.Server/Aggregates/WorkItemAggregate.cs; src/Hexalith.Works.Contracts/State/WorkItemState.cs; .../ValueObjects/WorkItemStatus.cs] — current handler/state/enum to extend.
 - [Source: Hexalith.EventStore/src/Hexalith.EventStore.Contracts/Results/DomainResult.cs:63-95] — `Success`/`Rejection`/`NoOp`/`IsNoOp`.
 - [Source: tests/Hexalith.Works.ArchitectureTests/FitnessTests/ScaffoldGovernanceTests.cs:167-220] — deferred-term guard (update) + kernel-purity guard (keep).
 - [Source: tests/Hexalith.Works.ArchitectureTests/FitnessTests/RepositoryRoot.cs; .../BoundaryDecisionRecordTests.cs] — `PathFromRoot` + file-system fitness test pattern (mirror for the matrix doc).
 - [Source: tests/Hexalith.Works.UnitTests/WorkItemCreateTests.cs; tests/Hexalith.Works.IntegrationTests/WorkItemCreateContractFlowTests.cs] — test + JSON round-trip patterns to mirror.
-- [Source: _bmad-output/implementation-artifacts/deferred-work.md] — rejection-event sequencing / stream-persistence deferral.
-- [Source: _bmad-output/implementation-artifacts/tests/test-summary.md] — sandbox build/test commands.
+- [Source: _bmad-output/initiative-works/deferred-work.md] — rejection-event sequencing / stream-persistence deferral.
+- [Source: _bmad-output/initiative-works/tests/test-summary.md] — sandbox build/test commands.
 
 ## Dev Agent Record
 
@@ -355,8 +355,8 @@ Claude Opus 4.8 (claude-opus-4-8[1m])
 - `tests/Hexalith.Works.UnitTests/Hexalith.Works.UnitTests.csproj` (ProjectReference to `Hexalith.Works.Testing`)
 
 **Modified — tracking:**
-- `_bmad-output/implementation-artifacts/sprint-status.yaml` (2-1 → in-progress → review → done)
-- `_bmad-output/implementation-artifacts/tests/test-summary.md` (Story 2.1 QA-automation summary; records the +5 integration tests and the 211/211 result)
+- `_bmad-output/initiative-works/archive-v6/sprint-status.yaml` (2-1 → in-progress → review → done)
+- `_bmad-output/initiative-works/tests/test-summary.md` (Story 2.1 QA-automation summary; records the +5 integration tests and the 211/211 result)
 
 ## Change Log
 

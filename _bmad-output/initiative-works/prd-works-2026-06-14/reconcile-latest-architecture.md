@@ -2,9 +2,9 @@
 
 ## Input and authority
 
-- Input 1: [`architecture.md`](../../architecture.md), last updated **2026-09-06**.
-- Input 2: [`ARCHITECTURE-VALIDATION.md`](../../architecture-validation-2026-09-12/ARCHITECTURE-VALIDATION.md), dated **2026-09-12**.
-- Compared against this workspace's [`prd.md`](prd.md), [`addendum.md`](addendum.md), and [`.memlog.md`](.memlog.md), all current through **2026-09-08**.
+- Input 1: [`../architecture-works/architecture-works.md`](../architecture-works/architecture-works.md), last updated **2026-09-06**.
+- Input 2: [`ARCHITECTURE-VALIDATION.md`](../architecture-validation-2026-09-12/architecture-validation-2026-09-12.md), dated **2026-09-12**.
+- Compared against this workspace's [`prd-works-2026-06-14.md`](prd-works-2026-06-14.md), [`addendum.md`](addendum.md), and [`.memlog.md`](.memlog.md), all current through **2026-09-08**.
 
 The architecture source did not change between its 2026-09-08 and 2026-09-12 validation gates. The latest gate is **FAIL — update required**, with five critical and fourteen high findings. Because the PRD is newer than the architecture, the register is not a source for reversing the 2026-09-08 product decisions. It is useful here only where validation exposes an incomplete, ambiguous, or unsafe product contract.
 
@@ -86,7 +86,7 @@ All DTOs, event/witness fields, key formats, transport identities, TTLs, actor/a
 
 ## Post-update reconciliation — 2026-09-13
 
-This section supersedes the pre-edit assessment above for the current artifact state. The PRD and addendum are now updated through 2026-09-13, and `architecture.md` has since been condensed to a 663-line spine marked updated 2026-09-12. The published 2026-09-12 validation report still identifies its target as the earlier 1,197-line architecture with SHA-256 `2eff9c10…`; it is source evidence for the amendments, not validation evidence for the replacement spine.
+This section supersedes the pre-edit assessment above for the current artifact state. The PRD and addendum are now updated through 2026-09-13, and `../architecture-works/architecture-works.md` has since been condensed to a 663-line spine marked updated 2026-09-12. The published 2026-09-12 validation report still identifies its target as the earlier 1,197-line architecture with SHA-256 `2eff9c10…`; it is source evidence for the amendments, not validation evidence for the replacement spine.
 
 ### Covered product-level findings
 

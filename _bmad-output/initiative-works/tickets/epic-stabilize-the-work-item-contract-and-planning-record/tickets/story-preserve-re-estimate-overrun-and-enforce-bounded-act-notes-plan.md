@@ -83,16 +83,16 @@ The ten follow-up review patches passed the Debug source solution build and all 
 
 ## Source and test entry points
 
-- [WorkItemEffort.cs](../../src/Hexalith.Works.Contracts/ValueObjects/WorkItemEffort.cs)
-- [Commands](../../src/Hexalith.Works.Contracts/Commands)
-- [WorkItemState.cs](../../src/Hexalith.Works.Contracts/State/WorkItemState.cs)
-- [WorkItemAggregate.cs](../../src/Hexalith.Works.Server/Aggregates/WorkItemAggregate.cs)
-- [WorkItemRollUpProjection.cs](../../src/Hexalith.Works.Projections/Strategies/WorkItemRollUpProjection.cs)
-- [WorkItemReEstimateTests.cs](../../tests/Hexalith.Works.UnitTests/WorkItemReEstimateTests.cs)
-- [WorkItemReEstimateRescheduleContractFlowTests.cs](../../tests/Hexalith.Works.IntegrationTests/WorkItemReEstimateRescheduleContractFlowTests.cs)
-- [WorkItemSharedProjectionRebuildHandlerTests.cs](../../tests/Hexalith.Works.IntegrationTests/WorkItemSharedProjectionRebuildHandlerTests.cs)
+- [WorkItemEffort.cs](../../../../../src/Hexalith.Works.Contracts/ValueObjects/WorkItemEffort.cs)
+- [Commands](../../../../../src/Hexalith.Works.Contracts/Commands)
+- [WorkItemState.cs](../../../../../src/Hexalith.Works.Contracts/State/WorkItemState.cs)
+- [WorkItemAggregate.cs](../../../../../src/Hexalith.Works.Server/Aggregates/WorkItemAggregate.cs)
+- [WorkItemRollUpProjection.cs](../../../../../src/Hexalith.Works.Projections/Strategies/WorkItemRollUpProjection.cs)
+- [WorkItemReEstimateTests.cs](../../../../../tests/Hexalith.Works.UnitTests/WorkItemReEstimateTests.cs)
+- [WorkItemReEstimateRescheduleContractFlowTests.cs](../../../../../tests/Hexalith.Works.IntegrationTests/WorkItemReEstimateRescheduleContractFlowTests.cs)
+- [WorkItemSharedProjectionRebuildHandlerTests.cs](../../../../../tests/Hexalith.Works.IntegrationTests/WorkItemSharedProjectionRebuildHandlerTests.cs)
 
-[Product requirements](../planning-artifacts/prds/prd-works-2026-06-14/prd.md) · [Architecture decisions](../planning-artifacts/architecture.md) · [Epic 5 acceptance criteria](../planning-artifacts/epics.md#story-53-preserve-re-estimate-overrun-and-enforce-bounded-act-notes) · [September handoff and retrospective gates](../planning-artifacts/sprint-change-proposal-2026-09-14.md)
+[Product requirements](../../../prd-works-2026-06-14/prd-works-2026-06-14.md) · [Architecture decisions](../../../architecture-works/architecture-works.md) · [Epic 5 acceptance criteria](../../../archive-v6/epics.md#story-53-preserve-re-estimate-overrun-and-enforce-bounded-act-notes) · [September handoff and retrospective gates](../../../sprint-change-proposal-2026-09-14/sprint-change-proposal-2026-09-14.md)
 
 ## Original epic acceptance criteria
 

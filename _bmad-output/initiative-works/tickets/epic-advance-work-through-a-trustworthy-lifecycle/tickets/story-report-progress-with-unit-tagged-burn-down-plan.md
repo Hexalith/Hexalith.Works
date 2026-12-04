@@ -100,17 +100,17 @@ so that Remaining effort burns down as a fact and completion happens when Remain
     - `tests/Hexalith.Works.IntegrationTests/bin/Release/net10.0/Hexalith.Works.IntegrationTests`
     - `tests/Hexalith.Works.ArchitectureTests/bin/Release/net10.0/Hexalith.Works.ArchitectureTests`
     - `tests/Hexalith.Works.PropertyTests/bin/Release/net10.0/Hexalith.Works.PropertyTests`
-  - [x] Baseline after Story 2.2 is 227 tests green: UnitTests 166, IntegrationTests 34, ArchitectureTests 26, PropertyTests 1. Reconcile the final counts in `tests/test-summary.md` and this story's Dev Agent Record.
+  - [x] Baseline after Story 2.2 is 227 tests green: UnitTests 166, IntegrationTests 34, ArchitectureTests 26, PropertyTests 1. Reconcile the final counts in `../../../tests/test-summary.md` and this story's Dev Agent Record.
 
 ## Dev Notes
 
 ### Scope Boundary
 
-Story 2.3 owns FR-3 and FR-8 for a single Work Item's own effort meter: report positive progress in the established Unit, update own Done/Remaining synchronously, and emit `WorkItemCompleted` when own Remaining reaches zero. It also mints the `ReportProgress` command and `ProgressReported` event from the frozen v1 catalog. [Source: _bmad-output/planning-artifacts/epics.md#Story 2.3; _bmad-output/planning-artifacts/epics.md#FR-3; _bmad-output/planning-artifacts/epics.md#FR-8]
+Story 2.3 owns FR-3 and FR-8 for a single Work Item's own effort meter: report positive progress in the established Unit, update own Done/Remaining synchronously, and emit `WorkItemCompleted` when own Remaining reaches zero. It also mints the `ReportProgress` command and `ProgressReported` event from the frozen v1 catalog. [Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 2.3; _bmad-output/initiative-works/archive-v6/epics.md#FR-3; _bmad-output/initiative-works/archive-v6/epics.md#FR-8]
 
 **In scope:** Contracts for `ReportProgress`, `ProgressReported`, and progress-specific rejection(s); aggregate handling; `WorkItemEffort` progress math; `WorkItemState` replay; lifecycle matrix update; PolymorphicSerializations registration tests; golden corpus fixture; unit/integration/architecture tests.
 
-**Out of scope:** `ReEstimated`, `WorkItemRescheduled`, `ChildSpawned`; recursive Roll-Up projections; heterogeneous subtree subtotals beyond preserving the Unit on own effort; SignalR notifications; "what's next"; AppHost/Dapr/EventStore append wiring; executor routing; cost meter; reminder/timer/reactor work. These belong to Stories 2.4, 3.2-3.4, 4.4-4.6, or deferred themes. [Source: _bmad-output/planning-artifacts/epics.md#Scope reminder; _bmad-output/planning-artifacts/architecture.md#Project Structure & Boundaries]
+**Out of scope:** `ReEstimated`, `WorkItemRescheduled`, `ChildSpawned`; recursive Roll-Up projections; heterogeneous subtree subtotals beyond preserving the Unit on own effort; SignalR notifications; "what's next"; AppHost/Dapr/EventStore append wiring; executor routing; cost meter; reminder/timer/reactor work. These belong to Stories 2.4, 3.2-3.4, 4.4-4.6, or deferred themes. [Source: _bmad-output/initiative-works/archive-v6/epics.md#Scope reminder; _bmad-output/initiative-works/architecture-works/architecture-works.md#Project Structure & Boundaries]
 
 ### Current State
 
@@ -122,12 +122,12 @@ Story 2.3 owns FR-3 and FR-8 for a single Work Item's own effort meter: report p
 
 ### Technical Requirements
 
-- `ProgressReported` stores the raw reported `DoneDelta` and `Unit`; do not store interpreted Remaining in the event. Replay computes the resulting current effort from prior state. [Source: _bmad-output/planning-artifacts/architecture.md#Format Patterns]
-- Every durable success event must carry `(AggregateId, Sequence)`. If progress reaches zero, emit `ProgressReported` at `state.Sequence + 1` and `WorkItemCompleted` at `state.Sequence + 2`. [Source: _bmad-output/planning-artifacts/epics.md#AR-4; _bmad-output/planning-artifacts/architecture.md#Pattern Examples]
-- Unit is immutable after first estimate. `ReportProgress` must carry the same Unit or be rejected. [Source: _bmad-output/planning-artifacts/epics.md#AR-6; _bmad-output/planning-artifacts/architecture.md#Data Architecture]
-- Own Remaining and Status are aggregate-authoritative and synchronous. Rolled Remaining is eventual projection state and must not be introduced or used to drive completion in this story. [Source: _bmad-output/planning-artifacts/epics.md#AR-9; _bmad-output/planning-artifacts/architecture.md#Data Architecture]
-- Rejections are domain outcomes implementing `IRejectionEvent`, not exceptions. A rejected progress command must not mutate state or advance `Sequence`. [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/addendum.md#Inherited substrate constraints]
-- Preserve the no-envelope rule: Works returns payloads only; EventStore owns envelope metadata. [Source: _bmad-output/planning-artifacts/epics.md#NFR-2]
+- `ProgressReported` stores the raw reported `DoneDelta` and `Unit`; do not store interpreted Remaining in the event. Replay computes the resulting current effort from prior state. [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Format Patterns]
+- Every durable success event must carry `(AggregateId, Sequence)`. If progress reaches zero, emit `ProgressReported` at `state.Sequence + 1` and `WorkItemCompleted` at `state.Sequence + 2`. [Source: _bmad-output/initiative-works/archive-v6/epics.md#AR-4; _bmad-output/initiative-works/architecture-works/architecture-works.md#Pattern Examples]
+- Unit is immutable after first estimate. `ReportProgress` must carry the same Unit or be rejected. [Source: _bmad-output/initiative-works/archive-v6/epics.md#AR-6; _bmad-output/initiative-works/architecture-works/architecture-works.md#Data Architecture]
+- Own Remaining and Status are aggregate-authoritative and synchronous. Rolled Remaining is eventual projection state and must not be introduced or used to drive completion in this story. [Source: _bmad-output/initiative-works/archive-v6/epics.md#AR-9; _bmad-output/initiative-works/architecture-works/architecture-works.md#Data Architecture]
+- Rejections are domain outcomes implementing `IRejectionEvent`, not exceptions. A rejected progress command must not mutate state or advance `Sequence`. [Source: _bmad-output/initiative-works/prd-works-2026-06-14/addendum.md#Inherited substrate constraints]
+- Preserve the no-envelope rule: Works returns payloads only; EventStore owns envelope metadata. [Source: _bmad-output/initiative-works/archive-v6/epics.md#NFR-2]
 
 ### Project Structure Notes
 
@@ -138,10 +138,10 @@ Story 2.3 owns FR-3 and FR-8 for a single Work Item's own effort meter: report p
 
 ### Previous Story Intelligence
 
-- Story 2.2 registered the v1 catalog with `Hexalith.PolymorphicSerializations` and established two serializer paths: base-typed `Polymorphic` for resolution tests, concrete `JsonSerializerDefaults.Web` for EventStore-persisted shape and golden corpus. Use the same split for `ReportProgress` and `ProgressReported`. [Source: _bmad-output/implementation-artifacts/2-2-record-raw-act-events-and-replay-state.md#Completion Notes List]
-- Story 2.2 completed the durable-event golden corpus for all 10 existing success events and added strict file/count reconciliation expectations after review. Add the new progress event to the corpus and update counts in all affected places. [Source: _bmad-output/implementation-artifacts/tests/test-summary.md]
-- Story 2.1 introduced `WorkItemLifecycle`, `LifecycleAct`, `docs/lifecycle-transition-matrix.md`, and the data-driven matrix tests. Later lifecycle stories must not choose transition behavior locally; progress must update the matrix as the source of truth. [Source: _bmad-output/implementation-artifacts/2-2-record-raw-act-events-and-replay-state.md#Git Intelligence; docs/lifecycle-transition-matrix.md]
-- Prior reviews found documentation drift in file lists and test counts after QA additions. Reconcile the Dev Agent Record, File List, Change Log, and test summary before moving this story to review. [Source: _bmad-output/implementation-artifacts/2-2-record-raw-act-events-and-replay-state.md#Senior Developer Review]
+- Story 2.2 registered the v1 catalog with `Hexalith.PolymorphicSerializations` and established two serializer paths: base-typed `Polymorphic` for resolution tests, concrete `JsonSerializerDefaults.Web` for EventStore-persisted shape and golden corpus. Use the same split for `ReportProgress` and `ProgressReported`. [Source: _bmad-output/initiative-works/tickets/epic-advance-work-through-a-trustworthy-lifecycle/tickets/story-record-raw-act-events-and-replay-state-plan.md#Completion Notes List]
+- Story 2.2 completed the durable-event golden corpus for all 10 existing success events and added strict file/count reconciliation expectations after review. Add the new progress event to the corpus and update counts in all affected places. [Source: _bmad-output/initiative-works/tests/test-summary.md]
+- Story 2.1 introduced `WorkItemLifecycle`, `LifecycleAct`, `docs/lifecycle-transition-matrix.md`, and the data-driven matrix tests. Later lifecycle stories must not choose transition behavior locally; progress must update the matrix as the source of truth. [Source: _bmad-output/initiative-works/tickets/epic-advance-work-through-a-trustworthy-lifecycle/tickets/story-record-raw-act-events-and-replay-state-plan.md#Git Intelligence; docs/lifecycle-transition-matrix.md]
+- Prior reviews found documentation drift in file lists and test counts after QA additions. Reconcile the Dev Agent Record, File List, Change Log, and test summary before moving this story to review. [Source: _bmad-output/initiative-works/tickets/epic-advance-work-through-a-trustworthy-lifecycle/tickets/story-record-raw-act-events-and-replay-state-plan.md#Senior Developer Review]
 
 ### Git Intelligence
 
@@ -151,7 +151,7 @@ Story 2.3 owns FR-3 and FR-8 for a single Work Item's own effort meter: report p
 
 ### UX / Read Model Context
 
-v1 has no production UI, but the UX artifacts make one data-shape requirement relevant: future burn-down views depend on own Remaining never being negative, status not being the sole progress signal, and own Remaining staying distinct from eventual rolled Remaining. This story implements only own effort; read-side roll-up remains later work. [Source: _bmad-output/planning-artifacts/ux-designs/ux-works-2026-06-14/EXPERIENCE.md#Component Patterns; _bmad-output/planning-artifacts/epics.md#UX Derived Requirements]
+v1 has no production UI, but the UX artifacts make one data-shape requirement relevant: future burn-down views depend on own Remaining never being negative, status not being the sole progress signal, and own Remaining staying distinct from eventual rolled Remaining. This story implements only own effort; read-side roll-up remains later work. [Source: _bmad-output/initiative-works/ux-works-2026-06-14/EXPERIENCE.md#Component Patterns; _bmad-output/initiative-works/archive-v6/epics.md#UX Derived Requirements]
 
 ### Latest Technical Specifics
 
@@ -167,22 +167,22 @@ No external web research is required for this story. The relevant technologies a
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 2.3: Report Progress with Unit-Tagged Burn-Down] - story statement and AC #1-#5.
-- [Source: _bmad-output/planning-artifacts/epics.md#FR-3] - unit-tagged Effort Burn-Down and no implicit cross-Unit arithmetic.
-- [Source: _bmad-output/planning-artifacts/epics.md#FR-8] - progress decreases Remaining and Remaining=0 completes estimated work.
-- [Source: _bmad-output/planning-artifacts/epics.md#AR-6] - progress delta validation and Unit immutability.
-- [Source: _bmad-output/planning-artifacts/epics.md#AR-7] - `Meter(Unit, Estimated, Done)` with derived Remaining.
-- [Source: _bmad-output/planning-artifacts/epics.md#AR-9] - own Remaining/Status synchronous, rolled Remaining eventual and distinct.
-- [Source: _bmad-output/planning-artifacts/architecture.md#Data Architecture] - burn-down, Unit, roll-up, and consistency split decisions.
-- [Source: _bmad-output/planning-artifacts/architecture.md#Format Patterns] - raw-act event payloads, serialization, and burn-down number rules.
-- [Source: _bmad-output/planning-artifacts/architecture.md#Enforcement Guidelines] - register every new event/command and extend the golden corpus.
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 2.3: Report Progress with Unit-Tagged Burn-Down] - story statement and AC #1-#5.
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#FR-3] - unit-tagged Effort Burn-Down and no implicit cross-Unit arithmetic.
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#FR-8] - progress decreases Remaining and Remaining=0 completes estimated work.
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#AR-6] - progress delta validation and Unit immutability.
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#AR-7] - `Meter(Unit, Estimated, Done)` with derived Remaining.
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#AR-9] - own Remaining/Status synchronous, rolled Remaining eventual and distinct.
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Data Architecture] - burn-down, Unit, roll-up, and consistency split decisions.
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Format Patterns] - raw-act event payloads, serialization, and burn-down number rules.
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Enforcement Guidelines] - register every new event/command and extend the golden corpus.
 - [Source: docs/lifecycle-transition-matrix.md] - current lifecycle source of truth and Story 2.3 auto-completion placeholder.
 - [Source: src/Hexalith.Works.Contracts/ValueObjects/WorkItemEffort.cs] - current effort value object to evolve.
 - [Source: src/Hexalith.Works.Contracts/State/WorkItemState.cs] - current replay state and `Remaining` property.
 - [Source: src/Hexalith.Works.Server/Aggregates/WorkItemAggregate.cs] - current pure handler pattern and sequence assignment.
 - [Source: tests/Hexalith.Works.IntegrationTests/WorkItemV1Catalog.cs] - serialization catalog to extend.
 - [Source: tests/Hexalith.Works.IntegrationTests/SchemaEvolution/SchemaEvolutionGoldenCorpusTests.cs] - golden-corpus test pattern to extend.
-- [Source: _bmad-output/implementation-artifacts/2-2-record-raw-act-events-and-replay-state.md] - previous-story serialization and review learnings.
+- [Source: _bmad-output/initiative-works/tickets/epic-advance-work-through-a-trustworthy-lifecycle/tickets/story-record-raw-act-events-and-replay-state-plan.md] - previous-story serialization and review learnings.
 
 ## Dev Agent Record
 
@@ -196,7 +196,7 @@ GPT-5 Codex
 - 2026-06-16: Ran `DOTNET_CLI_HOME=/tmp dotnet restore Hexalith.Works.slnx -p:NuGetAudit=false -m:1 -v minimal` — passed.
 - 2026-06-16: Ran `DOTNET_CLI_HOME=/tmp dotnet build Hexalith.Works.slnx -c Release --no-restore -m:1 -v minimal` — passed, 0 warnings, 0 errors.
 - 2026-06-16: Ran built xUnit v3 executables directly — UnitTests 183/183, IntegrationTests 37/37, ArchitectureTests 26/26, PropertyTests 1/1.
-- 2026-06-16 (review): Re-ran restore/build (0 warnings, 0 errors) and all four executables directly — UnitTests 188/188, IntegrationTests 39/39, ArchitectureTests 26/26, PropertyTests 1/1 (254 green). Reconciled the final counts below with `tests/test-summary.md` after the QA gap-fill run (+7 tests over the dev baseline of 247).
+- 2026-06-16 (review): Re-ran restore/build (0 warnings, 0 errors) and all four executables directly — UnitTests 188/188, IntegrationTests 39/39, ArchitectureTests 26/26, PropertyTests 1/1 (254 green). Reconciled the final counts below with `../../../tests/test-summary.md` after the QA gap-fill run (+7 tests over the dev baseline of 247).
 
 ### Completion Notes List
 
@@ -204,13 +204,13 @@ GPT-5 Codex
 - Implemented own-effort progress math with derived Remaining, positive-delta validation, Unit matching, over-progress clamping, and synchronous auto-completion when Remaining reaches zero.
 - Added deterministic replay for `ProgressReported` and preserved EventStore envelope ownership by keeping Works events as payloads only.
 - Updated lifecycle documentation and architecture guards so progress/burn-down is in scope for Story 2.3 while roll-up, reminders, adapters, projections, timers, SignalR, and AppHost wiring remain out of scope.
-- Extended unit, integration, schema-evolution, serialization-registration, and architecture coverage. Final reconciled count is 254 green tests: UnitTests 188, IntegrationTests 39, ArchitectureTests 26, PropertyTests 1 (the QA gap-fill run added +7 over the dev-authored baseline of 247; matches `tests/test-summary.md`).
+- Extended unit, integration, schema-evolution, serialization-registration, and architecture coverage. Final reconciled count is 254 green tests: UnitTests 188, IntegrationTests 39, ArchitectureTests 26, PropertyTests 1 (the QA gap-fill run added +7 over the dev-authored baseline of 247; matches `../../../tests/test-summary.md`).
 
 ### File List
 
-- `_bmad-output/implementation-artifacts/2-3-report-progress-with-unit-tagged-burn-down.md`
-- `_bmad-output/implementation-artifacts/sprint-status.yaml`
-- `_bmad-output/implementation-artifacts/tests/test-summary.md`
+- `_bmad-output/initiative-works/tickets/epic-advance-work-through-a-trustworthy-lifecycle/tickets/story-report-progress-with-unit-tagged-burn-down-plan.md`
+- `_bmad-output/initiative-works/archive-v6/sprint-status.yaml`
+- `_bmad-output/initiative-works/tests/test-summary.md`
 - `docs/lifecycle-transition-matrix.md`
 - `src/Hexalith.Works.Contracts/Commands/ReportProgress.cs`
 - `src/Hexalith.Works.Contracts/Events/ProgressReported.cs`
@@ -269,7 +269,7 @@ concrete JSON).
   in git but missing from the Dev Agent Record → File List. Added.
 - *MEDIUM — Test-count drift.* Debug Log / Completion Notes reported 247 (UnitTests 183, IntegrationTests
   37) while the reconciled green total is 254 (188/39/26/1). Task 8 required reconciling these in the Dev
-  Agent Record. Updated to match `tests/test-summary.md`.
+  Agent Record. Updated to match `../../../tests/test-summary.md`.
 - *LOW — Stale doc comment.* `WorkItemV1Catalog` was described as "the Story 2.2 v1 catalog" though it now
   carries the three Story 2.3 types (count 26). Clarified the comment.
 

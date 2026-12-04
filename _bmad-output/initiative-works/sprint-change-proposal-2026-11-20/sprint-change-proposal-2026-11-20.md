@@ -1,3 +1,9 @@
+---
+type: "sprint-change-proposal"
+title: "Works technical audit and sprint change proposal"
+created: "2026-11-20"
+---
+
 # Works technical audit and sprint change proposal
 
 20 November 2026 · Review of `main` at `80314acf` · Approved scope includes BMAD artifacts and product fixes.

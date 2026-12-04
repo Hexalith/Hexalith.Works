@@ -124,7 +124,7 @@ so that system agents, internal users, and external parties use the same domain 
   - [x] If a new read-model contract is added, update the relevant contract or boundary docs with a short note:
     Party identity is a reference, Channel is an interaction medium, AuthorityLevel is carried-not-enforced,
     and there is no executor-kind branch discriminator.
-  - [x] Update `_bmad-output/implementation-artifacts/tests/test-summary.md` with Story 4.1 verification
+  - [x] Update `_bmad-output/initiative-works/tests/test-summary.md` with Story 4.1 verification
     commands, counts, files changed, and any not-applicable runtime/UI surfaces.
 
 - [x] **Task 7 - Verify the slice (AC: #1-#5)**
@@ -147,7 +147,7 @@ so that system agents, internal users, and external parties use the same domain 
 Story 4.1 is a contract, replay, read-model, and guardrail story for FR-17 and FR-19. The core outcome is
 that every executor is represented by one `ExecutorBinding` shape and no domain behavior branches on
 whether the executor is a system agent, internal user, or external party. [Source:
-_bmad-output/planning-artifacts/epics.md#Story 4.1: Bind Work to a Uniform Party Executor; _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-17]
+_bmad-output/initiative-works/archive-v6/epics.md#Story 4.1: Bind Work to a Uniform Party Executor; _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-17]
 
 **In scope:** value-object validation hardening; tests proving create/assign/reassign carry the same
 binding shape for system/internal/external executor examples; read-model contract exposure of
@@ -159,7 +159,7 @@ single-claim-wins, Story 4.4's "what's next" queue projection/query, Story 4.5's
 pipeline proof, Story 4.6's reminder/reactor runtime recovery, production UI, MCP/chatbot/email adapters,
 executor routing, eligibility filtering, escalation ladders, `AuthorityLevel` enforcement, signed links,
 security hardening, LLM/NL parsing, and cost governance. [Source:
-_bmad-output/planning-artifacts/epics.md#Epic 4; _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#6.2 Out of Scope for MVP]
+_bmad-output/initiative-works/archive-v6/epics.md#Epic 4; _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#6.2 Out of Scope for MVP]
 
 ### Current State (files this story modifies or verifies - read before editing)
 
@@ -196,33 +196,33 @@ _bmad-output/planning-artifacts/epics.md#Epic 4; _bmad-output/planning-artifacts
 
 - **One binding shape.** `ExecutorBinding` is `PartyId + Channel + AuthorityLevel`; system agents, internal
   users, and external parties differ only by field values. [Source:
-  _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/addendum.md#Executor Binding value object]
+  _bmad-output/initiative-works/prd-works-2026-06-14/addendum.md#Executor Binding value object]
 - **No executor-kind branch discriminator.** Do not add `ExecutorKind`, `PartyKind`, inheritance, tagged
   subtypes, or durable branch fields to Works contracts. Future display of "bot / person / external" is
   resolved outside the Works kernel from Party identity or adapter-side metadata. [Source:
-  _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-17; _bmad-output/planning-artifacts/ux-designs/ux-works-2026-06-14/EXPERIENCE.md#Component Patterns]
+  _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-17; _bmad-output/initiative-works/ux-works-2026-06-14/EXPERIENCE.md#Component Patterns]
 - **Authority is carried, not enforced.** `AuthorityLevel` must survive create/assign/reassign replay and
   read-model exposure, but no v1 handler can accept/reject behavior based on it. [Source:
-  _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-19; docs/boundary-decision-record.md#Deferred seams]
+  _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-19; docs/boundary-decision-record.md#Deferred seams]
 - **Channel is an interaction medium, not executor identity.** `Channel.Email` can represent an external
   party interaction path, and `Channel.Mcp` can represent a system agent path, but domain behavior must not
-  branch on those values. [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#Glossary; _bmad-output/planning-artifacts/ux-designs/ux-works-2026-06-14/EXPERIENCE.md#Channel & Surface Matrix]
+  branch on those values. [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#Glossary; _bmad-output/initiative-works/ux-works-2026-06-14/EXPERIENCE.md#Channel & Surface Matrix]
 - **Read models carry data only.** Future Party chips need `PartyId`, `Channel`, and `AuthorityLevel` data;
   Works must not introduce UI types, presentation colors, adapter-specific contact data, or separate bot /
-  human / external models. [Source: _bmad-output/planning-artifacts/epics.md#UX-DR4; _bmad-output/planning-artifacts/ux-designs/ux-works-2026-06-14/DESIGN.md#Components]
+  human / external models. [Source: _bmad-output/initiative-works/archive-v6/epics.md#UX-DR4; _bmad-output/initiative-works/ux-works-2026-06-14/DESIGN.md#Components]
 
 ### Technical Requirements
 
 - Keep the kernel projects (`Contracts`, `Server`, `Projections`) free of Dapr runtime, EventStore server/client
   implementations, HTTP, files, clocks, timers, generated IDs, LLM/routing/email/MCP/UI/security/cost packages,
-  and sibling implementation DTOs. [Source: _bmad-output/planning-artifacts/architecture.md#Structure Patterns]
+  and sibling implementation DTOs. [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Structure Patterns]
 - Keep events and commands registered with `Hexalith.PolymorphicSerializations`; evolve only additively and do
-  not add `V2` event types. [Source: _bmad-output/planning-artifacts/architecture.md#Format Patterns]
+  not add `V2` event types. [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Format Patterns]
 - Use file-scoped namespaces, sealed records for contracts/value objects where established, xUnit v3, Shouldly,
   and existing test projects/helpers. [Source: Hexalith.Projects/_bmad-output/project-context.md#Critical Implementation Rules]
 - Do not add or upgrade packages. Local pins remain authoritative: .NET SDK `10.0.301`, Dapr `1.18.2`,
   Aspire `13.4.3`, xUnit v3 `3.2.2`, Shouldly `4.3.0`. [Source:
-  _bmad-output/planning-artifacts/architecture.md#Starter Template Evaluation; Directory.Packages.props]
+  _bmad-output/initiative-works/architecture-works/architecture-works.md#Starter Template Evaluation; Directory.Packages.props]
 - Hexalith dependencies must remain root-submodule `ProjectReference`s. Never add `Hexalith.*`
   `PackageReference`s or `Hexalith.*` versions to `Directory.Packages.props`. [Source: AGENTS.md#Hexalith library references - ALWAYS use ProjectReference, NEVER PackageReference]
 
@@ -230,20 +230,20 @@ _bmad-output/planning-artifacts/epics.md#Epic 4; _bmad-output/planning-artifacts
 
 - Story 1.3 created `PartyId`, `Channel`, and the current `ExecutorBinding(PartyId, Channel, AuthorityLevel)`
   shape; it also deliberately avoided copying Party profiles/contact data into Works. Build on that work, do
-  not replace it. [Source: _bmad-output/implementation-artifacts/1-3-reference-sibling-modules-without-copying-data.md#Reference Ownership Rules]
+  not replace it. [Source: _bmad-output/initiative-works/tickets/epic-create-and-integrate-a-tenant-safe-work-kernel/tickets/story-reference-sibling-modules-without-copying-data-plan.md#Reference Ownership Rules]
 - Story 2.1 added `AssignWorkItem`, `ClaimWorkItem`, `WorkItemAssigned`, `WorkItemClaimed`, and replay behavior.
   It explicitly treated `AssignWorkItem` as the bind/rebind operation and left single-claim-wins concurrency to
-  Story 4.3. [Source: _bmad-output/implementation-artifacts/2-1-define-the-lifecycle-state-machine.md#Tasks / Subtasks]
+  Story 4.3. [Source: _bmad-output/initiative-works/tickets/epic-advance-work-through-a-trustworthy-lifecycle/tickets/story-define-the-lifecycle-state-machine-plan.md#Tasks / Subtasks]
 - Story 2.5 reiterated that `AuthorityLevel` is carried but not enforced; do not introduce authority gating in
-  this story. [Source: _bmad-output/implementation-artifacts/2-5-complete-cancel-reject-and-expire-work.md#Dev Notes]
+  this story. [Source: _bmad-output/initiative-works/tickets/epic-advance-work-through-a-trustworthy-lifecycle/tickets/story-complete-cancel-reject-and-expire-work-plan.md#Dev Notes]
 - Epic 3 retrospective states 4.1 builds on already-carried `ExecutorBinding` / `PartyId` and must preserve
-  carried-not-enforced `AuthorityLevel`. [Source: _bmad-output/implementation-artifacts/epic-3-retro-2026-06-17.md#Next Epic Preview]
+  carried-not-enforced `AuthorityLevel`. [Source: _bmad-output/initiative-works/tickets/epic-coordinate-durable-work-trees-and-sagas/epic-coordinate-durable-work-trees-and-sagas-retrospective.md#Next Epic Preview]
 - Epic 3 also established a review lesson: first implementation passes under-cover; make an explicit QA
-  gap-filling pass and reconcile test counts against `tests/test-summary.md` before review. [Source:
-  _bmad-output/implementation-artifacts/epic-3-retro-2026-06-17.md#Action Items]
+  gap-filling pass and reconcile test counts against `../../../tests/test-summary.md` before review. [Source:
+  _bmad-output/initiative-works/tickets/epic-coordinate-durable-work-trees-and-sagas/epic-coordinate-durable-work-trees-and-sagas-retrospective.md#Action Items]
 - `dotnet test` is unreliable in this sandbox because Microsoft.Testing.Platform named-pipe permissions block
   solution-level test runs. The sanctioned path is restore, Release build, then direct xUnit v3 binaries under
-  `bin/Release/net10.0/`. [Source: _bmad-output/implementation-artifacts/epic-3-retro-2026-06-17.md#What Was Challenging]
+  `bin/Release/net10.0/`. [Source: _bmad-output/initiative-works/tickets/epic-coordinate-durable-work-trees-and-sagas/epic-coordinate-durable-work-trees-and-sagas-retrospective.md#What Was Challenging]
 
 ### Git Intelligence
 
@@ -272,16 +272,16 @@ Story 4.1 should stay closer to the existing Contracts/Server/test surfaces than
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 4.1: Bind Work to a Uniform Party Executor] - story statement and acceptance criteria.
-- [Source: _bmad-output/planning-artifacts/epics.md#FR-17] - uniform assign/reassign/handoff through one operation and no executor-kind branch.
-- [Source: _bmad-output/planning-artifacts/epics.md#FR-19] - AuthorityLevel carried on binding.
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-17: Bind, reassign, and hand off via one uniform operation] - everything is a Party.
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-19: Carry AuthorityLevel on the binding] - authority set and carried-not-enforced rule.
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#Success Metrics] - SM-3 zero branching on executor kind and SM-5 handoff equals one operation.
-- [Source: _bmad-output/planning-artifacts/architecture.md#Executor binding] - zero branching on executor kind and identical command path.
-- [Source: _bmad-output/planning-artifacts/architecture.md#Project Structure & Boundaries] - kernel/adapter boundaries and file locations.
-- [Source: _bmad-output/planning-artifacts/ux-designs/ux-works-2026-06-14/DESIGN.md#Components] - Party chip uses identical treatment and monochrome glyph/badge.
-- [Source: _bmad-output/planning-artifacts/ux-designs/ux-works-2026-06-14/EXPERIENCE.md#Component Patterns] - Party chip and handoff behavior.
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 4.1: Bind Work to a Uniform Party Executor] - story statement and acceptance criteria.
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#FR-17] - uniform assign/reassign/handoff through one operation and no executor-kind branch.
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#FR-19] - AuthorityLevel carried on binding.
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-17: Bind, reassign, and hand off via one uniform operation] - everything is a Party.
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-19: Carry AuthorityLevel on the binding] - authority set and carried-not-enforced rule.
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#Success Metrics] - SM-3 zero branching on executor kind and SM-5 handoff equals one operation.
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Executor binding] - zero branching on executor kind and identical command path.
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Project Structure & Boundaries] - kernel/adapter boundaries and file locations.
+- [Source: _bmad-output/initiative-works/ux-works-2026-06-14/DESIGN.md#Components] - Party chip uses identical treatment and monochrome glyph/badge.
+- [Source: _bmad-output/initiative-works/ux-works-2026-06-14/EXPERIENCE.md#Component Patterns] - Party chip and handoff behavior.
 - [Source: docs/boundary-decision-record.md] - Parties boundary and AuthorityLevel deferred enforcement.
 - [Source: AGENTS.md] - root submodule and ProjectReference rules.
 
@@ -296,7 +296,7 @@ Claude Opus 4.8 (1M context) — `claude-opus-4-8[1m]` (bmad-dev-story workflow)
 - Restore: `DOTNET_CLI_HOME=/tmp dotnet restore Hexalith.Works.slnx -p:NuGetAudit=false -m:1 -v minimal` — passed.
 - Build: `DOTNET_CLI_HOME=/tmp dotnet build Hexalith.Works.slnx -c Release --no-restore -m:1 -v minimal` — **0 warnings / 0 errors**.
 - xUnit v3 binaries, dev-story pass: UnitTests **414/414**, IntegrationTests **72/72**, ArchitectureTests **29/29**, PropertyTests **1/1** (516 total).
-- xUnit v3 binaries, final after the `bmad-qa-generate-e2e-tests` gap-filling pass (the authoritative count; see `tests/test-summary.md`): UnitTests **419/419**, IntegrationTests **79/79**, ArchitectureTests **29/29**, PropertyTests **1/1** (`Ok, passed 100 tests.`) — **528 total green, 0 warnings / 0 errors**. Re-verified during the senior-developer review.
+- xUnit v3 binaries, final after the `bmad-qa-generate-e2e-tests` gap-filling pass (the authoritative count; see `../../../tests/test-summary.md`): UnitTests **419/419**, IntegrationTests **79/79**, ArchitectureTests **29/29**, PropertyTests **1/1** (`Ok, passed 100 tests.`) — **528 total green, 0 warnings / 0 errors**. Re-verified during the senior-developer review.
 
 ### Completion Notes List
 
@@ -305,8 +305,8 @@ Claude Opus 4.8 (1M context) — `claude-opus-4-8[1m]` (bmad-dev-story workflow)
 - **Task 3 (one shape):** Added table-driven unit tests proving system-agent / internal-user / external-party bindings flow through the identical create/assign/claim handlers and that reassignment via a second `AssignWorkItem` makes the latest binding authoritative (no handoff command). Added integration tests round-tripping the three bindings through concrete `System.Text.Json`, asserting `authorityLevel` survives.
 - **Task 4 (read model):** No reusable Work Item read model existed (the existing `Models` are roll-up-focused), so added the smallest contract `WorkItemExecutorBindingView` carrying `TenantId`, `WorkItemId`, and nullable `ExecutorBinding`. No display/kind/contact/UI/SignalR/query/queue scope (Story 4.4 owns the queue projection). Test proves `AuthorityLevel` survives projection/replay into the view.
 - **Task 5 (fitness):** Added `P0_WorkItemDomainDoesNotBranchOnExecutorKindChannelOrAuthority` scanning production `src` for branching over `Channel`/`AuthorityLevel`/`PartyId`, allowing only `ExecutorBinding`'s own validation. Existing kernel-purity (`P0_WorkItemKernelRemainsPure`), infrastructure-free (`P0_KernelProjectsStayInfrastructureFree`), project-set, and dependency-direction tests were preserved unchanged (forbidden LLM/routing/email/MCP/UI/security/cost project + package introduction stays enforced there).
-- **Task 6 (docs):** Added a Story 4.1 note to `docs/boundary-decision-record.md` (one shape; Party identity = reference; Channel = interaction medium; AuthorityLevel = carried-not-enforced; no kind discriminator; new read model). Updated `tests/test-summary.md` with commands, counts, files, and N/A surfaces.
-- **QA gap-filling pass (`bmad-qa-generate-e2e-tests`):** after the dev-story pass (516), a QA pass added **+12** tests (+5 unit, +7 integration) to close residual gaps, reaching **528** green. It added `UniformExecutorBindingLifecycleFlowTests` (end-to-end aggregate → serialize → replay → view, incl. mid-lifecycle reassignment through claim/complete), `SpawnChild`/`ChildSpawned` as the fourth binding-carrying pair (unit + serialization), and an `ExecutorBinding` structural shape-lock test. No production code was changed by the QA pass. Full detail is in `tests/test-summary.md`.
+- **Task 6 (docs):** Added a Story 4.1 note to `docs/boundary-decision-record.md` (one shape; Party identity = reference; Channel = interaction medium; AuthorityLevel = carried-not-enforced; no kind discriminator; new read model). Updated `../../../tests/test-summary.md` with commands, counts, files, and N/A surfaces.
+- **QA gap-filling pass (`bmad-qa-generate-e2e-tests`):** after the dev-story pass (516), a QA pass added **+12** tests (+5 unit, +7 integration) to close residual gaps, reaching **528** green. It added `UniformExecutorBindingLifecycleFlowTests` (end-to-end aggregate → serialize → replay → view, incl. mid-lifecycle reassignment through claim/complete), `SpawnChild`/`ChildSpawned` as the fourth binding-carrying pair (unit + serialization), and an `ExecutorBinding` structural shape-lock test. No production code was changed by the QA pass. Full detail is in `../../../tests/test-summary.md`.
 - **No durable wire shape changed:** `WorkItemV1Catalog.Count` stays 36 and the golden corpus is unchanged. The new read model is a plain (non-polymorphic) record.
 
 ### File List
@@ -329,9 +329,9 @@ Claude Opus 4.8 (1M context) — `claude-opus-4-8[1m]` (bmad-dev-story workflow)
 
 **Docs / bookkeeping (modified):**
 - `docs/boundary-decision-record.md`
-- `_bmad-output/implementation-artifacts/tests/test-summary.md`
-- `_bmad-output/implementation-artifacts/sprint-status.yaml`
-- `_bmad-output/implementation-artifacts/4-1-bind-work-to-a-uniform-party-executor.md`
+- `_bmad-output/initiative-works/tests/test-summary.md`
+- `_bmad-output/initiative-works/archive-v6/sprint-status.yaml`
+- `_bmad-output/initiative-works/tickets/epic-assign-discover-and-operate-work-reliably/tickets/story-bind-work-to-a-uniform-party-executor-plan.md`
 
 ## Change Log
 
@@ -365,7 +365,7 @@ Findings (all MEDIUM, auto-fixed during review):
    comparison, so the guard stays green; also read each scanned file once instead of once-per-pattern.
 
 2. **Incomplete File List (documentation transparency).** Git shows a new integration test,
-   `UniformExecutorBindingLifecycleFlowTests.cs`, that `tests/test-summary.md` documents (the QA pass's
+   `UniformExecutorBindingLifecycleFlowTests.cs`, that `../../../tests/test-summary.md` documents (the QA pass's
    end-to-end flow test) but the story's Dev Agent Record → File List omitted. Added it.
 
 3. **Stale verification counts (documentation transparency).** The Debug Log / Completion Notes / Change

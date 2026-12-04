@@ -3,6 +3,7 @@ title: "Hexalith.Works — Product Brief"
 status: final
 created: 2026-06-14
 updated: 2026-06-14
+type: "brief"
 ---
 
 # Product Brief: Hexalith.Works

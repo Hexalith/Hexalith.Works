@@ -79,8 +79,8 @@ so that I can implement the Work Item kernel in a verified, buildable module wit
   - [x] `src/Hexalith.Works.ServiceDefaults/` (`Microsoft.NET.Sdk`) → `IsAspireSharedProject=true`, `IsPackable=false`; `FrameworkReference Microsoft.AspNetCore.App` + OpenTelemetry/ServiceDiscovery/Http.Resilience packages (mirror donor verbatim).
   - [x] `src/Hexalith.Works.AppHost/` (`Aspire.AppHost.Sdk/13.4.3`) → `OutputType Exe`, `IsPackable=false`. Reference the kernel/adapter projects + EventStore AppHost/Aspire projects via `$(HexalithEventStoreRoot)`; add the donor's `ValidateHexalith...BasePath` build-time guard that errors with the **non-recursive** `git submodule update --init Hexalith.EventStore Hexalith.Tenants` hint. Wire only test/topology dependencies — **no** production UI/MCP/email/routing/cost/security adapters.
   - [x] Confirm **no** `.UI`, `.Mcp`, `.AdminPortal`, `.ConsumerPortal`, `.Picker`, `.Security`, `.Routing`, `.Llm`, `.CostGovernance`, `.Email`, `.Channel` project is created (the donor has several of these — **deliberately omitted**; see Dev Notes mapping table). `.Client` is optional/minimal and **not** required by 1.1 — omit unless a later story needs it.
-- [x] **Task 3 — Create the v1 `tests/` projects and adopt the pre-generated fitness tests (AC: #1, #5)**
-  - [x] `tests/Hexalith.Works.Testing/` (`Microsoft.NET.Sdk`, reusable fakes/builders, ref Contracts) — note architecture also lists this under `src/`/`tests/`; place it where the donor places `Testing` (donor uses `src/`, but the architecture tree lists it under `tests/`). Pick one and keep the `.slnx` consistent (recommend `tests/` per the architecture tree).
+- [x] **Task 3 — Create the v1 `../../../tests/` projects and adopt the pre-generated fitness tests (AC: #1, #5)**
+  - [x] `tests/Hexalith.Works.Testing/` (`Microsoft.NET.Sdk`, reusable fakes/builders, ref Contracts) — note architecture also lists this under `src/`/`../../../tests/`; place it where the donor places `Testing` (donor uses `src/`, but the architecture tree lists it under `../../../tests/`). Pick one and keep the `.slnx` consistent (recommend `../../../tests/` per the architecture tree).
   - [x] `tests/Hexalith.Works.UnitTests/`, `tests/Hexalith.Works.PropertyTests/` (FsCheck), `tests/Hexalith.Works.ArchitectureTests/`, `tests/Hexalith.Works.IntegrationTests/` (`Microsoft.NET.Sdk`; `xunit.v3` + `xunit.runner.visualstudio` + `Microsoft.NET.Test.Sdk` + `Shouldly` + `NSubstitute` + `coverlet.collector`; `<Using Include="Xunit" />`).
   - [x] **Adopt, don't reinvent:** relocate the already-generated `ScaffoldGovernanceTests.cs`, `EventStoreApiSurfaceCharacterizationTests.cs`, and `RepositoryRoot.cs` from `_bmad-output/test-artifacts/generated-tests/Hexalith.Works.Architecture.Tests/FitnessTests/` into the real ArchitectureTests project. **Reconcile the namespace/project name**: generated files use `Hexalith.Works.Architecture.Tests`; the architecture tree specifies `Hexalith.Works.ArchitectureTests` — pick the canonical name and update `namespace` + `.csproj` accordingly (recommend the architecture's `Hexalith.Works.ArchitectureTests`).
   - [x] Make `P0_*` scaffold-governance tests green (they assert exactly the AC: required projects present, forbidden fragments absent, `.slnx` not `.sln`, no inline versions, kernel infra-free, no nested submodule `.git` markers).
@@ -171,7 +171,7 @@ The architecture requires the kernel (`Contracts`/`Server`/`Projections`) to ref
 
 ### File-structure requirements — v1 project set vs donor
 
-The donor `Hexalith.Parties` has 14 `src/` + 14 `tests/` projects. Works takes only the **reduced v1 subset**:
+The donor `Hexalith.Parties` has 14 `src/` + 14 `../../../tests/` projects. Works takes only the **reduced v1 subset**:
 
 | Works v1 project | SDK | In v1? | Donor template |
 |---|---|---|---|
@@ -186,7 +186,7 @@ The donor `Hexalith.Parties` has 14 `src/` + 14 `tests/` projects. Works takes o
 | `.Client` | — | ◐ optional/minimal — **omit in 1.1** | `Parties.Client` |
 | `.UI` / `.Mcp` / `.AdminPortal` / `.ConsumerPortal` / `.Picker` / `.Security` | — | ❌ Themes 3–6 | (do not create) |
 
-Target tree (NEW files only; submodules unchanged): root config files; `docs/` (already exists, empty); `src/` (7 projects above); `tests/` (Testing + 4 test projects); `samples/Hexalith.Works.SampleHost/` (optional manual harness). [Source: architecture.md#Complete Project Directory Structure]
+Target tree (NEW files only; submodules unchanged): root config files; `docs/` (already exists, empty); `src/` (7 projects above); `../../../tests/` (Testing + 4 test projects); `samples/Hexalith.Works.SampleHost/` (optional manual harness). [Source: architecture.md#Complete Project Directory Structure]
 
 **Sibling references:** EventStore + Tenants are consumed as **sibling project references** via `$(HexalithEventStoreRoot)` / `$(HexalithTenantsRoot)` root-probe properties (donor pattern); `Hexalith.Commons` and `Hexalith.PolymorphicSerializations` are consumed as **NuGet packages** (no root-probe property). PartyId/ConversationId references (Parties/Conversations) are needed by **Story 1.3**, not 1.1 — add those project refs then. [Source: donor `Directory.Build.props`; project-context]
 
@@ -225,24 +225,24 @@ Recent commits are planning artifacts only (no code yet): `0fe247f feat: Add aut
 - **EventStore "domain-centric" guidance vs Works shipping AppHost/ServiceDefaults.** `Hexalith.EventStore/CLAUDE.md` says a domain module **must not** ship its own `*.AppHost`/`*.Aspire`/`*.ServiceDefaults` and should instead use the EventStore **DomainService SDK** with a ~2-line host. **Works deliberately diverges:** the Works architecture (FR-24/FR-25, AR-1) and `CLAUDE.md` make the Aspire host "the one acceptable technical component here," and the generated `ScaffoldGovernanceTests` **require** `Hexalith.Works.AppHost` + `Hexalith.Works.ServiceDefaults`. **Decision: follow the Works architecture + donor (ship both).** Works is its own umbrella test-host repo, not a domain module hosted inside the EventStore topology. Do not be talked out of creating these by EventStore's CLAUDE.md.
 - **`Hexalith.Builds` import vs donor self-containment.** The `Hexalith.Builds` README documents importing `Hexalith.Build.props`/`Hexalith.Package.props` via `GetDirectoryNameOfFileAbove(...)`. The **donor `Hexalith.Parties` does not import them** — its root `Directory.Build.props` is self-contained (inlines TFM/flags/metadata/MinVer). **Decision: mirror the donor (self-contained).** Lowest risk; proven green in this umbrella; also sidesteps the stale Builds package pins.
 - **Versioning tooling.** Donor uses **MinVer (git tags)**; architecture AR-1 mentioned `semantic-release + commitlint + package.json`. **Decision/recommendation: mirror the donor (MinVer)** for 1.1; the 1.1 ACs do not require semantic-release. Add the JS release tooling only if the team wants the EventStore-style pipeline.
-- **`Testing` project location.** Architecture's tree lists `Hexalith.Works.Testing` under `tests/`; the donor places `Parties.Testing` under `src/`. Pick one and keep `.slnx` consistent — recommend `tests/` per the architecture tree.
+- **`Testing` project location.** Architecture's tree lists `Hexalith.Works.Testing` under `../../../tests/`; the donor places `Parties.Testing` under `src/`. Pick one and keep `.slnx` consistent — recommend `../../../tests/` per the architecture tree.
 - **ArchitectureTests project name.** Generated fitness files use namespace `Hexalith.Works.Architecture.Tests`; architecture tree specifies `Hexalith.Works.ArchitectureTests`. Reconcile to one canonical name (recommend `Hexalith.Works.ArchitectureTests`).
 
 ### Decisions for the dev (saved questions — non-blocking; recommendations given)
 
 1. Versioning tooling: MinVer (recommended, mirrors donor) vs semantic-release (architecture AR-1).
-2. `Testing` under `tests/` (recommended) vs `src/` (donor).
+2. `Testing` under `../../../tests/` (recommended) vs `src/` (donor).
 3. ArchitectureTests canonical name: `Hexalith.Works.ArchitectureTests` (recommended) vs the generated `…Architecture.Tests`.
 4. Create `samples/Hexalith.Works.SampleHost` now (architecture lists it) or defer to the Aspire-proof story (4.5). Recommend a minimal placeholder now so the `.slnx` matches the architecture tree.
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 1.1: Set Up Initial Project from Starter Template] — user story + acceptance criteria (incl. scope guard).
-- [Source: _bmad-output/planning-artifacts/epics.md#Additional Requirements] — AR-1 (starter template), AR-2 (EventStore verification), AR-20 (pinned versions), AR-21 (test taxonomy), AR-22 (naming/dependency direction).
-- [Source: _bmad-output/planning-artifacts/architecture.md#Starter Template Evaluation] — donor = `Hexalith.Parties`, v1 reduced project set, version pins.
-- [Source: _bmad-output/planning-artifacts/architecture.md#Complete Project Directory Structure] — target tree.
-- [Source: _bmad-output/planning-artifacts/architecture.md#Architectural Boundaries] — kernel/adapter split + machine-checkable dependency direction.
-- [Source: _bmad-output/planning-artifacts/sprint-change-proposal-2026-06-15.md#Proposal B] — Story 1.1 scope guard.
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 1.1: Set Up Initial Project from Starter Template] — user story + acceptance criteria (incl. scope guard).
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#Additional Requirements] — AR-1 (starter template), AR-2 (EventStore verification), AR-20 (pinned versions), AR-21 (test taxonomy), AR-22 (naming/dependency direction).
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Starter Template Evaluation] — donor = `Hexalith.Parties`, v1 reduced project set, version pins.
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Complete Project Directory Structure] — target tree.
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Architectural Boundaries] — kernel/adapter split + machine-checkable dependency direction.
+- [Source: _bmad-output/initiative-works/sprint-change-proposal-2026-06-15/sprint-change-proposal-2026-06-15.md#Proposal B] — Story 1.1 scope guard.
 - [Source: _bmad-output/test-artifacts/generated-tests/Hexalith.Works.Architecture.Tests/FitnessTests/] — `ScaffoldGovernanceTests.cs`, `EventStoreApiSurfaceCharacterizationTests.cs`, `RepositoryRoot.cs` (adopt).
 - [Source: Hexalith.Parties/ root config + src/*.csproj] — donor scaffold patterns (verified live).
 - [Source: Hexalith.EventStore/ src/Hexalith.EventStore.{Contracts,Client,Server}] — live API surface (verified live).
@@ -313,8 +313,8 @@ GPT-5 Codex
 - `tests/Hexalith.Works.Testing/WorksTestingAssembly.cs`
 - `tests/Hexalith.Works.UnitTests/Hexalith.Works.UnitTests.csproj`
 - `tests/Hexalith.Works.UnitTests/ScaffoldTests.cs`
-- `_bmad-output/implementation-artifacts/1-1-set-up-initial-project-from-starter-template.md`
-- `_bmad-output/implementation-artifacts/sprint-status.yaml`
+- `_bmad-output/initiative-works/tickets/epic-create-and-integrate-a-tenant-safe-work-kernel/tickets/story-set-up-initial-project-from-starter-template-plan.md`
+- `_bmad-output/initiative-works/archive-v6/sprint-status.yaml`
 
 ### Change Log
 

@@ -1,7 +1,7 @@
 # Adversarial Divergence Review — architecture.md (Hexalith.Works)
 
 - **Lens:** adversarial divergence — build two units one level down that each obey every AD to the letter yet build incompatibly.
-- **Target:** `_bmad-output/planning-artifacts/architecture.md` (register AD-01…AD-25, lines 26–455 binding; prose subordinate).
+- **Target:** `_bmad-output/initiative-works/architecture-works/architecture-works.md` (register AD-01…AD-25, lines 26–455 binding; prose subordinate).
 - **Date:** 2026-09-08. Read-only review; evidence cited from `src/`, `tests/`, `docs/`, `references/Hexalith.EventStore/src`, PRD addendum, epics.
 - **Units attacked:** kernel (Contracts/Server), Projections, Reactor, reminder/expiry adapter, Work-Tree Registry (AD-21), EventStore SDK seams (R3/R4/R6/R7/R11), `Hexalith.Platform` host; Works team vs Platform Maintainer.
 
@@ -74,7 +74,7 @@ Counts: **critical 3 · high 5 · medium 6 · low 1** (15 findings).
 - `src/Hexalith.Works/Runtime/WorksHost.cs:70–84` — registered domain-event handlers: Cancelled, Expired, Completed, Suspended — none for `ChildSpawned`.
 - `src/Hexalith.Works.Projections/Strategies/WorkItemRollUpProjection.cs:112–123, 150–157` — child node fabricated from parent's spawn facts, `LatestAcceptedSourceSequence = max(…,1)`; `WorkItemCreated` at seq 1 is an equal-sequence write.
 - `docs/work-tree-shape-guard.md:35–42` — "facts needed for the command pipeline to create the child" (pipeline unnamed).
-- `_bmad-output/planning-artifacts/prds/prd-works-2026-06-14/addendum.md:41` — "the pipeline then creates the child (`CreateWorkItem` with `ParentWorkItemReference`)".
+- `_bmad-output/initiative-works/prd-works-2026-06-14/addendum.md:41` — "the pipeline then creates the child (`CreateWorkItem` with `ParentWorkItemReference`)".
 - `src/Hexalith.Works.Contracts/Events/WorkItemCreated.cs`, `ChildSpawned.cs`, `Commands/CreateWorkItem.cs` — no attachment/registry-sequence field on any of them.
 
 **Proposed closing rule (new AD-26 "Child creation act").** "A spawned child is created by exactly one act: the Reactor translates `ChildSpawned` → `CreateWorkItem(child, Parent=(tenant,parent), AttachmentSequence=<registry envelope SequenceNumber of the EdgeReserved>)`; `WorkItemCreated` gains the additive field `AttachmentSequence?` — this is the AD-22 witness and is the only creation evidence the registry accepts. The registry transitions `Reserved → Attached` on the child's `WorkItemCreated{AttachmentSequence == reservation}` (never on `ChildSpawned`), and `Reserved → Released` on the dedicated spawn rejection, on a `CreateWorkItem` rejection for that child (also translated), or on timeout. A `CreateWorkItem` carrying `Parent`/`AttachmentSequence` is accepted at the gateway only from the Reactor's workload identity (extends AD-24). Projections never fabricate a child node from `ChildSpawned`; the parent's `ChildSpawned` only records the child id."

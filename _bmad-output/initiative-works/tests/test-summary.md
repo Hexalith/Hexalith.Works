@@ -2501,9 +2501,9 @@ Production fixes this session (Story 4.8 findings only):
 - `docs/boundary-decision-record.md`: documented the pending-date-await index/registry unbounded-growth tradeoff
   as an accepted limitation (mirrors the cascade-checkpoint index's `CascadeCheckpointIndexStaleAfterHours`
   retention knob, which this index has no analogue of).
-- `_bmad-output/implementation-artifacts/deferred-work.md`: tightened DW-53's citation to
+- `_bmad-output/initiative-works/deferred-work.md`: tightened DW-53's citation to
   `ProjectionPayloadCoverageTests.cs:12-26` so it no longer overlaps DW-54's `27-32` what's-next citation.
-- `_bmad-output/implementation-artifacts/sprint-status.yaml`: normalized to consistent CRLF line endings (5 lines
+- `_bmad-output/initiative-works/archive-v6/sprint-status.yaml`: normalized to consistent CRLF line endings (5 lines
   had drifted to LF-only against the file's own majority convention and `.editorconfig`'s `end_of_line = crlf`).
 
 Tests added this session (2026-09-05):
@@ -2720,7 +2720,7 @@ Scope: the human ruling recorded at the head of the 2026-09-07 review round — 
 `[Review][Patch]` item in the 2026-09-06 and 2026-09-07 rounds** (28 items, cosmetic ones included) plus the
 **seven `[Review][Decision]` items** decided by the human on 2026-09-08. The one remaining 2026-09-01
 `[Review][Patch] [Low]` item (`WorksDomainEventProcessor` marker-store failure) stays open and cross-referenced
-to `deferred-work.md` DW-56, as that ruling directs.
+to `../deferred-work.md` DW-56, as that ruling directs.
 
 ## Highest-impact behavioural fix
 

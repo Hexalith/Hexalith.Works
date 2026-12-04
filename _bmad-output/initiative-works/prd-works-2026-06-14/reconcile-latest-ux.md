@@ -1,7 +1,7 @@
 # Reconciliation extract — latest UX design and validation
 
-- Inputs: `ux-designs/ux-works-2026-06-14/DESIGN.md`, `EXPERIENCE.md`, and `validation-report.md`
-- Compared with: current `prd.md`, `addendum.md`, and `.memlog.md`
+- Inputs: `../ux-works-2026-06-14/DESIGN.md`, `EXPERIENCE.md`, and `validation-report.md`
+- Compared with: current `prd-works-2026-06-14.md`, `addendum.md`, and `.memlog.md`
 - UX validation date: 2026-09-12
 - Extraction purpose: requirement-level PRD update only; visual and UI implementation mechanisms are separated below
 
@@ -64,7 +64,7 @@ The following validated issues matter, but they are technical or visual mechanis
 - Mark web mockups visual-only where they use unsafe raw controls or locally invented theme variables; preserve the email-client markup exception.
 - Partition the UX contract by v1, Theme 2 remainder, and Themes 3–6; inherit mutable FrontComposer mechanics instead of copying them.
 
-If architecture needs any of these constraints to select a platform seam, capture that mechanism in `addendum.md`; the governing product outcome should remain capability-level in `prd.md`.
+If architecture needs any of these constraints to select a platform seam, capture that mechanism in `addendum.md`; the governing product outcome should remain capability-level in `prd-works-2026-06-14.md`.
 
 ## Suggested PRD application
 

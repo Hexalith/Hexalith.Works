@@ -23,13 +23,13 @@ or where a required architecture deliverable is absent.
 **Evidence**
 
 - The latest product override says every responsibility-bound Executor act requires authenticated
-  actor provenance matching the current Executor (`.memlog.md:40`).
+  actor provenance matching the current Executor (`../.memlog.md:40`).
 - The normative lifecycle says an `Assigned` item is claimed by its own pushed Executor
   (`prd.md:179`) and that Reject is a bound Executor declining its own assignment
   (`prd.md:180`, `prd.md:221`).
 - AD-23 lists ReportProgress, CorrectProgress, Complete, Suspend, and Handoff as equality-gated, but
   omits Reject and says only that “Claim binds the acting Party”
-  (`ARCHITECTURE-SPINE.md:358-360`).
+  (`../architecture-works-2026-09-08.md:358-360`).
 
 **Why this matters**
 
@@ -50,20 +50,20 @@ unless a later product decision narrows them.
 **Evidence**
 
 - Child attachment: `prd.md:292` and `addendum.md:37-42` still attach on `ChildSpawned`; the memlog
-  override requires durable child-creation evidence first (`.memlog.md:39`), which AD-21 correctly
-  implements with persisted `WorkItemCreated` (`ARCHITECTURE-SPINE.md:316-322`).
+  override requires durable child-creation evidence first (`../.memlog.md:39`), which AD-21 correctly
+  implements with persisted `WorkItemCreated` (`../architecture-works-2026-09-08.md:316-322`).
 - Responsibility authorization: `prd.md:338` still says tenant membership is the only gate and any
-  member may claim/expire; `.memlog.md:40` supersedes that, and AD-23 correctly introduces Executor
+  member may claim/expire; `../.memlog.md:40` supersedes that, and AD-23 correctly introduces Executor
   equality and origin restriction, subject to R-PRD-01.
-- Active handoff: `prd.md:181` and FR-17 still forbid direct active reassignment; `.memlog.md:41`
-  adds explicit Handoff, which AD-14 correctly carries (`ARCHITECTURE-SPINE.md:203-207`).
+- Active handoff: `prd.md:181` and FR-17 still forbid direct active reassignment; `../.memlog.md:41`
+  adds explicit Handoff, which AD-14 correctly carries (`../architecture-works-2026-09-08.md:203-207`).
 - CorrectProgress/reopen: `prd.md:204` still says there is no Reopen and FR-8 directs corrections
-  through ReEstimate; `.memlog.md:42` adds CorrectProgress and conditional reopen, which AD-07
-  correctly carries (`ARCHITECTURE-SPINE.md:136-143`).
+  through ReEstimate; `../.memlog.md:42` adds CorrectProgress and conditional reopen, which AD-07
+  correctly carries (`../architecture-works-2026-09-08.md:136-143`).
 
 **Why this matters**
 
-The spine frontmatter cites both `prd.md` and `.memlog.md`. A builder following the rendered PRD can
+The spine frontmatter cites both `prd.md` and `../.memlog.md`. A builder following the rendered PRD can
 produce the exact unsafe/obsolete behavior the spine prevents. This is source ambiguity, not a reason
 to weaken the spine.
 
@@ -83,8 +83,8 @@ input after that refresh.
 - FR-23 requires a tracked owns-vs-references record enumerating each sibling module and why
   (`prd.md:372-376`).
 - The spine says only “FR-21..FR-23 module boundaries | Contracts + fitness tests”
-  (`ARCHITECTURE-SPINE.md:504`) and labels Contracts as containing generic “boundary ports”
-  (`ARCHITECTURE-SPINE.md:481`). It never names the two ports and does not enumerate Parties,
+  (`../architecture-works-2026-09-08.md:504`) and labels Contracts as containing generic “boundary ports”
+  (`../architecture-works-2026-09-08.md:481`). It never names the two ports and does not enumerate Parties,
   Conversations, Tenants, Commons, and EventStore ownership/reference boundaries.
 
 **Why this matters**
@@ -105,9 +105,9 @@ v1. This table can satisfy FR-23 without expanding the spine into a component ca
 **Evidence**
 
 - FR-11 forbids exposing partial or stale-as-fresh roll-up during repair/rebuild and permits an
-  explicit unavailable state (`prd.md:240`; `.memlog.md:31`).
+  explicit unavailable state (`prd.md:240`; `../.memlog.md:31`).
 - FR-11 also requires both Roll-Up and “what's next” to emit payload-free, changed-key notifications
-  through the substrate notifier seam (`prd.md:242`; `.memlog.md:36`).
+  through the substrate notifier seam (`prd.md:242`; `../.memlog.md:36`).
 - AD-16 keeps readers on the prior generation until promotion, while AD-22 defines convergence and
   backfill, but neither binds how that prior generation is marked to consumers; no spine rule names
   the notifier seam or changed-key-only payload.
@@ -131,8 +131,8 @@ their durable update commits.
 
 - The PRD makes tree depth `default 32`, configurable per tenant, with uncapped breadth
   (`prd.md:260`, `prd.md:521`). Due-Date/TTL policy is likewise per tenant.
-- AD-21 assigns “trusted MaxDepth/timeout policy” to Platform (`ARCHITECTURE-SPINE.md:329`) and AD-25
-  says only “Platform policy” (`ARCHITECTURE-SPINE.md:381-386`). Neither binds tenant-scoped policy or
+- AD-21 assigns “trusted MaxDepth/timeout policy” to Platform (`../architecture-works-2026-09-08.md:329`) and AD-25
+  says only “Platform policy” (`../architecture-works-2026-09-08.md:381-386`). Neither binds tenant-scoped policy or
   the depth-32 default.
 
 **Why this matters**

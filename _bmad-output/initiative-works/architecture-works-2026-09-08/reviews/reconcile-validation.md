@@ -15,8 +15,8 @@ remains an external high-severity handoff rather than completed work.
 ## Scope and method
 
 This reconciliation compared the current
-`architecture/architecture-works-2026-09-08/ARCHITECTURE-SPINE.md` against
-`architecture-validation-2026-09-12/ARCHITECTURE-VALIDATION.md` and all five Markdown lens reports
+`../architecture-works-2026-09-08.md` against
+`../../architecture-validation-2026-09-12/architecture-validation-2026-09-12.md` and all five Markdown lens reports
 under that validation workspace. Current code was read only where the validation report made it the
 acceptance authority. No spine or source file was changed by this reconciliation.
 
@@ -29,9 +29,9 @@ acceptance authority. No spine or source file was changed by this reconciliation
 **Evidence**
 
 - AD-27 now states the correct contract: `FromSequence` is exclusive and the next request must reuse
-  `LastSequenceReturned` without adding one (`ARCHITECTURE-SPINE.md:403-414`).
+  `LastSequenceReturned` without adding one (`../architecture-works-2026-09-08.md:403-414`).
 - The Readiness Gates correctly require both readers to be fixed and successful multi-page/restart
-  tests (`ARCHITECTURE-SPINE.md:513-516`).
+  tests (`../architecture-works-2026-09-08.md:513-516`).
 - The implementation still performs `lastSequence + 1` in
   `StreamReadingCascadeDescendantSource.cs:83-86` and
   `StreamReadingChildCompletionAwaitingParentSource.cs:152-159`.
@@ -55,7 +55,7 @@ the focused recovery suites before the gate can turn green.
 **Evidence**
 
 - AD-26 defines `EffectId` as unpadded base64url and requires both `MessageId` and `IdempotencyKey`
-  to be `wrk_<EffectId>` (`ARCHITECTURE-SPINE.md:388-401`).
+  to be `wrk_<EffectId>` (`../architecture-works-2026-09-08.md:388-401`).
 - EventStore's current `SubmitCommandRequestValidator` requires `MessageId` to match
   `^[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?$` and rejects underscores
   (`references/Hexalith.EventStore/src/Hexalith.EventStore/Validation/SubmitCommandRequestValidator.cs:23-40,105`).
@@ -63,7 +63,7 @@ the focused recovery suites before the gate can turn green.
   contain `_`.
 - AD-26 says target state or “natural transition semantics” deduplicates forever, but it does not
   bind which effects persist an effect receipt, which transitions are intrinsically idempotent, or
-  how an effect replay after state cycling is recognized (`ARCHITECTURE-SPINE.md:397-401`). The
+  how an effect replay after state cycling is recognized (`../architecture-works-2026-09-08.md:397-401`). The
   90-day gateway record is expressly not the correctness boundary.
 
 **Risk**
@@ -90,16 +90,16 @@ post-retention and restore replay proof to R11.
 - The rewrite safely makes matching persisted `WorkItemCreated` the sole attachment evidence,
   forbids timeout release after `Creating`, carries a `ReservationId` and monotonic `FencingToken`,
   and makes all topology consumers use `IWorkTreeTopologyReader`
-  (`ARCHITECTURE-SPINE.md:309-330`). Those changes close the original attach/freshness ambiguity.
+  (`../architecture-works-2026-09-08.md:309-330`). Those changes close the original attach/freshness ambiguity.
 - The same rule permits audited abandonment to release `Creating` after “proving no child evidence”
-  and merely says released tokens are terminal (`ARCHITECTURE-SPINE.md:318-322`). It does not bind
+  and merely says released tokens are terminal (`../architecture-works-2026-09-08.md:318-322`). It does not bind
   EventStore/Platform admission to verify that the presented reservation token is still current
   immediately before dispatching `CreateWorkItem` or `SpawnChild`.
 - Absence of persisted child evidence cannot rule out an already-issued but delayed command. A
   release can therefore commit, followed by that delayed command creating the child. Neither the
   target aggregate nor AD-23's command-origin policy is told to consult the registry fence.
 - AD-21 also fixes the registry aggregate id to literal `registry`
-  (`ARCHITECTURE-SPINE.md:314-316`), while AD-02 and the IDs convention still say aggregate IDs are
+  (`../architecture-works-2026-09-08.md:314-316`), while AD-02 and the IDs convention still say aggregate IDs are
   edge-assigned sortable ULIDs (`ARCHITECTURE-SPINE.md:84-90,449-452`). The intended reserved-identity
   exception is not stated.
 
@@ -124,10 +124,10 @@ stable ULID-compatible registry identity) and require stale-token race tests.
 **Evidence**
 
 - AD-06 now binds one exact roll-up document key per `(tenant, ancestor)`:
-  `works:v3:tenant:<tenant>:rollup:<ancestor>` (`ARCHITECTURE-SPINE.md:117-130`). This is a material
+  `works:v3:tenant:<tenant>:rollup:<ancestor>` (`../architecture-works-2026-09-08.md:117-130`). This is a material
   improvement over the validated document.
 - AD-16 requires a separately staged complete tenant/family candidate and atomic manifest promotion
-  (`ARCHITECTURE-SPINE.md:223-234`).
+  (`../architecture-works-2026-09-08.md:223-234`).
 - The AD-06 key has no epoch/generation segment, and neither rule says that the value contains
   generation partitions or that readers resolve a physical key through the manifest. Consequently
   the live and staged roll-up documents cannot coexist under the bound key as written.
@@ -156,10 +156,10 @@ restore in R4.
 **Evidence**
 
 - AD-11 binds the app and actor type but defines the actor id only as
-  `wrk_<hash(tenant,item)>` (`ARCHITECTURE-SPINE.md:171-180`). It does not bind the hash algorithm,
+  `wrk_<hash(tenant,item)>` (`../architecture-works-2026-09-08.md:171-180`). It does not bind the hash algorithm,
   tuple framing, canonical byte encoding, output encoding, or collision behavior.
 - AD-25 requires a “deterministic ScheduleToken” but likewise does not define its derivation or state
-  whether it reuses AD-26's EffectId (`ARCHITECTURE-SPINE.md:377-386`).
+  whether it reuses AD-26's EffectId (`../architecture-works-2026-09-08.md:377-386`).
 - Scheduler registration, reconciliation, callback handling, and aggregate validation are owned by
   different units. They therefore can make incompatible but superficially compliant choices for
   both identifiers.
@@ -183,7 +183,7 @@ separation. Bind collision handling and require registration/reconciliation/stal
 **Evidence**
 
 - AD-23 binds JWT claims and makes EventStore the validation/origin-policy locus
-  (`ARCHITECTURE-SPINE.md:346-362`).
+  (`../architecture-works-2026-09-08.md:346-362`).
 - It says internal calls “carry” the JWT but does not name the component that issues/signs it, even
   though issuer ownership was a required closure in the validation report. The update memlog says
   Platform issues it, but that decision did not survive distillation.
@@ -215,9 +215,9 @@ CONF-0912-08.
 
 - AD-20 correctly marks R4, R6, and R7 absent, keeps the Works host until parity, and requires a
   producer artifact, package/API test, consumer story, and proof command before a row turns green
-  (`ARCHITECTURE-SPINE.md:282-307`).
+  (`../architecture-works-2026-09-08.md:282-307`).
 - The Readiness Gates correctly preserve ordered delivery, platform, security, production-data, and
-  CI gates (`ARCHITECTURE-SPINE.md:509-520`).
+  CI gates (`../architecture-works-2026-09-08.md:509-520`).
 - The spine still names no actual producer issue/artifact, consumer story, or proof command for the
   absent rows. It also does not update Story 4.9 or create the Registry, fan-out, automatic-expiry,
   and Reactor-recovery stories required by the validation disposition.
@@ -242,12 +242,12 @@ evidence.
 **Evidence**
 
 - AD-18 `[ADOPTED]` says architecture fitness owns the complete allowlist and fails every new project
-  edge (`ARCHITECTURE-SPINE.md:246-253`). The current dependency test's exact allowlist governs only
+  edge (`../architecture-works-2026-09-08.md:246-253`). The current dependency test's exact allowlist governs only
   Contracts, Server, Projections, and Reactor; it does not govern the executable, Platform, or the
   testing edges drawn immediately below the decision
   (`tests/Hexalith.Works.ArchitectureTests/FitnessTests/DependencyDirectionTests.cs:7-26`).
 - The CI gate says the architecture-test assembly must be explicitly executed, but names neither the
-  owning workflow nor the exact command (`ARCHITECTURE-SPINE.md:520`). The validated repository had
+  owning workflow nor the exact command (`../architecture-works-2026-09-08.md:520`). The validated repository had
   build evidence and a manual direct run, not a wired CI execution.
 
 **Risk**

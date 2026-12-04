@@ -11,7 +11,7 @@ targets:
 # Input Reconciliation — Brainstorming Session → PRD
 
 **Source input:** `brainstorming-session-2026-06-14-0910.md` (44 ideas across 6 themes).
-**PRD under review:** `prd.md` + `addendum.md`, scoped to **v1 = Themes 1 & 2**.
+**PRD under review:** `prd-works-2026-06-14.md` + `addendum.md`, scoped to **v1 = Themes 1 & 2**.
 
 **Scope rule applied:** Themes 3–6 ideas are *expected* to be deferred to the §12 Roadmap, not promoted to v1 FRs. A Theme 3–6 idea is flagged only if it was **dropped entirely** (absent from §12 *and* its enabling v1 seam is also absent) or **mis-scoped**. Theme 1 & 2 ideas are checked one-by-one for representation in FRs / Glossary / NFRs or deliberate handling.
 

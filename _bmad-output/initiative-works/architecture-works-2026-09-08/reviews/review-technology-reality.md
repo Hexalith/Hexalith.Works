@@ -1,7 +1,7 @@
 # Technology-Reality Review — Hexalith.Works Architecture Spine
 
 - **Reviewed:** 2026-09-12
-- **Target:** `ARCHITECTURE-SPINE.md` in this run folder
+- **Target:** `../architecture-works-2026-09-08.md` in this run folder
 - **Lens:** Verify committed technology and brownfield-current claims against official current sources, the root-tracked repository state, and locally advanced submodule worktrees.
 - **Verdict:** **FAIL pending two high factual corrections.** The named stack exists and is broadly coherent, and the spine now distinguishes most target work from current implementation. However, AD-03/R5 claim an executor-filtered query is current when the handler does not implement it, and AD-19 names only one of two live Aspire SDK pins. Dapr production fit and source/gitlink provenance also remain under-specified.
 
@@ -35,7 +35,7 @@ Official-source checks:
 **Severity:** High  
 **Disposition:** Autofix
 
-`ARCHITECTURE-SPINE.md:102-109` marks AD-03 `[CURRENT]` and says an optional Executor PartyId narrows Assigned work while retaining the tenant's Queued pool. `ARCHITECTURE-SPINE.md:331` consequently marks R5 `Available`.
+`../architecture-works-2026-09-08.md:102-109` marks AD-03 `[CURRENT]` and says an optional Executor PartyId narrows Assigned work while retaining the tenant's Queued pool. `../architecture-works-2026-09-08.md:331` consequently marks R5 `Available`.
 
 The live `WhatsNextQueryHandler.ExecuteAsync` (`src/Hexalith.Works/Queries/WhatsNextQueryHandler.cs:47-108`) reads only `QueryEnvelope.TenantId`; it never reads a query payload or an Executor PartyId. `AuthorizedItems` applies tenant filtering and ordering only. The current response is therefore the tenant-wide Assigned+Queued list for every request.
 
@@ -48,7 +48,7 @@ This is not merely missing proof: the claimed branch does not exist. Keeping `[C
 **Severity:** High  
 **Disposition:** Autofix
 
-`ARCHITECTURE-SPINE.md:305-313` says Works `global.json` owns the current Aspire SDK pin. In reality the version is duplicated:
+`../architecture-works-2026-09-08.md:305-313` says Works `global.json` owns the current Aspire SDK pin. In reality the version is duplicated:
 
 - `global.json:10` sets `Aspire.AppHost.Sdk` to `13.5.3`.
 - `src/Hexalith.Works.AppHost/Hexalith.Works.AppHost.csproj:1` independently selects `Aspire.AppHost.Sdk/13.5.3`.
@@ -76,7 +76,7 @@ This does not invalidate local development. It does mean a production exception 
 **Severity:** Medium  
 **Disposition:** Autofix
 
-`ARCHITECTURE-SPINE.md:518` distinguishes the tracked and advanced Builds states, but `:519` gives only the EventStore package pin `3.103.0`. Works source projects use the checked-out EventStore through unconditional `ProjectReference`s, and the root-tracked EventStore commit describes as `v3.103.0-40-g6b0247ac`; the local worktree describes as `v3.103.0-42-ga568af4e`.
+`../architecture-works-2026-09-08.md:518` distinguishes the tracked and advanced Builds states, but `:519` gives only the EventStore package pin `3.103.0`. Works source projects use the checked-out EventStore through unconditional `ProjectReference`s, and the root-tracked EventStore commit describes as `v3.103.0-40-g6b0247ac`; the local worktree describes as `v3.103.0-42-ga568af4e`.
 
 No reviewed R11 API differs between those two commits, so this is provenance rather than behavioral drift. Still, a clean checkout and this local checkout are not identical, and the package label alone cannot reproduce the source evaluated for current availability.
 

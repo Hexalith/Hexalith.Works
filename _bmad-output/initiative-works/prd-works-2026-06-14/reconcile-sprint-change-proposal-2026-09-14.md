@@ -2,9 +2,9 @@
 
 ## Input
 
-- **Authority:** `_bmad-output/planning-artifacts/sprint-change-proposal-2026-09-14.md`
+- **Authority:** `_bmad-output/initiative-works/sprint-change-proposal-2026-09-14/sprint-change-proposal-2026-09-14.md`
 - **Decision:** Approved for implementation by Administrator on 2026-09-14.
-- **Compared with:** `prd.md`, `addendum.md`, and `.memlog.md` in this PRD workspace.
+- **Compared with:** `prd-works-2026-06-14.md`, `addendum.md`, and `.memlog.md` in this PRD workspace.
 - **Scope of this extract:** PRD corrections only. The authority expressly withholds authorization for code, architecture, epics, sprint-status, dependency, commit, or push changes.
 
 ## Reconciliation verdict
@@ -62,11 +62,11 @@ After the approved amendment and validation are complete:
 
 - set PRD `status: final`;
 - set PRD `updated: 2026-09-14`;
-- add a 2026-09-14 Amendment history row naming `../../sprint-change-proposal-2026-09-14.md` and the touched provenance, FR-2, FR-3/FR-6/FR-8/FR-9, assumptions/traceability, and status sections as applicable;
+- add a 2026-09-14 Amendment history row naming `../sprint-change-proposal-2026-09-14/sprint-change-proposal-2026-09-14.md` and the touched provenance, FR-2, FR-3/FR-6/FR-8/FR-9, assumptions/traceability, and status sections as applicable;
 - add inline `(Amended 2026-09-14)` notes at materially changed PRD text, consistent with the PRD's own amendment rule; and
 - append the approved decisions and finalization event to `.memlog.md` through the required memlog script if the parent workflow is applying the amendment.
 
-The companion addendum also says `status: draft` and `updated: 2026-09-13`; this is a related artifact-state inconsistency, but the approved proposal's explicit PRD change targets `prd.md`. Do not silently broaden the change unless the parent workflow determines the PRD workspace companion is in scope.
+The companion addendum also says `status: draft` and `updated: 2026-09-13`; this is a related artifact-state inconsistency, but the approved proposal's explicit PRD change targets `prd-works-2026-06-14.md`. Do not silently broaden the change unless the parent workflow determines the PRD workspace companion is in scope.
 
 ## Prior memlog decisions and conflicts
 

@@ -71,7 +71,7 @@ context:
 - [x] [Review][Patch] Note the envelope-aware three-argument LinkConversation wrapper in the Story 4.5 discovery contract [`docs/eventstore-api-surface-constraints.md:80`]
 - [x] [Review][Patch] Pin Story 4.2/4.3/4.4 catalog assertions to WorkItemV1Catalog.Count instead of baking 40 into method names [`tests/Hexalith.Works.ArchitectureTests/FitnessTests/ScaffoldGovernanceTests.cs:358`]
 - [x] [Review][Patch] Compare envelope.Domain to WorkCommandSubmission.WorkDomain instead of the literal "work" [`src/Hexalith.Works/WorkItemEventStoreAggregate.cs:77`]
-- [x] [Review][Patch] Retag the four concurrent Story 4.8 deferred-work rows so a later 1.5 sweep does not own AppHost/ACL/etcd debt [`_bmad-output/implementation-artifacts/deferred-work.md:805`]
+- [x] [Review][Patch] Retag the four concurrent Story 4.8 deferred-work rows so a later 1.5 sweep does not own AppHost/ACL/etcd debt [`_bmad-output/initiative-works/deferred-work.md:805`]
 
 Rejected:
 - false — Spawn WorkItemCreated overwrite of spawn-time conversation: Rebuild copies spawn facts only when there is no WorkItemCreated; ApplyPayload then applies the child's birth record, matching OwnEffort/Parent.

@@ -65,13 +65,13 @@ Use the existing maximum-decimal, re-estimation and completion-order cases as re
 
 ## Source and test entry points
 
-- [WorkItemAggregate.cs](../../src/Hexalith.Works.Server/Aggregates/WorkItemAggregate.cs)
-- [WorkItemEffort.cs](../../src/Hexalith.Works.Contracts/ValueObjects/WorkItemEffort.cs)
-- [WorkItemEffortTests.cs](../../tests/Hexalith.Works.UnitTests/WorkItemEffortTests.cs)
-- [WorkItemProgressTests.cs](../../tests/Hexalith.Works.UnitTests/WorkItemProgressTests.cs)
-- [WorkItemProgressContractFlowTests.cs](../../tests/Hexalith.Works.IntegrationTests/WorkItemProgressContractFlowTests.cs)
+- [WorkItemAggregate.cs](../../../../../src/Hexalith.Works.Server/Aggregates/WorkItemAggregate.cs)
+- [WorkItemEffort.cs](../../../../../src/Hexalith.Works.Contracts/ValueObjects/WorkItemEffort.cs)
+- [WorkItemEffortTests.cs](../../../../../tests/Hexalith.Works.UnitTests/WorkItemEffortTests.cs)
+- [WorkItemProgressTests.cs](../../../../../tests/Hexalith.Works.UnitTests/WorkItemProgressTests.cs)
+- [WorkItemProgressContractFlowTests.cs](../../../../../tests/Hexalith.Works.IntegrationTests/WorkItemProgressContractFlowTests.cs)
 
-[Product requirements](../planning-artifacts/prds/prd-works-2026-06-14/prd.md) · [Architecture decisions](../planning-artifacts/architecture.md) · [Epic 5 acceptance criteria](../planning-artifacts/epics.md#story-51-make-progress-and-event-ordinals-overflow-safe) · [September handoff and retrospective gates](../planning-artifacts/sprint-change-proposal-2026-09-14.md)
+[Product requirements](../../../prd-works-2026-06-14/prd-works-2026-06-14.md) · [Architecture decisions](../../../architecture-works/architecture-works.md) · [Epic 5 acceptance criteria](../../../archive-v6/epics.md#story-51-make-progress-and-event-ordinals-overflow-safe) · [September handoff and retrospective gates](../../../sprint-change-proposal-2026-09-14/sprint-change-proposal-2026-09-14.md)
 
 ## Original epic acceptance criteria
 
@@ -196,7 +196,7 @@ context:
 
 ##### Review Findings
 
-- [x] [Review][Patch] Format appended deferred-work entry as `DW-89` with `origin`, `location`, `severity: medium`, `reason`, and `status: open` so `bmad-loop-sweep` recognizes it as an open entry [`_bmad-output/implementation-artifacts/deferred-work.md:2575`]
+- [x] [Review][Patch] Format appended deferred-work entry as `DW-89` with `origin`, `location`, `severity: medium`, `reason`, and `status: open` so `bmad-loop-sweep` recognizes it as an open entry [`_bmad-output/initiative-works/deferred-work.md:2575`]
 
 ###### Rejected
 
@@ -205,7 +205,7 @@ context:
 - `[edge-case-hunter]` Non-positive `eventCount` (`eventCount <= 0`) in `NextSequence` (`false` — rejected): `NextSequence` is `private static` and all 16 call sites in `WorkItemAggregate` pass only `1` (default) or `2`; `eventCount <= 0` is unreachable.
 - `[blind-hunter]` `NextSequence` lacks `eventCount >= 1` and `current >= 0` guards (`false` — rejected): Duplicate of the two unreachable conditions above (`private static` helper with 16 sites passing `1`/`2`, and `WorkItemState.Sequence` monotonically driven from `0` by `WorkItemAggregate`).
 - `[blind-hunter]` Split `eventCount` and `checked(sequence + 1)` in two-event handlers (`false` — rejected): Both `Handle(SpawnChild)` and `Handle(ReportProgress)` derive `eventCount` and the 2-event return branch from the exact same local boolean; no divergence or defect occurs.
-- `[blind-hunter]` No new architecture-fitness test added in `Hexalith.Works.ArchitectureTests` (`false` — rejected): `epic-5-context.md` requires architecture-fitness tests to pass under warnings-as-errors (386/386 passed), and neither Story 5.1 nor its frozen spec requests a new source-scanning fitness test for `NextSequence`.
+- `[blind-hunter]` No new architecture-fitness test added in `Hexalith.Works.ArchitectureTests` (`false` — rejected): `../../../archive-v6/epic-5-context.md` requires architecture-fitness tests to pass under warnings-as-errors (386/386 passed), and neither Story 5.1 nor its frozen spec requests a new source-scanning fitness test for `NextSequence`.
 - `[blind-hunter]` `WorkItemOrdinalOverflowDispatchTests` omits non-throwing actor boundary cases (`low` — rejected): Exact-fit 1-event/2-event, rejection, and `NoOp` ordinal boundaries are proven in unit tests, envelope-vs-payload divergence after rejections is already proven in `EnvelopeCanonicalSequencingTests`, and `AggregateActor` exhaustion satisfies AC #1; adding extra actor scenarios adds complexity without an uncovered defect.
 - `[blind-hunter]` `WorkItemOrdinalOverflowDispatchTests` omits confidentiality assertions on `FailureReason`/`ErrorMessage` (`false` — rejected): `WorkItemAggregate.NextSequence` throws a static non-confidential message asserted verbatim on line 393, and `AggregateActor` / `DeadLetterMessage.FromException` redact exceptions via `ProtectedDataDiagnosticRedactor.RedactException`; no confidential data can leak.
 - `[blind-hunter]` `WorkItemOrdinalOverflowDispatchTests` never calls `WorkItemEventStoreAggregate.Handle` directly and omits 1-event/overrun actor rows (`false` — rejected): `EventStoreAggregate.ProcessAsync` invokes `WorkItemEventStoreAggregate.Handle` via reflection, so observing `TargetInvocationException.InnerException == OverflowException` directly proves `Handle` throws `OverflowException`; 1-event and overrun permutations are covered in unit tests.
@@ -222,8 +222,8 @@ The shared ordinal check runs only on success paths. Progress and child spawning
 #### Spec Change Log
 
 2026-12-01 — Completed all implementation tasks. The broad Debug acceptance criterion remains open on baseline integration failures, warnings, and explicit test exclusions. Story status remains `in-progress`.
-2026-12-01 — Completed 3-layer review (`blind-hunter`, `edge-case-hunter`, `verification-gap`), triaged 11 findings (8 rejected, 1 deferred to `deferred-work.md`, 2 test-strengthening patches applied and verified: 644/644 unit tests including 109/109 Story 5.1 focused unit tests, 3/3 property tests, 12/12 Story 5.1 focused integration tests). Halted at `in-review` to escalate pre-existing broad Debug verification blockers (workspace submodule/gitlink drift, `Hexalith.Commons.UniqueIds` duplicate assembly on solution build, and baseline integration failures/warnings).
-2026-12-01 — Human approved Option 1b: accepted focused verification with documented pre-existing baseline blockers; marked spec `done` and synced `sprint-status.yaml` to `review` without committing.
+2026-12-01 — Completed 3-layer review (`blind-hunter`, `edge-case-hunter`, `verification-gap`), triaged 11 findings (8 rejected, 1 deferred to `../../../deferred-work.md`, 2 test-strengthening patches applied and verified: 644/644 unit tests including 109/109 Story 5.1 focused unit tests, 3/3 property tests, 12/12 Story 5.1 focused integration tests). Halted at `in-review` to escalate pre-existing broad Debug verification blockers (workspace submodule/gitlink drift, `Hexalith.Commons.UniqueIds` duplicate assembly on solution build, and baseline integration failures/warnings).
+2026-12-01 — Human approved Option 1b: accepted focused verification with documented pre-existing baseline blockers; marked spec `done` and synced `../../../archive-v6/sprint-status.yaml` to `review` without committing.
 
 #### Review Triage Log
 
@@ -252,7 +252,7 @@ The shared ordinal check runs only on success paths. Progress and child spawning
 
 **Matrix audit**
 
-Post-review-patch focused runs passed all 109 unit cases (644/644 full `Hexalith.Works.UnitTests`, 0 warnings, 0 skips), 3/3 `Hexalith.Works.PropertyTests`, and all 12 Story 5.1 integration cases (`WorkItemOrdinalOverflowDispatchTests` + `WorkItemProgressContractFlowTests`, 0 skips). Each matrix row has passing coverage. [Pinned focused integration log](../../.artifacts/story-5-1-verification/pinned-IntegrationTests-story-5-1.log)
+Post-review-patch focused runs passed all 109 unit cases (644/644 full `Hexalith.Works.UnitTests`, 0 warnings, 0 skips), 3/3 `Hexalith.Works.PropertyTests`, and all 12 Story 5.1 integration cases (`WorkItemOrdinalOverflowDispatchTests` + `WorkItemProgressContractFlowTests`, 0 skips). Each matrix row has passing coverage. [Pinned focused integration log](../../../../../.artifacts/story-5-1-verification/pinned-IntegrationTests-story-5-1.log)
 
 | Matrix row | Passing coverage |
 | --- | --- |
@@ -269,8 +269,8 @@ Post-review-patch focused runs passed all 109 unit cases (644/644 full `Hexalith
 **Debug results**
 
 - `run-with-temp dotnet build Hexalith.Works.slnx -c Debug` exited 1 in the working checkout. The first run reported `NETSDK1004` for the missing Commons.UniqueIds assets file. The retry after focused restore reported `CS1704` and `MSB3243` for duplicate Commons.UniqueIds package and project assemblies.
-- The documented `python3 scripts/verify-source-debug.py --artifacts-path .artifacts/source-debug` passed in a disposable copy using the Git-pinned dependencies. The solution build reported 17 `CS0618` warnings for existing Aspire `AddProject` calls and zero errors. [Pinned build log](../../.artifacts/story-5-1-verification/command-79.log)
-- The ordinary Debug project commands passed 642 unit tests and 3 property tests with zero skips. Architecture passed 385 and failed one checkout-versus-gitlink assertion in the working checkout. All 386 passed with zero skips using the pinned checkout and the standard build layout. [Pinned architecture log](../../.artifacts/story-5-1-verification/pinned-ArchitectureTests-normal-layout.log)
-- The ordinary integration command exited 2 with 1,595 passed, 3 failed, and 24 explicit cases excluded by the default runner. The pinned full xUnit run exited 1 with the same counts. [Pinned full integration log](../../.artifacts/story-5-1-verification/pinned-IntegrationTests.log)
-- A clean pinned baseline rerun of the two failing methods reproduced all three failures. `ProjectionKeepsRetryAndPlanFactsWithoutPrivateSourcePayloadOrCursors` reported a diagnostic read `InvalidOperationException`. Both rows of `AuthorizedProcessDispositionAuditsBeforeImmediateOrDeferredRevalidation` observed `.Applied == false`. The baseline integration build reproduced all 17 warnings. [Baseline test log](../../.artifacts/story-5-1-verification/baseline-IntegrationTests-failure-control.log) · [Baseline build log](../../.artifacts/story-5-1-verification/baseline-IntegrationTests-build.log)
+- The documented `python3 scripts/verify-source-debug.py --artifacts-path .artifacts/source-debug` passed in a disposable copy using the Git-pinned dependencies. The solution build reported 17 `CS0618` warnings for existing Aspire `AddProject` calls and zero errors. [Pinned build log](../../../../../.artifacts/story-5-1-verification/command-79.log)
+- The ordinary Debug project commands passed 642 unit tests and 3 property tests with zero skips. Architecture passed 385 and failed one checkout-versus-gitlink assertion in the working checkout. All 386 passed with zero skips using the pinned checkout and the standard build layout. [Pinned architecture log](../../../../../.artifacts/story-5-1-verification/pinned-ArchitectureTests-normal-layout.log)
+- The ordinary integration command exited 2 with 1,595 passed, 3 failed, and 24 explicit cases excluded by the default runner. The pinned full xUnit run exited 1 with the same counts. [Pinned full integration log](../../../../../.artifacts/story-5-1-verification/pinned-IntegrationTests.log)
+- A clean pinned baseline rerun of the two failing methods reproduced all three failures. `ProjectionKeepsRetryAndPlanFactsWithoutPrivateSourcePayloadOrCursors` reported a diagnostic read `InvalidOperationException`. Both rows of `AuthorizedProcessDispositionAuditsBeforeImmediateOrDeferredRevalidation` observed `.Applied == false`. The baseline integration build reproduced all 17 warnings. [Baseline test log](../../../../../.artifacts/story-5-1-verification/baseline-IntegrationTests-failure-control.log) · [Baseline build log](../../../../../.artifacts/story-5-1-verification/baseline-IntegrationTests-build.log)
 - `run-with-temp aspire start --non-interactive --isolated --apphost references/Hexalith.Platform/apphost.cs` exited 2 before resource readiness. The host exited 134 because the executing Builds Tooling identity differed from the owned producer.

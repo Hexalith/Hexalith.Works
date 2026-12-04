@@ -170,7 +170,7 @@ so that I can trust the all-in remaining effort of an objective as descendants p
   - [x] Add or update a concise doc, for example `docs/work-roll-up-projection.md`, recording the
     per-child-sequence LWW rule, tenant equality assertion, terminal zero contribution, and the own vs
     rolled Remaining distinction.
-  - [x] Update `_bmad-output/implementation-artifacts/tests/test-summary.md` after implementation with
+  - [x] Update `_bmad-output/initiative-works/tests/test-summary.md` after implementation with
     final test counts and commands.
   - [x] Preserve Hexalith dependency policy: use `ProjectReference` for Hexalith libraries through root
     submodule path variables, do not add Hexalith package references, and do not initialize nested
@@ -194,8 +194,8 @@ Story 3.3 owns the first real recursive remaining-effort roll-up projection. It 
 roll-up portion of FR-5/FR-13 by deriving eventual read-model state from Work Item events. It must not
 move rolled totals into the aggregate, because own Remaining and status remain synchronous,
 aggregate-authoritative values while rolled Remaining is eventual projection state. [Source:
-_bmad-output/planning-artifacts/epics.md#Story 3.3: Maintain Recursive Roll-Up with Per-Child Sequence;
-_bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-11]
+_bmad-output/initiative-works/archive-v6/epics.md#Story 3.3: Maintain Recursive Roll-Up with Per-Child Sequence;
+_bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-11]
 
 **In scope:** pure projection strategy/handler, explicit roll-up read-model contracts, per-child
 sequence last-writer-wins accounting, duplicate/out-of-order convergence, terminal zero contribution,
@@ -206,7 +206,7 @@ unit/property coverage.
 (Story 3.4), suspend/resume matching (Story 3.5), cascade traversal/runtime command emission (Story
 3.6), query-side authorization endpoints, "what's next" ordering, production SignalR/UI/channel
 adapters, Dapr projection actors inside Works kernel, EventStore runtime wiring, cost roll-up, routing,
-LLM, and cost governance. [Source: _bmad-output/planning-artifacts/epics.md#Story 3.4; #Story 3.5;
+LLM, and cost governance. [Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 3.4; #Story 3.5;
 #Story 3.6]
 
 ### Current State (files this story modifies or verifies - read before editing)
@@ -243,43 +243,43 @@ LLM, and cost governance. [Source: _bmad-output/planning-artifacts/epics.md#Stor
 - **D1 - Per-child sequence LWW, never additive deltas.** Store each direct child's latest contribution
   by child id and child aggregate sequence. Recompute totals from latest known values. This prevents
   duplicates and stale deliveries from corrupting totals. [Source:
-  _bmad-output/planning-artifacts/architecture.md#Architectural Risk & Assumption Stress-Test]
+  _bmad-output/initiative-works/architecture-works/architecture-works.md#Architectural Risk & Assumption Stress-Test]
 - **D2 - Roll-up is eventual projection state.** The aggregate owns own Remaining and status. The
   projection owns rolled Remaining. A projection must never complete, cancel, resume, or otherwise drive
-  aggregate lifecycle decisions. [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-11]
+  aggregate lifecycle decisions. [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-11]
 - **D3 - Terminal child contribution is assignment to zero.** Do not subtract a terminal child's previous
   contribution. Set the child's latest contribution to zero at the terminal sequence, then propagate the
   recalculated value. This is the only replay-safe approach under duplicate terminal events. [Source:
-  _bmad-output/planning-artifacts/epics.md#Story 3.3]
+  _bmad-output/initiative-works/archive-v6/epics.md#Story 3.3]
 - **D4 - Tenant equality is checked again on the read side.** Story 3.1/3.2 guard writes, but projection
   traversal must still assert same-tenant parent/child hops so rebuild cannot leak totals from malformed
-  or legacy data. [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-13;
+  or legacy data. [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-13;
   docs/work-tree-shape-guard.md#Rules]
 - **D5 - Heterogeneous unit coercion is forbidden.** Story 3.4 owns full per-unit subtotal behavior, but
   Story 3.3 must not create a consumer-visible field that silently sums hours with points/interactions.
   Keep values unit-tagged and separate or mark single rolled value unavailable until Story 3.4 expands it.
-  [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-12;
-  _bmad-output/planning-artifacts/ux-designs/ux-works-2026-06-14/EXPERIENCE.md#Behavioral]
+  [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-12;
+  _bmad-output/initiative-works/ux-works-2026-06-14/EXPERIENCE.md#Behavioral]
 
 ### Technical Requirements
 
 - Keep `Contracts`, `Server`, and `Projections` infrastructure-free and pure. No Dapr, EventStore.Server,
   HTTP, filesystem, timers/clocks, generated IDs, UI, LLM, routing, or cost-governance dependency in the
-  kernel. [Source: _bmad-output/planning-artifacts/architecture.md#Architectural Boundaries]
+  kernel. [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Architectural Boundaries]
 - `Projections` may reference `Contracts` only. If a runtime adapter later needs EventStore.DomainService
   `IDomainProjectionHandler`, that wiring belongs outside this story unless implemented without violating
   the existing dependency direction fitness tests. [Source:
   tests/Hexalith.Works.ArchitectureTests/FitnessTests/DependencyDirectionTests.cs]
 - Use xUnit v3 + Shouldly for unit/integration tests and FsCheck for property tests. Keep tests pure and
   deterministic; direct xUnit v3 executables are the reliable sandbox verification path when `dotnet test`
-  is blocked. [Source: _bmad-output/implementation-artifacts/3-2-spawn-child-work-from-a-parent.md#Debug Log References]
+  is blocked. [Source: _bmad-output/initiative-works/tickets/epic-coordinate-durable-work-trees-and-sagas/tickets/story-spawn-child-work-from-a-parent-plan.md#Debug Log References]
 - Do not add new package dependencies for roll-up. The repository already pins .NET SDK `10.0.301`,
   xUnit v3 `3.2.2`, Shouldly `4.3.0`, and FsCheck `3.3.3`. [Source: global.json;
   Directory.Packages.props]
 - Additive schema evolution still applies if any public contract is introduced: no field removals, no
   event/command renames, no `V2` durable payloads. Read-model contracts should be serialization-friendly
   but should not be added to the polymorphic command/event catalog unless required by existing patterns.
-  [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#NFR-12]
+  [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#NFR-12]
 
 ### Project Structure Notes
 
@@ -339,16 +339,16 @@ LLM, and cost governance. [Source: _bmad-output/planning-artifacts/epics.md#Stor
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 3.3: Maintain Recursive Roll-Up with Per-Child Sequence]
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-11]
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-12]
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-13]
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#Cross-Cutting NFRs]
-- [Source: _bmad-output/planning-artifacts/architecture.md#Architectural Risk & Assumption Stress-Test]
-- [Source: _bmad-output/planning-artifacts/ux-designs/ux-works-2026-06-14/EXPERIENCE.md#Behavioral]
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 3.3: Maintain Recursive Roll-Up with Per-Child Sequence]
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-11]
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-12]
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-13]
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#Cross-Cutting NFRs]
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Architectural Risk & Assumption Stress-Test]
+- [Source: _bmad-output/initiative-works/ux-works-2026-06-14/EXPERIENCE.md#Behavioral]
 - [Source: docs/eventstore-api-surface-constraints.md#Online Rebuild]
 - [Source: docs/work-tree-shape-guard.md#Rules]
-- [Source: _bmad-output/implementation-artifacts/3-2-spawn-child-work-from-a-parent.md#Previous Story Intelligence]
+- [Source: _bmad-output/initiative-works/tickets/epic-coordinate-durable-work-trees-and-sagas/tickets/story-spawn-child-work-from-a-parent-plan.md#Previous Story Intelligence]
 - [Source: AGENTS.md#Hexalith library references]
 - [Source: AGENTS.md#Submodule rules]
 
@@ -379,9 +379,9 @@ GPT-5
 
 ### File List
 
-- `_bmad-output/implementation-artifacts/3-3-maintain-recursive-roll-up-with-per-child-sequence.md`
-- `_bmad-output/implementation-artifacts/sprint-status.yaml`
-- `_bmad-output/implementation-artifacts/tests/test-summary.md`
+- `_bmad-output/initiative-works/tickets/epic-coordinate-durable-work-trees-and-sagas/tickets/story-maintain-recursive-roll-up-with-per-child-sequence-plan.md`
+- `_bmad-output/initiative-works/archive-v6/sprint-status.yaml`
+- `_bmad-output/initiative-works/tests/test-summary.md`
 - `docs/work-roll-up-projection.md`
 - `src/Hexalith.Works.Contracts/Models/OwnRemaining.cs`
 - `src/Hexalith.Works.Contracts/Models/RolledRemaining.cs`

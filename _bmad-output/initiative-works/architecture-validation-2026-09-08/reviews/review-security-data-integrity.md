@@ -1,6 +1,6 @@
 # Security and Data-Integrity Architecture Review — 2026-09-08
 
-**Artifact:** `_bmad-output/planning-artifacts/architecture.md` (1197 lines; register AD-01…AD-25 at lines 26–455 is binding).
+**Artifact:** `_bmad-output/initiative-works/architecture-works/architecture-works.md` (1197 lines; register AD-01…AD-25 at lines 26–455 is binding).
 **Intent:** validate only; no repository file was modified. Evidence was read from the Works tree at HEAD `6e2fb4d` (working tree includes uncommitted Story 4.8 edits) and from the checked-out `references/Hexalith.EventStore` submodule at `7598f67c`.
 **Context:** re-validation of the 2026-09-05 gate's SEC-DI-01…07 after the 2026-09-06 register update (AD-20…AD-25) and the 2026-09-06 commit `33a27e2` "Implement mTLS for Dapr Sentry".
 

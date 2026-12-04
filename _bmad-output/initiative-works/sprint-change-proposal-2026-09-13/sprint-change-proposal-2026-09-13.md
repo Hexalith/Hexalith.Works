@@ -1,3 +1,9 @@
+---
+type: "sprint-change-proposal"
+title: "Sprint Change Proposal — Epic 2 Historical Baseline and Lifecycle Reconciliation (2026-09-13)"
+created: "2026-09-13"
+---
+
 # Sprint Change Proposal — Epic 2 Historical Baseline and Lifecycle Reconciliation (2026-09-13)
 
 **Project:** works  
@@ -5,7 +11,7 @@
 **Workflow:** `bmad-correct-course`  
 **Mode:** Batch  
 **Status:** Approved for implementation  
-**Primary evidence:** `_bmad-output/implementation-artifacts/epic-2-retro-2026-09-13.md`
+**Primary evidence:** `_bmad-output/initiative-works/tickets/epic-advance-work-through-a-trustworthy-lifecycle/epic-advance-work-through-a-trustworthy-lifecycle-retrospective.md`
 
 ## 1. Issue Summary
 
@@ -14,7 +20,7 @@ together:
 
 1. Epic 2 historically delivered **Reliable Single-Item Lifecycle and Burn-Down** through five stories,
    all recorded `done`, with one commit and one durable story artifact per story.
-2. The working `epics.md` replaced that decomposition with a materially different lifecycle plan and
+2. The working `../archive-v6/epics.md` replaced that decomposition with a materially different lifecycle plan and
    reused the `2.x` identifiers. At the retrospective evidence boundary this was a seven-story rewrite
    (`2.1`–`2.7`). The current working tree now also contains Story `2.8`, so the live drift has grown to
    eight rewritten stories. That additional item does not invalidate the retrospective; it is another
@@ -83,7 +89,7 @@ clamp `Done`.
 
 | Artifact | Current conflict | Required disposition |
 | --- | --- | --- |
-| `epics.md` | Reuses Epic 2 and `2.x` identifiers for a different decomposition; currently contains eight rewritten stories although the retrospective captured seven. | Restore the five-story historical Epic 2; move all rewritten content to an explicitly non-executable future-scope section; add Epic 5 remediation. |
+| `../archive-v6/epics.md` | Reuses Epic 2 and `2.x` identifiers for a different decomposition; currently contains eight rewritten stories although the retrospective captured seven. | Restore the five-story historical Epic 2; move all rewritten content to an explicitly non-executable future-scope section; add Epic 5 remediation. |
 | PRD FR-3/FR-8/FR-9 | Correctly preserves `Done > Estimated`, but does not explicitly separate the delivered baseline from the expanded target scope in its amendment boundary. | Retain overrun semantics and add the approved decision/provenance note plus the delivered-versus-target boundary. |
 | Architecture AD-05/AD-17 | Requires `Done <= Estimated`, bounds correction to `0..Estimated`, and clamps `Done` on re-estimate. | Permit overrun, clamp only `Remaining`, preserve `Done`, and specify replay/rebuild consequences. |
 | Architecture AD-17 / lifecycle matrix | Claims one authority while handlers and token-only doc checks duplicate policy. | Make the policy executable and mechanically bind the rendered matrix and all consumers. |
@@ -167,7 +173,7 @@ remediation, and future feature scope.
 
 ### 4.1 Epics — restore history and quarantine the rewrite as future scope
 
-**File:** `_bmad-output/planning-artifacts/epics.md`  
+**File:** `_bmad-output/initiative-works/archive-v6/epics.md`\
 **Sections:** Epic List; Epic 2; new historical/future-scope provenance note; new Epic 5.
 
 OLD:
@@ -220,7 +226,7 @@ delivered?” New work cannot inherit a historical `done` status accidentally.
 
 ### 4.2 PRD — make overrun preservation and scope provenance explicit
 
-**File:** `_bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md`  
+**File:** `_bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md`\
 **Sections:** amendment history, FR-3, FR-8, FR-9, MVP scope boundary.
 
 The existing FR-8/FR-9 rule is retained:
@@ -250,7 +256,7 @@ as already delivered.
 
 ### 4.3 Architecture — align effort invariants, lifecycle authority, and compatibility gates
 
-**File:** `_bmad-output/planning-artifacts/architecture.md`  
+**File:** `_bmad-output/initiative-works/architecture-works/architecture-works.md`\
 **Sections:** AD-05, AD-17, AD-29, Capability Map, Readiness Gates.
 
 #### AD-05 / AD-17 — downward re-estimation
@@ -406,7 +412,7 @@ architecture review.
 
 ### 4.5 Sprint status — separate delivery, retrospective outcome, and remediation
 
-**File:** `_bmad-output/implementation-artifacts/sprint-status.yaml`
+**File:** `_bmad-output/initiative-works/archive-v6/sprint-status.yaml`
 
 OLD:
 
@@ -455,7 +461,7 @@ Action-item transitions when the approved artifact edits are actually applied:
 
 ### 4.6 UX disposition
 
-**Files:** `_bmad-output/planning-artifacts/ux-designs/ux-works-2026-06-14/DESIGN.md` and
+**Files:** `_bmad-output/initiative-works/ux-works-2026-06-14/DESIGN.md` and
 `EXPERIENCE.md`
 
 No UX behavior change is required for the selected re-estimation rule. The current UX already defines:
@@ -507,7 +513,7 @@ Dana (QA), and Administrator for orchestration/status governance.
 
 ### Success criteria
 
-- `epics.md` answers “what did Epic 2 deliver?” with exactly the five historical stories and their
+- `../archive-v6/epics.md` answers “what did Epic 2 deliver?” with exactly the five historical stories and their
   provenance.
 - The seven-story rewrite named by the retrospective, plus the additional Story 2.8, is visibly future scope
   and cannot inherit `done` through identifier reuse.

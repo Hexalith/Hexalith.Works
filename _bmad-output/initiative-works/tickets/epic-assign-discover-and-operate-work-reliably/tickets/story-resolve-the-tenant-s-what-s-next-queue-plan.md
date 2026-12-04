@@ -220,7 +220,7 @@ so that assigned and claimable work can be ordered without introducing a routing
     is Priority→DueDate→creation (neither last); tenant scoping + query-side authorization are distinct controls;
     Works adds **no** routing/eligibility type and **no** durable catalog type (stays 36); live query/notifier
     runtime is the deferred Aspire wiring (4.5/4.6).
-  - [x] Add a Story 4.4 section to `_bmad-output/implementation-artifacts/tests/test-summary.md` (verification
+  - [x] Add a Story 4.4 section to `_bmad-output/initiative-works/tests/test-summary.md` (verification
     commands, before/after counts, files changed, gaps closed, not-applicable runtime/UI surfaces) — mirror the
     Story 4.3 entry.
 
@@ -248,7 +248,7 @@ Story 4.4 is the **pure read-side** realization of **FR-20** ("what's next" orde
 projection + read model + query-shaping that returns a tenant's `Queued`+`Assigned` items ordered by
 Priority → earliest Due Date → creation order (neither sorts last), with a query-side authorization seam and a
 notifier seam. The claimable pool **is** a read projection, **not** an authoritative queue aggregate
-(AR-10/B1; boundary-decision-record.md). [Source: _bmad-output/planning-artifacts/epics.md#Story 4.4;
+(AR-10/B1; boundary-decision-record.md). [Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 4.4;
 #FR-20; architecture.md#API & Communication Patterns (B1); #Data Architecture (A2 Priority); AR-10]
 
 **Follow the Epic-3 pattern exactly: build the PURE projection logic now, defer the runtime adapter.** The
@@ -260,7 +260,7 @@ adapter deferred. Do the same here. The substrate query/projection/notifier runt
 **cannot be referenced from the pure kernel** (`Projections` references only `Contracts` —
 `DependencyDirectionTests`). Wiring it is Stories 4.5/4.6, and is gated on the **EventStore projection-model
 reconciliation** (stateless full-replay `/project` vs checkpoint-per-aggregate rebuild) that the Epic-3 retro
-records as an open Action item. [Source: _bmad-output/implementation-artifacts/epic-3-retro-2026-06-17.md
+records as an open Action item. [Source: _bmad-output/initiative-works/tickets/epic-coordinate-durable-work-trees-and-sagas/epic-coordinate-durable-work-trees-and-sagas-retrospective.md
 (§4.5, §6, Action 4, §7 "4.4 consumes the roll-up read models…"); docs/eventstore-api-surface-constraints.md;
 2-1…3-6 story records (pure-core / deferred-runtime split)]
 
@@ -447,14 +447,14 @@ All paths under the `Hexalith.Works` root unless noted; line numbers are approxi
   _bmad-output/implementation-artifacts/4-2-…md; 4-3-…md; docs/lifecycle-transition-matrix.md;
   docs/boundary-decision-record.md (Story 4.3 note)]
 - **Epic 3 retrospective lessons** (carry forward): (1) **test-count bookkeeping drift** is the dominant
-  recurring review finding — reconcile the Dev Agent Record against `tests/test-summary.md` **before** review.
+  recurring review finding — reconcile the Dev Agent Record against `../../../tests/test-summary.md` **before** review.
   (2) **The first dev pass under-covers — an explicit QA gap-filling pass is expected**, not a remediation
   (3.5 needed +22). Budget for it: ordering edge cases and cross-tenant negatives are exactly where gaps hide.
   (3) `dotnet test` is unusable in the sandbox — restore, Release build, then run the xUnit v3 binaries under
   `bin/Release/net10.0/`. (4) The **EventStore projection-model reconciliation** (stateless `/project` vs
   checkpoint rebuild) is an open blocker for the *runtime* adapter (4.5/4.6) — out of scope here, but is **why**
   this story stops at pure logic. (5) Reviewers find ≥1 real gap per story — budget for rework. [Source:
-  _bmad-output/implementation-artifacts/epic-3-retro-2026-06-17.md (§4, §6, §8, §9); Hexalith.EventStore/CLAUDE.md
+  _bmad-output/initiative-works/tickets/epic-coordinate-durable-work-trees-and-sagas/epic-coordinate-durable-work-trees-and-sagas-retrospective.md (§4, §6, §8, §9); Hexalith.EventStore/CLAUDE.md
   #Code Review Process]
 
 ### Git Intelligence
@@ -489,21 +489,21 @@ gitlink change (retro debt D6) is unrelated — leave it untouched; run no recur
   `tests/Hexalith.Works.ArchitectureTests/FitnessTests/ScaffoldGovernanceTests.cs`; the optional convergence
   property in `tests/Hexalith.Works.PropertyTests/`.
 - Docs: new `docs/whats-next-projection.md`; updates to `docs/boundary-decision-record.md` and
-  `_bmad-output/implementation-artifacts/tests/test-summary.md`. [Source: CLAUDE.md#Repository responsibility;
+  `_bmad-output/initiative-works/tests/test-summary.md`. [Source: CLAUDE.md#Repository responsibility;
   architecture.md#File Organization Patterns]
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 4.4: Resolve the Tenant's What's Next Queue] — the story statement and the five acceptance criteria.
-- [Source: _bmad-output/planning-artifacts/epics.md#FR-20] — read-side query returning a tenant's `Queued`+`Assigned` items ordered Priority→Due Date→creation order (neither last); query-side authorization in addition to tenant scoping; projection/query only, no routing engine.
-- [Source: _bmad-output/planning-artifacts/epics.md#FR-4 / #AR-5] — Schedule = Priority + optional Due Date; Priority is an ordered enum `{Critical, High, Normal, Low}`; an item with neither sorts last.
-- [Source: _bmad-output/planning-artifacts/epics.md#NFR-1 / #NFR-4 / #NFR-6 / #NFR-7] — tenant isolation + query-side authorization; projections rebuildable/idempotent/order-tolerant; structured logging, never log payloads/PII; incremental updates (no whole-stream re-read per query).
-- [Source: _bmad-output/planning-artifacts/epics.md#UX-DR1…UX-DR5] — SignalR-ready notification seam (no surface); per-Unit subtotals never coerced; own vs rolled Remaining distinct fields; executor kind/channel/authority as data (no branching); 9 statuses + await-condition kind+key.
-- [Source: _bmad-output/planning-artifacts/architecture.md#Data Architecture] — A2 Priority ordered enum backing "what's next"; A5 roll-up; B3/AR-9 own-Remaining (synchronous) vs rolled-Remaining (eventual, distinct type).
-- [Source: _bmad-output/planning-artifacts/architecture.md#API & Communication Patterns (B1) / #AR-10] — the claimable pool is a read projection, not an authoritative queue aggregate.
-- [Source: _bmad-output/planning-artifacts/architecture.md#Authentication & Security (D2) / #Process Patterns] — query-side authorization is a distinct control from tenant key-prefixing; tenant-scope every query; mutation-validated negative tests.
-- [Source: _bmad-output/planning-artifacts/architecture.md#Frontend Architecture / #Infrastructure & Deployment (E1)] — projections kept SignalR-ready without a surface; online per-tenant rebuild.
-- [Source: _bmad-output/planning-artifacts/architecture.md#Complete Project Directory Structure / #Requirements to Structure Mapping] — `Contracts/Models` (`WhatsNextItem`) and `Projections/Handlers` (WhatsNext) are the named homes.
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 4.4: Resolve the Tenant's What's Next Queue] — the story statement and the five acceptance criteria.
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#FR-20] — read-side query returning a tenant's `Queued`+`Assigned` items ordered Priority→Due Date→creation order (neither last); query-side authorization in addition to tenant scoping; projection/query only, no routing engine.
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#FR-4 / #AR-5] — Schedule = Priority + optional Due Date; Priority is an ordered enum `{Critical, High, Normal, Low}`; an item with neither sorts last.
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#NFR-1 / #NFR-4 / #NFR-6 / #NFR-7] — tenant isolation + query-side authorization; projections rebuildable/idempotent/order-tolerant; structured logging, never log payloads/PII; incremental updates (no whole-stream re-read per query).
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#UX-DR1…UX-DR5] — SignalR-ready notification seam (no surface); per-Unit subtotals never coerced; own vs rolled Remaining distinct fields; executor kind/channel/authority as data (no branching); 9 statuses + await-condition kind+key.
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Data Architecture] — A2 Priority ordered enum backing "what's next"; A5 roll-up; B3/AR-9 own-Remaining (synchronous) vs rolled-Remaining (eventual, distinct type).
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#API & Communication Patterns (B1) / #AR-10] — the claimable pool is a read projection, not an authoritative queue aggregate.
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Authentication & Security (D2) / #Process Patterns] — query-side authorization is a distinct control from tenant key-prefixing; tenant-scope every query; mutation-validated negative tests.
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Frontend Architecture / #Infrastructure & Deployment (E1)] — projections kept SignalR-ready without a surface; online per-tenant rebuild.
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Complete Project Directory Structure / #Requirements to Structure Mapping] — `Contracts/Models` (`WhatsNextItem`) and `Projections/Handlers` (WhatsNext) are the named homes.
 - [Source: docs/eventstore-api-surface-constraints.md#Online Rebuild] — EventStore online rebuild is checkpoint-per-aggregate via `IProjectionRebuildOrchestrator`, **not** shadow+swap; align rebuild posture to it.
 - [Source: docs/boundary-decision-record.md] — Theme-4 owns routing/eligibility; EventStore owns the rebuild/concurrency mechanism; the claimable pool is the Story 4.4 read projection.
 - [Source: docs/lifecycle-transition-matrix.md (~L194–200)] — "who currently owns a `Queued` item" is the 4.4 what's-next projection's presentation concern, not aggregate-state mutation.
@@ -512,8 +512,8 @@ gitlink change (retro debt D6) is unrelated — leave it untouched; run no recur
 - [Source: src/Hexalith.Works.Contracts/ValueObjects/WorkItemSchedule.cs; Priority.cs; WorkItemStatus.cs; ExecutorBinding.cs; Channel.cs; AuthorityLevel.cs; AwaitCondition.cs; WorkItemId.cs] — exact enum members, schedule nullability, and the composed-id shape behind DC2's tiebreak.
 - [Source: Hexalith.EventStore/src/Hexalith.EventStore.DomainService/IDomainQueryHandler.cs; IDomainProjectionHandler.cs; …/Contracts/Queries/QueryEnvelope.cs; QueryResult.cs; …/Client/Projections/IReadModelStore.cs; ReadModelWritePolicy.cs; IProjectionChangeNotifier.cs] — the deferred substrate query/projection/notifier runtime (referenced, not wired in v1).
 - [Source: Hexalith.Tenants/src/Hexalith.Tenants/Queries/Handlers/GetTenantQueryHandler.cs; Hexalith.Projects/src/Hexalith.Projects.Server/TenantAccess/ProjectQueryTenantFilter.cs; Hexalith.Projects/src/Hexalith.Projects/Projections/ProjectList/ProjectListProjection.cs] — sibling precedents for query-side authorization, tenant result filtering, and deterministic list ordering.
-- [Source: _bmad-output/implementation-artifacts/epic-3-retro-2026-06-17.md] — pure-core/deferred-runtime split, the EventStore projection-model reconciliation blocker (Action 4), test-count-drift and QA-gap-pass process lessons, and the explicit "4.4 consumes the roll-up read models" dependency note.
-- [Source: _bmad-output/implementation-artifacts/tests/test-summary.md] — authoritative baseline counts (562 green) and catalog size (36).
+- [Source: _bmad-output/initiative-works/tickets/epic-coordinate-durable-work-trees-and-sagas/epic-coordinate-durable-work-trees-and-sagas-retrospective.md] — pure-core/deferred-runtime split, the EventStore projection-model reconciliation blocker (Action 4), test-count-drift and QA-gap-pass process lessons, and the explicit "4.4 consumes the roll-up read models" dependency note.
+- [Source: _bmad-output/initiative-works/tests/test-summary.md] — authoritative baseline counts (562 green) and catalog size (36).
 - [Source: Hexalith.Projects/_bmad-output/project-context.md; Hexalith.EventStore/CLAUDE.md#Domain-Module Authoring] — purity, persist-then-publish, rejection-as-event, additive serialization, `IDomainQueryHandler`/`IReadModelStore`/`IQueryCursorCodec` SDK contracts, xUnit v3 + Shouldly.
 - [Source: CLAUDE.md] — root-submodule and `ProjectReference`-not-`PackageReference` rules; Works holds domain code only (read-model/projection here; runtime wiring in the substrate/AppHost).
 
@@ -583,9 +583,9 @@ claude-opus-4-8[1m] (Claude Opus 4.8, 1M context)
 
 - `docs/whats-next-projection.md` (new)
 - `docs/boundary-decision-record.md` (Story 4.4 note)
-- `_bmad-output/implementation-artifacts/tests/test-summary.md` (Story 4.4 section)
-- `_bmad-output/implementation-artifacts/sprint-status.yaml` (4-4 → in-progress → review)
-- `_bmad-output/implementation-artifacts/4-4-resolve-the-tenant-s-what-s-next-queue.md` (this story file)
+- `_bmad-output/initiative-works/tests/test-summary.md` (Story 4.4 section)
+- `_bmad-output/initiative-works/archive-v6/sprint-status.yaml` (4-4 → in-progress → review)
+- `_bmad-output/initiative-works/tickets/epic-assign-discover-and-operate-work-reliably/tickets/story-resolve-the-tenant-s-what-s-next-queue-plan.md` (this story file)
 
 ### Change Log
 

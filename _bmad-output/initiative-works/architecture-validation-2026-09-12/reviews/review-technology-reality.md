@@ -1,6 +1,6 @@
 # Architecture Validation — Technology / Reality Lens
 
-- **Target:** `_bmad-output/planning-artifacts/architecture.md`
+- **Target:** `_bmad-output/initiative-works/architecture-works/architecture-works.md`
 - **Mode:** standalone Validate; binding register AD-01…AD-25 reviewed before subordinate prose
 - **Assessment date / web access date:** 2026-09-12
 - **Reviewer contract:** verify committed technology, version, existence, and fit claims against primary web sources and live repository/build reality; distinguish SDK from runtime, stable from preview, and target seams from available APIs

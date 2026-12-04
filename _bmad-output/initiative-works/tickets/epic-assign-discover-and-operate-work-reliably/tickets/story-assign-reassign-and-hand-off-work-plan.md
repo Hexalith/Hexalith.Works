@@ -71,7 +71,7 @@ so that moving work between a bot, a colleague, or an external party is symmetri
 - [x] **Task 2 — Finalize the deferred `InProgress`-reassignment edge cell in the matrix (AC: #2, #5)**
   - [x] Story 2.1 flagged only **reassign of `InProgress` (Assign)** as "recommend R; hand-off-while-active is
     Story 4.2's to refine against this matrix" — that note lives in the historical
-    `_bmad-output/implementation-artifacts/2-1-define-the-lifecycle-state-machine.md` artifact (line ~197); do **not**
+    `_bmad-output/initiative-works/tickets/epic-advance-work-through-a-trustworthy-lifecycle/tickets/story-define-the-lifecycle-state-machine-plan.md` artifact (line ~197); do **not**
     edit it. `InProgress → Queue = R` was already firmly decided in 2.1, not deferred. Confirm `WorkItemLifecycle.cs`
     already returns `Reject` for both `InProgress → Assign` and `InProgress → Queue` (no code change expected).
   - [x] **Decision to encode (do not silently add an active-handoff path):** v1 hand-off happens while the item
@@ -160,7 +160,7 @@ so that moving work between a bot, a colleague, or an external party is symmetri
     Parties by `PartyId`, carries-not-enforces `AuthorityLevel`, and has no executor-kind discriminator. Optionally
     add a one-line 4.2 note: assign/reassign/handoff/requeue/claim are one uniform vocabulary; handoff is symmetric
     and auditable through the raw-act event history.
-  - [x] `_bmad-output/implementation-artifacts/tests/test-summary.md` — add a Story 4.2 section with verification
+  - [x] `_bmad-output/initiative-works/tests/test-summary.md` — add a Story 4.2 section with verification
     commands, before/after counts, files changed, gaps closed, and not-applicable runtime/UI surfaces (mirror the
     Story 4.1 entry's structure).
 
@@ -189,9 +189,9 @@ mechanics it asserts were **already built**: Story 2.1 created `AssignWorkItem`/
 `QueueWorkItem`/`WorkItemQueued`, `ClaimWorkItem`/`WorkItemClaimed`, the `WorkItemTransitionRejected` rejection, and the
 pure `WorkItemLifecycle.Decide` transition table; Story 4.1 hardened the uniform `ExecutorBinding` and proved
 reassignment-latest-wins and uniform create/assign/claim across the three executor kinds. **Do not re-build or
-re-shape any of that.** [Source: _bmad-output/planning-artifacts/epics.md#Story 4.2: Assign, Reassign, and Hand Off Work;
-_bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-17; #FR-18; _bmad-output/implementation-artifacts/2-1-define-the-lifecycle-state-machine.md;
-_bmad-output/implementation-artifacts/4-1-bind-work-to-a-uniform-party-executor.md]
+re-shape any of that.** [Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 4.2: Assign, Reassign, and Hand Off Work;
+_bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-17; #FR-18; _bmad-output/initiative-works/tickets/epic-advance-work-through-a-trustworthy-lifecycle/tickets/story-define-the-lifecycle-state-machine-plan.md;
+_bmad-output/initiative-works/tickets/epic-assign-discover-and-operate-work-reliably/tickets/story-bind-work-to-a-uniform-party-executor-plan.md]
 
 **In scope:** reconcile the existing assign/requeue/claim/reject surface; finalize the `InProgress`-reassignment edge
 cell Story 2.1 deferred to 4.2 (keep `Reject`, document the decision); lock the requeue binding-in-state semantics with
@@ -205,8 +205,8 @@ the catalog stays 36; documentation and test-summary updates.
 reminder/reactor runtime recovery (Story 4.6); production UI, MCP/chatbot/email adapters, executor routing, eligibility
 filtering, escalation ladders, `AuthorityLevel` enforcement, signed links, security hardening, LLM/NL parsing, and cost
 governance. v1 claim is unconditional — any Executor of the tenant may claim a queued item; eligibility is a Theme-4
-routing concern. [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-18 (eligibility assumption);
-#6.2 Out of Scope for MVP; _bmad-output/planning-artifacts/epics.md#Epic 4]
+routing concern. [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-18 (eligibility assumption);
+#6.2 Out of Scope for MVP; _bmad-output/initiative-works/archive-v6/epics.md#Epic 4]
 
 ### Current State (files this story reconciles, tests, or documents — read before editing)
 
@@ -280,7 +280,7 @@ All paths under `Hexalith.Works` root; line numbers are approximate anchors from
   leaves `WorkItemState.ExecutorBinding` at its last value. The event stream is the raw-act truth; queueing is not an
   executor-binding act; "current owner of a Queued item" is a read-model/projection concern owned by **Story 4.4**, not
   an aggregate-state mutation. Keep this; lock it with a test (Task 3). Do not add a binding field to `WorkItemQueued`
-  or clear the binding on requeue. [Source: prd.md#FR-18 (requeue re-emits `WorkItemQueued`); architecture.md#B1 (claimable pool is a read projection); _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/review-readiness.md#1.2]
+  or clear the binding on requeue. [Source: prd.md#FR-18 (requeue re-emits `WorkItemQueued`); architecture.md#B1 (claimable pool is a read projection); _bmad-output/initiative-works/prd-works-2026-06-14/review-readiness.md#1.2]
 - **D3 — Reassignment emits a fresh raw act (not a NoOp).** `Assigned → Assign` is `Accept(Assigned)`, so a second
   `AssignWorkItem` — even to the same binding — emits a new `WorkItemAssigned` at the next sequence. This is intentional:
   the ordered event history is the audit trail and "preserves each handoff as raw-act evidence" (AC#3). The `NoOp` arm in
@@ -290,7 +290,7 @@ All paths under `Hexalith.Works` root; line numbers are approximate anchors from
   or via `Assigned → Queue → (re)Claim` by the new executor. Do not add an `InProgress → Assigned` transition.
   Story 2.1 deferred only **reassign of `InProgress` (Assign)** — `InProgress → Queue` was already decided `R`. The
   "Story 4.2's to refine" note lives in the historical 2.1 artifact (do not edit it); the matrix doc cells are already
-  `R`, so record D4 as an **added** finalization note there rather than hunting for a pending note to remove. [Source: _bmad-output/implementation-artifacts/2-1-define-the-lifecycle-state-machine.md#Recommended Transition Matrix (edge-cell note, line ~197); docs/lifecycle-transition-matrix.md]
+  `R`, so record D4 as an **added** finalization note there rather than hunting for a pending note to remove. [Source: _bmad-output/initiative-works/tickets/epic-advance-work-through-a-trustworthy-lifecycle/tickets/story-define-the-lifecycle-state-machine-plan.md#Recommended Transition Matrix (edge-cell note, line ~197); docs/lifecycle-transition-matrix.md]
 - **D5 — Terminal closure is final and immutable.** From any terminal status, `AssignWorkItem` (and `QueueWorkItem`)
   returns `WorkItemTransitionRejected(FromStatus=<terminal>, AttemptedAct="Assign"|"Queue")`, emits no success event, and
   applies as a no-op — `Status`, `Sequence`, and `ExecutorBinding` are unchanged (AC#5). Rejections are expected domain
@@ -310,7 +310,7 @@ All paths under `Hexalith.Works` root; line numbers are approximate anchors from
   party names, contact channels, or display metadata into Works. [Source: architecture.md#Structure Patterns; docs/boundary-decision-record.md]
 - Evolve serialization additively only: every event/command is `[PolymorphicSerialization] sealed partial record` with a
   file-scoped namespace; **no `V2` types**; the v1 catalog stays 36 and the golden corpus stays byte-compatible. Events
-  carry `(AggregateId, Sequence)`; rejection events carry context, no sequence. [Source: architecture.md#Format Patterns; #Serialization; _bmad-output/implementation-artifacts/tests/test-summary.md (catalog 36)]
+  carry `(AggregateId, Sequence)`; rejection events carry context, no sequence. [Source: architecture.md#Format Patterns; #Serialization; _bmad-output/initiative-works/tests/test-summary.md (catalog 36)]
 - Tests: xUnit v3 + Shouldly (no raw `Assert.*`, Moq, or FluentAssertions); Tier-1 pure (no Dapr/Aspire/network/containers/sleeps);
   reuse `WorkItemStateBuilder` and the Story 4.1 binding fixtures before inventing new doubles. [Source: project-context.md#Testing Rules; architecture.md#Tests]
 - Do not add or upgrade packages. Local pins remain authoritative (.NET SDK `10.0.301`, Dapr `1.18.2`, Aspire `13.4.3`,
@@ -322,17 +322,17 @@ All paths under `Hexalith.Works` root; line numbers are approximate anchors from
 - **Story 2.1** built the 9-state machine and the `Assign`/`Queue`/`Claim`/`Reject` transitions and events, and the pure
   `WorkItemLifecycle.Decide` table + `docs/lifecycle-transition-matrix.md`. It explicitly left the `InProgress + Assign`
   edge cell "to refine against this matrix" for Story 4.2 — D4 finalizes it. Do not redefine transitions locally; change
-  the code table and the doc together. [Source: _bmad-output/implementation-artifacts/2-1-define-the-lifecycle-state-machine.md#Recommended Transition Matrix; #Decisions]
+  the code table and the doc together. [Source: _bmad-output/initiative-works/tickets/epic-advance-work-through-a-trustworthy-lifecycle/tickets/story-define-the-lifecycle-state-machine-plan.md#Recommended Transition Matrix; #Decisions]
 - **Story 2.5** owns `RejectWorkItem`'s requeue-vs-terminal behavior (`WorkItemRejected`, `Requeue:true` rests at
-  `Queued`). Keep AC#4's requeue on the `QueueWorkItem` path (D6); do not conflate the two. [Source: _bmad-output/implementation-artifacts/2-5-complete-cancel-reject-and-expire-work.md]
+  `Queued`). Keep AC#4's requeue on the `QueueWorkItem` path (D6); do not conflate the two. [Source: _bmad-output/initiative-works/tickets/epic-advance-work-through-a-trustworthy-lifecycle/tickets/story-complete-cancel-reject-and-expire-work-plan.md]
 - **Story 4.1** hardened `ExecutorBinding` (rejects `AuthorityLevel.Unknown`/undefined), added the
   `WorkItemExecutorBindingView` read model, and proved uniform create/assign/claim + reassignment-latest-wins across the
   three executors and serialization round-trip (+47 tests; 528 total). Build on `WorkItemUniformExecutorBindingTests`,
-  `UniformExecutorBindingLifecycleFlowTests`, and the shape-lock/fitness tests; do not duplicate them. [Source: _bmad-output/implementation-artifacts/4-1-bind-work-to-a-uniform-party-executor.md; _bmad-output/implementation-artifacts/tests/test-summary.md]
+  `UniformExecutorBindingLifecycleFlowTests`, and the shape-lock/fitness tests; do not duplicate them. [Source: _bmad-output/initiative-works/tickets/epic-assign-discover-and-operate-work-reliably/tickets/story-bind-work-to-a-uniform-party-executor-plan.md; _bmad-output/initiative-works/tests/test-summary.md]
 - **Epic 3 retrospective lessons** (carry forward): (1) first implementation passes can pass under-cover — make an explicit
-  QA gap-filling pass and reconcile counts against `tests/test-summary.md` before review; (2) `dotnet test` is unreliable in
+  QA gap-filling pass and reconcile counts against `../../../tests/test-summary.md` before review; (2) `dotnet test` is unreliable in
   this sandbox (named-pipe perms) — restore, Release build, then run the direct xUnit v3 binaries under `bin/Release/net10.0/`.
-  [Source: _bmad-output/implementation-artifacts/epic-3-retro-2026-06-17.md#Action Items; #What Was Challenging]
+  [Source: _bmad-output/initiative-works/tickets/epic-coordinate-durable-work-trees-and-sagas/epic-coordinate-durable-work-trees-and-sagas-retrospective.md#Action Items; #What Was Challenging]
 
 ### Git Intelligence
 
@@ -361,19 +361,19 @@ story — leave it untouched (do not run recursive submodule commands).
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 4.2: Assign, Reassign, and Hand Off Work] — story statement and the five acceptance criteria.
-- [Source: _bmad-output/planning-artifacts/epics.md#Epic 4] — shared work execution scope and FR coverage (FR-17–20, 24, 25).
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-17: Bind, reassign, and hand off via one uniform operation] — identical command, human↔AI symmetry, zero kind branch.
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-18: Push and Pull coexist] — requeue re-emits `WorkItemQueued` (marks every queue entry); v1 claim unconditional; single-claim-wins deferred to §9/Story 4.3.
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/review-readiness.md#1.2] — the `WorkItemQueued` overload is intentional (one event for all queue entries), informing D2.
-- [Source: _bmad-output/planning-artifacts/architecture.md#Communication Patterns] — assign/reassign/handoff/claim use the identical command path; zero branching on executor kind.
-- [Source: _bmad-output/planning-artifacts/architecture.md#Format Patterns] — event payload = the raw act; `(AggregateId, Sequence)`; `DomainResult` never mixes success/rejection; rejections implement `IRejectionEvent`.
-- [Source: _bmad-output/planning-artifacts/architecture.md#Lifecycle State Machine & Domain Events] — 9 statuses; illegal transitions are domain rejections, not exceptions; frozen v1 catalog, additively extensible.
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 4.2: Assign, Reassign, and Hand Off Work] — story statement and the five acceptance criteria.
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#Epic 4] — shared work execution scope and FR coverage (FR-17–20, 24, 25).
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-17: Bind, reassign, and hand off via one uniform operation] — identical command, human↔AI symmetry, zero kind branch.
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-18: Push and Pull coexist] — requeue re-emits `WorkItemQueued` (marks every queue entry); v1 claim unconditional; single-claim-wins deferred to §9/Story 4.3.
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/review-readiness.md#1.2] — the `WorkItemQueued` overload is intentional (one event for all queue entries), informing D2.
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Communication Patterns] — assign/reassign/handoff/claim use the identical command path; zero branching on executor kind.
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Format Patterns] — event payload = the raw act; `(AggregateId, Sequence)`; `DomainResult` never mixes success/rejection; rejections implement `IRejectionEvent`.
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Lifecycle State Machine & Domain Events] — 9 statuses; illegal transitions are domain rejections, not exceptions; frozen v1 catalog, additively extensible.
 - [Source: docs/lifecycle-transition-matrix.md] — the single source of truth for every legal/illegal/idempotent transition; `Assigned↔Queued`, terminal rejection, and the edge-cell note this story finalizes.
-- [Source: _bmad-output/implementation-artifacts/2-1-define-the-lifecycle-state-machine.md] — origin of the lifecycle commands/events and the deferred `InProgress`-reassignment edge cell.
-- [Source: _bmad-output/implementation-artifacts/4-1-bind-work-to-a-uniform-party-executor.md] — uniform `ExecutorBinding`, reassignment-latest-wins, fitness guard, and the test files to build on.
-- [Source: _bmad-output/implementation-artifacts/tests/test-summary.md] — authoritative baseline counts (528 green) and catalog size (36).
-- [Source: _bmad-output/planning-artifacts/ux-designs/ux-works-2026-06-14/EXPERIENCE.md#Component Patterns; DESIGN.md#Components] — "Hand off…" is one symmetric action, identical Party chip for bot/human/external.
+- [Source: _bmad-output/initiative-works/tickets/epic-advance-work-through-a-trustworthy-lifecycle/tickets/story-define-the-lifecycle-state-machine-plan.md] — origin of the lifecycle commands/events and the deferred `InProgress`-reassignment edge cell.
+- [Source: _bmad-output/initiative-works/tickets/epic-assign-discover-and-operate-work-reliably/tickets/story-bind-work-to-a-uniform-party-executor-plan.md] — uniform `ExecutorBinding`, reassignment-latest-wins, fitness guard, and the test files to build on.
+- [Source: _bmad-output/initiative-works/tests/test-summary.md] — authoritative baseline counts (528 green) and catalog size (36).
+- [Source: _bmad-output/initiative-works/ux-works-2026-06-14/EXPERIENCE.md#Component Patterns; DESIGN.md#Components] — "Hand off…" is one symmetric action, identical Party chip for bot/human/external.
 - [Source: Hexalith.Projects/_bmad-output/project-context.md#Critical Implementation Rules] — purity, persist-then-publish, rejection-as-event, additive serialization, file-scoped namespaces, sealed records, xUnit v3 + Shouldly.
 - [Source: CLAUDE.md] — root-submodule and `ProjectReference`-not-`PackageReference` rules.
 
@@ -438,9 +438,9 @@ Documentation / bookkeeping:
 
 - `docs/lifecycle-transition-matrix.md` — **modified** (Tasks 2 & 7; D4 finalization note + requeue/binding note; no cell changed).
 - `docs/boundary-decision-record.md` — **modified** (Task 7; one-line Story 4.2 uniform-vocabulary note).
-- `_bmad-output/implementation-artifacts/tests/test-summary.md` — **modified** (Task 7; new Story 4.2 section).
-- `_bmad-output/implementation-artifacts/4-2-assign-reassign-and-hand-off-work.md` — **modified** (this story file).
-- `_bmad-output/implementation-artifacts/sprint-status.yaml` — **modified** (status → in-progress → review).
+- `_bmad-output/initiative-works/tests/test-summary.md` — **modified** (Task 7; new Story 4.2 section).
+- `_bmad-output/initiative-works/tickets/epic-assign-discover-and-operate-work-reliably/tickets/story-assign-reassign-and-hand-off-work-plan.md` — **modified** (this story file).
+- `_bmad-output/initiative-works/archive-v6/sprint-status.yaml` — **modified** (status → in-progress → review).
 
 ### Change Log
 
@@ -459,7 +459,7 @@ Documentation / bookkeeping:
 
 - **Git vs. File List:** exact match. Modified: `docs/lifecycle-transition-matrix.md`,
   `docs/boundary-decision-record.md`, `tests/.../ScaffoldGovernanceTests.cs`,
-  `_bmad-output/.../tests/test-summary.md`, `sprint-status.yaml`. New (untracked):
+  `_bmad-output/.../tests/test-summary.md`, `../../../archive-v6/sprint-status.yaml`. New (untracked):
   `tests/Hexalith.Works.UnitTests/WorkItemHandoffTests.cs`,
   `tests/Hexalith.Works.IntegrationTests/WorkItemHandoffChainContractFlowTests.cs`. The
   `Hexalith.Tenants` gitlink and the `_bmad-output/story-automator/orchestration-*.md` log are

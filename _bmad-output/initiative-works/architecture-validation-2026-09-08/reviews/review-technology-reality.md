@@ -1,6 +1,6 @@
 # Architecture Spine Review — Technology Reality lens
 
-- **Target:** `_bmad-output/planning-artifacts/architecture.md` (1197 lines; register AD-01…AD-25 binding, prose subordinate)
+- **Target:** `_bmad-output/initiative-works/architecture-works/architecture-works.md` (1197 lines; register AD-01…AD-25 binding, prose subordinate)
 - **Reviewed:** 2026-09-08 · reviewer lens: "every committed decision web-researched or reality-checked, not asserted from training data"
 - **Repo truth sources:** `global.json`, `references/Hexalith.Builds/Props/Directory.Packages.props` (Builds `v4.27.2-10-ga32cb42`), `Directory.Build.props`, `src/**/*.csproj`, EventStore submodule `v3.103.0-7-g7598f67c`, Commons `v2.30.0-19`, Tenants `v5.7.0-31`, `/home/administrator/projects/hexalith/platform` (`a66cdf3`, 2026-08-09)
 - **Web truth sources:** nuget.org, github.com/dapr releases, docs.dapr.io, dotnet.microsoft.com, xunit.net, rfc-editor.org (URLs in the table)
@@ -55,7 +55,7 @@
 
 **Source:** architecture.md:137-149 (AD-11), 397-416 (AD-25), 265 (R6), 697.
 
-**Corroborating evidence:** `src/Hexalith.Works.AppHost/DaprSelfHostedMtls.cs:111` (single scheduler container 1.18.3); `src/Hexalith.Works/Reminders/DateReminderActor.cs:17,46`; `_bmad-output/implementation-artifacts/4-8-register-and-reconcile-date-reminders-durably.md:476,691`; https://docs.dapr.io/concepts/dapr-services/scheduler/ (HA = 3 replicas, scaling risks data loss, backup guidance); https://github.com/dapr/dotnet-sdk/releases (1.19.0-preview.2, Dapr.Actors.Next).
+**Corroborating evidence:** `src/Hexalith.Works.AppHost/DaprSelfHostedMtls.cs:111` (single scheduler container 1.18.3); `src/Hexalith.Works/Reminders/DateReminderActor.cs:17,46`; `_bmad-output/initiative-works/archive-v6/4-8-register-and-reconcile-date-reminders-durably.md:476,691`; https://docs.dapr.io/concepts/dapr-services/scheduler/ (HA = 3 replicas, scaling risks data loss, backup guidance); https://github.com/dapr/dotnet-sdk/releases (1.19.0-preview.2, Dapr.Actors.Next).
 
 **Suggested disposition:** discuss — keep AD-11's conditional wording but add to R6's "proof before removal" an explicit HA/restart/backup scenario, and add an AD-19-style watch note that the reminder adapter targets the classic Dapr actor API (SDK 1.18 line) so the 1.19 rewrite is a tracked migration, not a surprise.
 

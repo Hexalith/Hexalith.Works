@@ -6,10 +6,10 @@ The June brief remains the qualitative vision source. Product scope and behavior
 
 Source aliases:
 
-- B: _bmad-output/planning-artifacts/briefs/brief-works-2026-06-14/brief.md
-- BA: _bmad-output/planning-artifacts/briefs/brief-works-2026-06-14/addendum.md
-- P: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md
-- O: _bmad-output/planning-artifacts/ux-designs/ux-works-2026-06-14/reconcile-prd-memlog.md
+- B: _bmad-output/initiative-works/brief-works-2026-06-14/brief-works-2026-06-14.md
+- BA: _bmad-output/initiative-works/brief-works-2026-06-14/addendum.md
+- P: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md
+- O: _bmad-output/initiative-works/ux-works-2026-06-14/reconcile-prd-memlog.md
 
 For volatile durable-attachment, delayed-leg, actor/origin, active-Handoff and CorrectProgress/reopen behavior, use O rather than restating the decisions here. The rendered PRD's older no-active-Handoff and no-Reopen text is superseded. (O:12-34)
 

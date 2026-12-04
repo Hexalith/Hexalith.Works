@@ -94,16 +94,16 @@ so that Works owns coordination facts while Parties, Conversations, Tenants, Eve
 
 ### Scope Boundary
 
-Story 1.3 is a contract and guardrail story for FR-21. It tightens the boundary created in Story 1.2 so Works stores reference IDs and coordination facts only. It does **not** add Parties, Conversations, Tenants, EventStore, or Commons runtime integration; it does **not** add a comment store; it does **not** add production adapters, routing, LLM, cost, UI, lifecycle transitions, roll-up, queueing, claim, spawn, suspend/resume, or EventStore command-pipeline wiring. [Source: _bmad-output/planning-artifacts/epics.md#Story 1.3: Reference Sibling Modules Without Copying Data; _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-21: Reference sibling modules, never copy them]
+Story 1.3 is a contract and guardrail story for FR-21. It tightens the boundary created in Story 1.2 so Works stores reference IDs and coordination facts only. It does **not** add Parties, Conversations, Tenants, EventStore, or Commons runtime integration; it does **not** add a comment store; it does **not** add production adapters, routing, LLM, cost, UI, lifecycle transitions, roll-up, queueing, claim, spawn, suspend/resume, or EventStore command-pipeline wiring. [Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 1.3: Reference Sibling Modules Without Copying Data; _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-21: Reference sibling modules, never copy them]
 
 ### Reference Ownership Rules
 
-- Works owns Work Item coordination facts: obligation, optional effort/schedule, executor binding as a value object, parent/work references, tenant-scoped identity, and optional conversation correlation. Sibling modules own identity, dialogue, persistence/envelopes, tenant lifecycle/isolation source of truth, and ID generation. [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#4.6 Thin-Core Boundaries & Module Ports]
-- `ExecutorBinding` must be the documented `PartyId + Channel + AuthorityLevel` shape. The current Story 1.2 implementation uses a generic `string ExecutorId`; Story 1.3 should replace that ambiguity with an explicit `PartyId` value object and channel value. [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/addendum.md#Executor Binding value object; src/Hexalith.Works.Contracts/ValueObjects/ExecutorBinding.cs]
-- The `PartyId` is a stable reference to `Hexalith.Parties`, not a display profile. Do not store party display name, person details, organization details, contact values, provider addresses, or executor kind branches in Works events/state. [Source: Hexalith.Parties/_bmad-output/project-context.md#Critical Don't-Miss Rules; _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#Glossary]
-- Conversation linkage is optional and by correlation/reference ID only. Works must not create a comment store, conversation messages collection, transcript table, provider session ID store, or `Hexalith.Conversations` implementation dependency. [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-21; Hexalith.Conversations/_bmad-output/project-context.md#Critical Don't-Miss Rules]
-- `TenantId` must be present in the command/event/state identity path and parent/work references must be tenant-safe. Tenant IDs are coordination references; Works does not copy tenant profile/configuration data from `Hexalith.Tenants`. [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#NFRs; Hexalith.Tenants/_bmad-output/project-context.md#Identity Rules]
-- `WorkItemId` is supplied from the edge. `WorkItemAggregate.Handle` must not call `Guid.NewGuid`, `UniqueIdHelper.Generate`, or any Commons helper. Commons is the ID source at the edge, not inside the aggregate. [Source: _bmad-output/planning-artifacts/architecture.md#Data Architecture; _bmad-output/implementation-artifacts/1-2-create-a-tenant-scoped-work-item.md#Required Domain Model Shape]
+- Works owns Work Item coordination facts: obligation, optional effort/schedule, executor binding as a value object, parent/work references, tenant-scoped identity, and optional conversation correlation. Sibling modules own identity, dialogue, persistence/envelopes, tenant lifecycle/isolation source of truth, and ID generation. [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#4.6 Thin-Core Boundaries & Module Ports]
+- `ExecutorBinding` must be the documented `PartyId + Channel + AuthorityLevel` shape. The current Story 1.2 implementation uses a generic `string ExecutorId`; Story 1.3 should replace that ambiguity with an explicit `PartyId` value object and channel value. [Source: _bmad-output/initiative-works/prd-works-2026-06-14/addendum.md#Executor Binding value object; src/Hexalith.Works.Contracts/ValueObjects/ExecutorBinding.cs]
+- The `PartyId` is a stable reference to `Hexalith.Parties`, not a display profile. Do not store party display name, person details, organization details, contact values, provider addresses, or executor kind branches in Works events/state. [Source: Hexalith.Parties/_bmad-output/project-context.md#Critical Don't-Miss Rules; _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#Glossary]
+- Conversation linkage is optional and by correlation/reference ID only. Works must not create a comment store, conversation messages collection, transcript table, provider session ID store, or `Hexalith.Conversations` implementation dependency. [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-21; Hexalith.Conversations/_bmad-output/project-context.md#Critical Don't-Miss Rules]
+- `TenantId` must be present in the command/event/state identity path and parent/work references must be tenant-safe. Tenant IDs are coordination references; Works does not copy tenant profile/configuration data from `Hexalith.Tenants`. [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#NFRs; Hexalith.Tenants/_bmad-output/project-context.md#Identity Rules]
+- `WorkItemId` is supplied from the edge. `WorkItemAggregate.Handle` must not call `Guid.NewGuid`, `UniqueIdHelper.Generate`, or any Commons helper. Commons is the ID source at the edge, not inside the aggregate. [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Data Architecture; _bmad-output/initiative-works/tickets/epic-create-and-integrate-a-tenant-safe-work-kernel/tickets/story-create-a-tenant-scoped-work-item-plan.md#Required Domain Model Shape]
 
 ### Existing Files To Update Carefully
 
@@ -119,21 +119,21 @@ Story 1.3 is a contract and guardrail story for FR-21. It tightens the boundary 
 ### Project Reference Rules
 
 - Hexalith libraries must be referenced through root submodule `ProjectReference`s, never `PackageReference`s. This repository already defines `$(HexalithEventStoreRoot)` and `$(HexalithTenantsRoot)` in `Directory.Build.props`; add `$(HexalithPartiesRoot)`, `$(HexalithConversationsRoot)`, or `$(HexalithCommonsRoot)` only if the implementation truly needs compile-time contract references. [Source: AGENTS.md#Hexalith library references - ALWAYS use ProjectReference, NEVER PackageReference; Directory.Build.props]
-- Prefer Works-owned lightweight reference value objects over compile-time dependencies when only a stable ID string is needed. Story 1.3 should not add a dependency on `Hexalith.Parties.Client`, `Hexalith.Parties.Server`, `Hexalith.Conversations.Client`, `Hexalith.Tenants.Server`, `Hexalith.EventStore.Client`, or Commons implementation packages. [Source: _bmad-output/planning-artifacts/architecture.md#Architectural Boundaries]
+- Prefer Works-owned lightweight reference value objects over compile-time dependencies when only a stable ID string is needed. Story 1.3 should not add a dependency on `Hexalith.Parties.Client`, `Hexalith.Parties.Server`, `Hexalith.Conversations.Client`, `Hexalith.Tenants.Server`, `Hexalith.EventStore.Client`, or Commons implementation packages. [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Architectural Boundaries]
 - Do not add any `Hexalith.*` entry to `Directory.Packages.props`. Third-party packages still use central package management as usual, but this story should not need new third-party packages. [Source: AGENTS.md#Hexalith library references - ALWAYS use ProjectReference, NEVER PackageReference]
 
 ### Testing Standards
 
 - Use xUnit v3 and Shouldly. Do not introduce raw `Assert.*`, Moq, or FluentAssertions. [Source: Hexalith.EventStore/_bmad-output/project-context.md#Testing Rules; Hexalith.Parties/_bmad-output/project-context.md#Testing Rules]
 - Run test projects individually. Use `.slnx` for restore/build only. [Source: Hexalith.EventStore/_bmad-output/project-context.md#Testing Rules]
-- Keep Tier-1 tests pure: no Dapr, Aspire, containers, network, file I/O, sleeps, or sibling service calls. [Source: _bmad-output/planning-artifacts/architecture.md#Implementation Patterns & Consistency Rules]
-- Add negative tests for tenant isolation and denormalized sibling-data leakage, not only happy-path reference preservation. [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#NFRs]
+- Keep Tier-1 tests pure: no Dapr, Aspire, containers, network, file I/O, sleeps, or sibling service calls. [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Implementation Patterns & Consistency Rules]
+- Add negative tests for tenant isolation and denormalized sibling-data leakage, not only happy-path reference preservation. [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#NFRs]
 
 ### Latest Technical Notes
 
-- Local version pins are authoritative: .NET SDK `10.0.301`, Dapr `1.18.2`, Aspire `13.4.3`, xUnit v3 `3.2.2`, central package management. Do not upgrade versions as part of Story 1.3. [Source: _bmad-output/planning-artifacts/architecture.md#Starter Template Evaluation; Directory.Packages.props]
+- Local version pins are authoritative: .NET SDK `10.0.301`, Dapr `1.18.2`, Aspire `13.4.3`, xUnit v3 `3.2.2`, central package management. Do not upgrade versions as part of Story 1.3. [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Starter Template Evaluation; Directory.Packages.props]
 - Story 1.1 recorded that EventStore optimistic concurrency is Dapr state-store ETag based, not an explicit expected-version append argument. Story 1.3 should not add EventStore.Client or command-pipeline assumptions. [Source: docs/eventstore-api-surface-constraints.md]
-- Story 1.2 validation notes still apply in this sandbox: use `NuGetAudit=false` when network-restricted vulnerability lookup causes `NU1900`; use serialized `-m:1` builds; `dotnet test` may be blocked by MTP named-pipe permissions, so generated xUnit executables are acceptable after a successful build. [Source: _bmad-output/implementation-artifacts/tests/test-summary.md]
+- Story 1.2 validation notes still apply in this sandbox: use `NuGetAudit=false` when network-restricted vulnerability lookup causes `NU1900`; use serialized `-m:1` builds; `dotnet test` may be blocked by MTP named-pipe permissions, so generated xUnit executables are acceptable after a successful build. [Source: _bmad-output/initiative-works/tests/test-summary.md]
 
 ### Previous Story Intelligence
 
@@ -144,7 +144,7 @@ Story 1.2 completed the first pure create/replay slice and left these patterns t
 - `TenantId` and `WorkItemId` are validated through `AggregateIdentity` and normalize casing.
 - Initial effort is normalized so create-time `Done` starts at `0`.
 - `Hexalith.Works.Server` intentionally avoids `Hexalith.EventStore.Client`; architecture tests assert Server depends only on Contracts.
-- Existing tests use xUnit v3 + Shouldly and direct handler/state replay. Keep extending this style. [Source: _bmad-output/implementation-artifacts/1-2-create-a-tenant-scoped-work-item.md#Completion Notes List]
+- Existing tests use xUnit v3 + Shouldly and direct handler/state replay. Keep extending this style. [Source: _bmad-output/initiative-works/tickets/epic-create-and-integrate-a-tenant-safe-work-kernel/tickets/story-create-a-tenant-scoped-work-item-plan.md#Completion Notes List]
 
 ### Git Intelligence
 
@@ -163,14 +163,14 @@ Story 1.3 should build on those files rather than introduce another aggregate/te
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 1.3: Reference Sibling Modules Without Copying Data] - story statement and acceptance criteria.
-- [Source: _bmad-output/planning-artifacts/epics.md#FR-21] - sibling module reference mapping and no-copy rule.
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-21: Reference sibling modules, never copy them] - reference value object requirements.
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/addendum.md#Reference Value Objects] - `PartyId`, `ConversationId`, `TenantId`, Commons ID helper boundary.
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/addendum.md#Executor Binding value object] - `ExecutorBinding(PartyId, Channel, AuthorityLevel)`.
-- [Source: _bmad-output/planning-artifacts/architecture.md#Architectural Boundaries] - sibling module boundaries and dependency direction.
-- [Source: _bmad-output/planning-artifacts/architecture.md#Project Structure & Boundaries] - target file locations and kernel/adapter split.
-- [Source: _bmad-output/implementation-artifacts/1-2-create-a-tenant-scoped-work-item.md#Previous Story Intelligence] - Story 1.2 implementation patterns and review fixes.
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 1.3: Reference Sibling Modules Without Copying Data] - story statement and acceptance criteria.
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#FR-21] - sibling module reference mapping and no-copy rule.
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-21: Reference sibling modules, never copy them] - reference value object requirements.
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/addendum.md#Reference Value Objects] - `PartyId`, `ConversationId`, `TenantId`, Commons ID helper boundary.
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/addendum.md#Executor Binding value object] - `ExecutorBinding(PartyId, Channel, AuthorityLevel)`.
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Architectural Boundaries] - sibling module boundaries and dependency direction.
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Project Structure & Boundaries] - target file locations and kernel/adapter split.
+- [Source: _bmad-output/initiative-works/tickets/epic-create-and-integrate-a-tenant-safe-work-kernel/tickets/story-create-a-tenant-scoped-work-item-plan.md#Previous Story Intelligence] - Story 1.2 implementation patterns and review fixes.
 - [Source: AGENTS.md#Hexalith library references - ALWAYS use ProjectReference, NEVER PackageReference] - root submodule `ProjectReference` rule.
 - [Source: docs/eventstore-api-surface-constraints.md] - EventStore API constraints from Story 1.1.
 
@@ -208,8 +208,8 @@ GPT-5 Codex
 - `tests/Hexalith.Works.IntegrationTests/WorkItemCreateContractFlowTests.cs`
 - `tests/Hexalith.Works.UnitTests/WorkItemContractValueObjectTests.cs`
 - `tests/Hexalith.Works.UnitTests/WorkItemCreateTests.cs`
-- `_bmad-output/implementation-artifacts/1-3-reference-sibling-modules-without-copying-data.md`
-- `_bmad-output/implementation-artifacts/sprint-status.yaml`
+- `_bmad-output/initiative-works/tickets/epic-create-and-integrate-a-tenant-safe-work-kernel/tickets/story-reference-sibling-modules-without-copying-data-plan.md`
+- `_bmad-output/initiative-works/archive-v6/sprint-status.yaml`
 
 ### Change Log
 

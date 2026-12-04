@@ -1,3 +1,9 @@
+---
+type: "sprint-change-proposal"
+title: "Sprint Change Proposal — 2026-09-06"
+created: "2026-09-06"
+---
+
 # Sprint Change Proposal — 2026-09-06
 
 **Project:** works · **Prepared by:** Administrator (correct-course workflow) · **Mode:** Batch
@@ -55,9 +61,9 @@ contract.
 
 ### Artifact impact
 
-- **PRD** (`prds/prd-works-2026-06-14/prd.md`): FR-20 consequence line — one edit. MVP unchanged.
-- **Epics** (`epics.md`): FR-20 inventory line, Story 4.4 AC line, Epic 3 list entry note — three edits.
-- **Architecture** (`architecture.md`): AD-03 binds/rule, A2 narrative line, open-register VAL-H03
+- **PRD** (`../prd-works-2026-06-14/prd-works-2026-06-14.md`): FR-20 consequence line — one edit. MVP unchanged.
+- **Epics** (`../archive-v6/epics.md`): FR-20 inventory line, Story 4.4 AC line, Epic 3 list entry note — three edits.
+- **Architecture** (`../architecture-works/architecture-works.md`): AD-03 binds/rule, A2 narrative line, open-register VAL-H03
   row, implementation-handoff paragraph — four edits. VAL-H10 row already carries the advanced due
   date; no architecture edit needed for item 2.
 - **UX**: N/A — v1 is headless; no screen or flow is affected.
@@ -91,7 +97,7 @@ out-of-order delivery, and a strict total order — properties a wall-clock coor
 
 ### 4.1 PRD change (VAL-H03)
 
-**File:** `_bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md` — FR-20 consequences.
+**File:** `_bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md` — FR-20 consequences.
 
 OLD:
 > - The query returns `Queued` and `Assigned` items for a tenant ordered by Priority (then earliest Due Date, then creation order); items with neither sort last.
@@ -103,7 +109,7 @@ NEW:
 
 ### 4.2 Epics changes
 
-**File:** `_bmad-output/planning-artifacts/epics.md`
+**File:** `_bmad-output/initiative-works/archive-v6/epics.md`
 
 **(a) FR-20 requirements inventory (VAL-H03):**
 
@@ -140,7 +146,7 @@ evidence; (c) encodes the advanced VAL-H10 due date where story drafting actuall
 
 ### 4.3 Architecture changes (VAL-H03 closure)
 
-**File:** `_bmad-output/planning-artifacts/architecture.md`
+**File:** `_bmad-output/initiative-works/architecture-works/architecture-works.md`
 
 **(a) AD-03 binds line:** "(Priority → Due Date → creation order; none sorts last)" →
 "(Priority → Due Date → deterministic identity order; none sorts last)".

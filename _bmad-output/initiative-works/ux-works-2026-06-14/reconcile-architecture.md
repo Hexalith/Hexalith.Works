@@ -6,9 +6,9 @@ This note extracts UX-relevant constraints from the current architecture spine. 
 
 Source aliases:
 
-- A: _bmad-output/planning-artifacts/architecture.md
-- AM: _bmad-output/planning-artifacts/architecture/architecture-works-2026-09-08/.memlog.md
-- O: _bmad-output/planning-artifacts/ux-designs/ux-works-2026-06-14/reconcile-prd-memlog.md
+- A: _bmad-output/initiative-works/architecture-works/architecture-works.md
+- AM: _bmad-output/initiative-works/architecture-works-2026-09-08/.memlog.md
+- O: _bmad-output/initiative-works/ux-works-2026-06-14/reconcile-prd-memlog.md
 - WD / WE: current Works DESIGN.md / EXPERIENCE.md in this directory
 
 ## Authority and status

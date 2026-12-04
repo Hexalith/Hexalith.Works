@@ -10,8 +10,8 @@ eventstore_baseline_commit: f378afdb7cdeec85144fffc20dd9a13a9775bf85
 route: dispatch
 review_loop_iteration: 0
 context:
-- _bmad-output/implementation-artifacts/epic-4-context.md
-- _bmad-output/planning-artifacts/architecture.md
+- _bmad-output/initiative-works/archive-v6/epic-4-context.md
+- _bmad-output/initiative-works/architecture-works/architecture-works.md
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">
@@ -391,13 +391,13 @@ Continuation release-closure review (2026-10-04). All three context-free layers 
 | C6-EC5 | A stale callback can submit a currently due replacement | false | Carried C5-EC5 / iteration-0 EC14: only the stale witness is an audited no-op; independently current replacement convergence is explicitly permitted by Design Notes and the callback comment. | carried reject |
 | C6-VG1 | The real actor adapter's Scheduler delay and repeat period are not asserted | medium | Pre-verified: unit delays are observed through FakeReminderScheduler, while the live helper checks only record existence. Swapping dueTime and period in ReminderActor.ArmAsync escapes the current assertions. Extend the existing live proof to verify both Scheduler fields after registration and re-arm. | patch |
 
-Review iteration 4 (2026-10-05). Reviewers: blind hunter (BH), edge-case hunter (EC), verification-gap (VG). Diff: works `613a96c1..` working tree, including untracked `evidence/story-4-11-public-3.113.0/`. No layer was skipped. Each finding is judged before grouping. No intent_gap, bad_spec, or patch survivors.
+Review iteration 4 (2026-10-05). Reviewers: blind hunter (BH), edge-case hunter (EC), verification-gap (VG). Diff: works `613a96c1..` working tree, including untracked `../../../../implementation-artifacts/evidence/story-4-11-public-3.113.0/`. No layer was skipped. Each finding is judged before grouping. No intent_gap, bad_spec, or patch survivors.
 
 | ID | Finding | Verdict | Evidence | Route |
 | --- | --- | --- | --- | --- |
 | C7-BH1 | Closing prose says spec and sprint status are `done` while frontmatter is `in-review` and sprint status is `in-progress` | low | The closing sentence overclaims completion. Frontmatter `in-review` is the required review state, and sprint `in-progress` matches an unfinished review. The correction is an edit to this spec. | reject |
 | C7-VG1 | Same status contradiction; a workflow reading frontmatter or sprint status leaves the story open | low | Same root cause as C7-BH1. Leaving the story open during review is the workflow state, not a failed close. | reject |
-| C7-BH2 | The 3.113.0 evidence is untracked and the consumer XML hunk has no diff header | false | `evidence/story-4-11-public-3.113.0/` holds `summary.json`, `public-package-consumer.xml` (1 passed, 0 skipped), and `public-collision-regression.xml` (24 passed, 0 skipped). The consumer hunk has a `diff --git` header; it sits on the previous XML line because that file has no trailing newline. | reject |
+| C7-BH2 | The 3.113.0 evidence is untracked and the consumer XML hunk has no diff header | false | `../../../../implementation-artifacts/evidence/story-4-11-public-3.113.0/` holds `summary.json`, `public-package-consumer.xml` (1 passed, 0 skipped), and `public-collision-regression.xml` (24 passed, 0 skipped). The consumer hunk has a `diff --git` header; it sits on the previous XML line because that file has no trailing newline. | reject |
 | C7-BH3 | The 3.113.0 summary omits per-archive URLs, hashes, and compared file hashes | low | The summary records version `3.113.0`, nuspec commit `865cd9e`, and the passing XML names. A full hash inventory is a new evidence artifact, not a direct correction, and product callers do not read it. | reject |
 | C7-BH4 | The EventStore pin, the preserved baseline, and the published source SHA are unexplained | false | Frontmatter still preserves `613a96c1` and `f378afdb`. The diff records the superproject pin `738da5c9`. `865cd9e` is an ancestor of that pin, and the summary names it as the package source. | reject |
 | C7-BH5 | Unrelated submodule pointer moves and the `references/platform` path are unexplained | false | Those gitlinks are earlier commits already on `main` inside the since-baseline range. `.gitmodules` already names the platform submodule `Hexalith.Platform` at `references/platform`. | reject |
@@ -405,11 +405,11 @@ Review iteration 4 (2026-10-05). Reviewers: blind hunter (BH), edge-case hunter 
 | C7-BH7 | The resolved AC4 ledger entry still cites `3.112.0` after the collision failures | false | The resolved entry covers only `PackagedReminderApiRunsWithoutWorksTypes` on public `3.112.0`. It does not claim the C6 collision regression passed there. Public `3.113.0` evidence closes that separate regression. | reject |
 | C7-BH8 | Verification still expects green full Contracts and DomainService binaries | low | The command list is the original plan. Later notes record the nested-Tenants failure and the Contracts timeout as environmental, and the frozen close gate is the named public package proof. Changing the command list edits this spec. | reject |
 | C7-BH9 | `implementation-verification.md` cites three XML files that are not in the tree | low | `collisions-red.xml`, `coordinator-focused.xml`, and `live-reminders-container-final.xml` are absent. Retained `domainservice-reminders.xml` (179 passed, 0 failed, 0 skipped) and `live-reminders.xml` (passed) cover the same behaviors. The missing `/tmp` files cannot be restored by a direct edit. | reject |
-| C7-BH10 | This diff edits `epic-4-context.md` and drops persist-before-publication | low | Carried C3-BH9: the explicit publication-order sentence is still absent, the architecture document remains the loaded authority, and the existing deferred entry already preserves the refresh rule. | carried defer |
+| C7-BH10 | This diff edits `../../../archive-v6/epic-4-context.md` and drops persist-before-publication | low | Carried C3-BH9: the explicit publication-order sentence is still absent, the architecture document remains the loaded authority, and the existing deferred entry already preserves the refresh rule. | carried defer |
 | C7-EC6 | Same deleted persist-before-publication sentence | low | Carried C3-BH9 with C7-BH10. Acknowledgement-after-durable-commit remains in the context. Do not defer it again. | carried defer |
 | C7-BH11 | The frozen matrix and Spec Change Log have no hunks for the C6 collision or the public close gate | low | The matrix is inside the frozen intent and must stay unchanged. C6 and the `3.113.0` proof are recorded in the verification narrative. A change-log edit is an edit to this spec. | reject |
 | C7-BH12 | Restore/HA is marked passed by fake-store races while live two-host failover is deferred | false | The frozen intent requires synthetic proof until the Story 4.16 AD-28 restore drill. The matrix row is covered by the persisted fake-store tests in `domainservice-reminders.xml`. | reject |
-| C7-BH13 | `spec-implement-works-ci-cd.md` inserts an open iteration-3 intent-gap table after iteration 5, and its 514/514 TRX lives only under `/tmp` | medium | The table at that spec's later "Review iteration 3 (2026-09-20)" still lists intent-gap rows 72–74, 93, and 103, and the acceptance note cites `/tmp/works-loop2-final-broad.vn9QkM/final-broad.trx`. This document is outside Story 4.11. | defer |
+| C7-BH13 | `../../../../implementation-artifacts/spec-implement-works-ci-cd.md` inserts an open iteration-3 intent-gap table after iteration 5, and its 514/514 TRX lives only under `/tmp` | medium | The table at that spec's later "Review iteration 3 (2026-09-20)" still lists intent-gap rows 72–74, 93, and 103, and the acceptance note cites `/tmp/works-loop2-final-broad.vn9QkM/final-broad.trx`. This document is outside Story 4.11. | defer |
 | C7-EC1 | `pack-with-environment-pins.py` raises `IndexError` when arguments are missing | low | `sys.argv[1]` and `sys.argv[2]` are unguarded. This is a one-shot evidence script. An argument check adds a guard, and product callers never run it. | reject |
 | C7-EC2 | A failed pack leaves a partial package directory | low | The script writes straight into the output directory and exits on the first non-zero pack. Replacing the directory only after success adds a staging flow. | reject |
 | C7-EC3 | An existing file at the output path raises `FileExistsError` | low | `Path.mkdir` is called on the caller-supplied path. A file-versus-directory guard is extra branching on the same evidence script. | reject |
@@ -425,11 +425,11 @@ Review iteration 5 (2026-10-05), after the three C6 documentation patches. Revie
 | C8-BH2 | Label precedence exists only in the dirty EventStore tree and is absent from `738da5c` and public `3.113.0`; the source-match sentence is stale | false | The review diff adds the precedence sentence to `typed-reminders.md`, `IReminderIntentSource`, and `ReminderCoordinator`. `git diff 865cd9e` on those files plus the theory summary is only that uncommitted comment patch. Public `3.113.0` is the prior runtime close. Correcting the historical match sentence would edit this spec. | reject |
 | C8-BH3 | The `3.113.0` summary omits archive hashes, and the collision XML does not name package bytes | low | Carried C7-BH3: the summary records version `3.113.0`, nuspec commit `865cd9e`, and the passing XML names. A hash inventory is a new evidence artifact, and product callers do not read it. | carried reject |
 | C8-BH4 | `works-assets-audit.json` still lists EventStore `3.112.0` | false | Carried C7-BH6: that file is the retained 2026-10-04 `3.112.0` snapshot. `Directory.Packages.props` already pins `3.113.0`, and this run did not change the pin. | carried reject |
-| C8-BH5 | C6 `summary.json` and `source-audit.json` still say the public gate is open | false | Those files are the 2026-10-04 C6 snapshot. The later `evidence/story-4-11-public-3.113.0/summary.json` records the satisfied gate. Rewriting the snapshot would erase the state it captured. | reject |
+| C8-BH5 | C6 `summary.json` and `source-audit.json` still say the public gate is open | false | Those files are the 2026-10-04 C6 snapshot. The later `../../../../implementation-artifacts/evidence/story-4-11-public-3.113.0/summary.json` records the satisfied gate. Rewriting the snapshot would erase the state it captured. | reject |
 | C8-BH6 | `implementation-verification.md` cites three XML files that are not in the tree | low | Carried C7-BH9: `collisions-red.xml`, `coordinator-focused.xml`, and `live-reminders-container-final.xml` are absent. Retained `domainservice-reminders.xml` (179 passed, 0 failed, 0 skipped) and `live-reminders.xml` cover the same behaviors. The `/tmp` files cannot be restored by a direct edit. | carried reject |
 | C8-BH7 | Design Notes omit source domain and aggregate from the effect tuple and omit `Unhealthy` for a missing `APP_API_TOKEN` | low | The coordinator comment and interface already include source domain and aggregate. Iteration-0 BH9 made a missing token `Unhealthy`. Correcting Design Notes would edit this spec. | reject |
 | C8-BH8 | The epic-context rewrite drops persist-before-publication | low | Carried C3-BH9 and C7-BH10: the explicit sentence is still absent, the architecture document remains the loaded authority, and the existing deferred entry already preserves the refresh rule. Not deferred again. | carried defer |
-| C8-BH9 | `spec-implement-works-ci-cd.md` still shows an open iteration-3 intent-gap table after iteration 5, with its TRX only under `/tmp` | medium | Carried C7-BH13: the table and `/tmp/works-loop2-final-broad.vn9QkM/final-broad.trx` citation are unchanged. This document is outside Story 4.11. Not deferred again. | carried defer |
+| C8-BH9 | `../../../../implementation-artifacts/spec-implement-works-ci-cd.md` still shows an open iteration-3 intent-gap table after iteration 5, with its TRX only under `/tmp` | medium | Carried C7-BH13: the table and `/tmp/works-loop2-final-broad.vn9QkM/final-broad.trx` citation are unchanged. This document is outside Story 4.11. Not deferred again. | carried defer |
 | C8-BH10 | Deferred-work uses one absolute `source_spec` and repeats retention, hung-call, and nonconverging-candidate items | low | The repeated topics are the existing C6-BH6, C6-BH7, C6-BH8, C6-BH9, and R2-BH5 defers. Product callers never execute the ledger, and existing deferred entries are not rewritten. | reject |
 | C8-BH11 | The Code Map still says EventStore HEAD is `f378afdb` and clean, and the Spec Change Log heading is empty | low | Both corrections edit this spec. Carried C7-BH11 for the empty change log: C6 and the `3.113.0` proof stay in the verification narrative, and the matrix stays frozen. | reject |
 | C8-BH12 | The resolved AC4 ledger entry stops at public `3.112.0` | false | Carried C7-BH7: that entry covers only `PackagedReminderApiRunsWithoutWorksTypes` on public `3.112.0`. It does not claim the C6 collision regression passed there. Public `3.113.0` evidence closes that separate regression. | carried reject |
@@ -499,7 +499,7 @@ Continuation review C12 (2026-10-08). All three context-free workflow layers rev
 | C12-BH4 | Reused live proof lacks retained actor/test/fixture source comparisons | low | Parent comparison confirms unchanged actor, live reminder test, and reminder-specific fixtures. The shared fixture gained an optional HotReload override that is inactive when its environment variable is absent. Retain those comparisons and the default-path qualification; do not claim every fixture byte is unchanged. | patch |
 | C12-BH5 | Current sprint comments still report an open public-release gate | low | The current sprint header predates the passing `3.117.1` proof. Correct its publication comments and review-phase status now; the final workflow transition will synchronize completion. | patch |
 | C12-BH6 | Client result filename omits the retained gzip suffix | low | The new summary names `source-client-full.xml`, while the retained bytes are `source-client-full.xml.gz`. Name the actual artifact and state its compression. | patch |
-| C12-BH7 | Epic context says Claim is the only entry to InProgress | low | `epic-4-context.md` contains that statement while the existing lifecycle also resumes Suspended work to InProgress. This pre-existing agent-context wording can misdirect future stories; record the Claim-versus-Resume qualification for a context refresh. | defer |
+| C12-BH7 | Epic context says Claim is the only entry to InProgress | low | `../../../archive-v6/epic-4-context.md` contains that statement while the existing lifecycle also resumes Suspended work to InProgress. This pre-existing agent-context wording can misdirect future stories; record the Claim-versus-Resume qualification for a context refresh. | defer |
 | C12-BH8 | Epic context omits explicit persist-before-publication wording | low | Carried C3-BH9 / C7-BH10: the same committed context omission and loaded architecture authority remain. Preserve the existing deferred entry without rewriting context or filing it again. | carried defer |
 | C12-BH9 | Epic context omits runtime persisted-end-state evidence requirements | low | The earlier context refresh retains Tier-1 isolation but omits its previous explicit runtime evidence sentence. This story itself requires and executes persisted-state tests; restore the context requirement in its next dedicated refresh. | defer |
 | C12-BH10 | Works CI/CD acceptance TRX is retained only under /tmp | medium | Carried C7-BH13 / C8-BH9: the unchanged CI/CD spec still cites its temporary broad Integration TRX. The existing separate-story deferred entry already records this defect. | carried defer |
@@ -647,7 +647,7 @@ Delta review C17 (2026-10-09). Scope: EventStore `c4dff081..8d033bd8`, the commi
 | C17-EC7 | The runbook dropped its link to the credentials section | low | The C16 rewrite removed `[Trusted-effect submission credentials](#trusted-effect-submission-credentials)` after "assertion lifetime provisioning" (`typed-reminders.md:474`). The allow-list and lifetime checks no longer lead to their setup steps. | patch |
 | C17-VG | No verification gaps | n/a | The layer reported none. | n/a |
 
-Delta review C19 (2026-10-09). Scope: the committed C17 guide patches and C18 follow-ups. That is EventStore `6caf9ef4..691fc1bd`, limited to `docs/guides/typed-reminders.md` and `docs/guides/configuration-reference.md` (+28/−15), plus Works `71cb292..53c56ab` for this spec and `sprint-status.yaml` (+29/−10): 183 diff lines. Later EventStore commits (`fe4e7559..37451b52`, Story 8.4 and route inventory #369) are not 4.11 work. Review mode: full. Four layers completed: blind hunter (BH) 12, edge-case hunter (EC) 9, acceptance auditor (AA) 5 with no acceptance-criterion violation, and verification gap with no gaps. Each of the 26 findings was judged before grouping; multi-part findings carry one row per part.
+Delta review C19 (2026-10-09). Scope: the committed C17 guide patches and C18 follow-ups. That is EventStore `6caf9ef4..691fc1bd`, limited to `docs/guides/typed-reminders.md` and `docs/guides/configuration-reference.md` (+28/−15), plus Works `71cb292..53c56ab` for this spec and `../../../archive-v6/sprint-status.yaml` (+29/−10): 183 diff lines. Later EventStore commits (`fe4e7559..37451b52`, Story 8.4 and route inventory #369) are not 4.11 work. Review mode: full. Four layers completed: blind hunter (BH) 12, edge-case hunter (EC) 9, acceptance auditor (AA) 5 with no acceptance-criterion violation, and verification gap with no gaps. Each of the 26 findings was judged before grouping; multi-part findings carry one row per part.
 
 | ID | Finding | Verdict | Evidence | Route |
 | --- | --- | --- | --- | --- |
@@ -702,7 +702,7 @@ Delta review C19 (2026-10-09). Scope: the committed C17 guide patches and C18 fo
 
 ### C21 review triage (2026-10-10)
 
-Delta review C21 (2026-10-10). Scope: the C19 and C20 guide patches and their Works record. That is EventStore `691fc1bd..1bc1c76e`, limited to `docs/guides/typed-reminders.md` and `docs/guides/configuration-reference.md`, plus Works `00b989a..e25fe90` for this spec, `sprint-status.yaml`, and the EventStore gitlink: 239 diff lines (+85/−20). The other EventStore commits in the gitlink range (Story 8.4 tests, the 6.1-P1R spec, nested pointer bumps) and the later escape fix `9b26956f` touch no reminder runtime source and are not 4.11 work. Review mode: full. Four layers completed: blind hunter (BH) 10, edge-case hunter (EC) 10, acceptance auditor (AA) 3 with no runtime acceptance-criterion violation, and verification gap with no gaps plus 2 other findings (VG-O). Each of the 25 findings was judged before grouping; multi-part findings carry one row per part.
+Delta review C21 (2026-10-10). Scope: the C19 and C20 guide patches and their Works record. That is EventStore `691fc1bd..1bc1c76e`, limited to `docs/guides/typed-reminders.md` and `docs/guides/configuration-reference.md`, plus Works `00b989a..e25fe90` for this spec, `../../../archive-v6/sprint-status.yaml`, and the EventStore gitlink: 239 diff lines (+85/−20). The other EventStore commits in the gitlink range (Story 8.4 tests, the 6.1-P1R spec, nested pointer bumps) and the later escape fix `9b26956f` touch no reminder runtime source and are not 4.11 work. Review mode: full. Four layers completed: blind hunter (BH) 10, edge-case hunter (EC) 10, acceptance auditor (AA) 3 with no runtime acceptance-criterion violation, and verification gap with no gaps plus 2 other findings (VG-O). Each of the 25 findings was judged before grouping; multi-part findings carry one row per part.
 
 | ID | Finding | Verdict | Evidence | Route |
 | --- | --- | --- | --- | --- |
@@ -711,7 +711,7 @@ Delta review C21 (2026-10-10). Scope: the C19 and C20 guide patches and their Wo
 | C21-BH2 | The C20-BH1 rejection rationale is contradicted by the later commit | low | The rationale was true while the build review ran on uncommitted edits; `896d3be` committed and advanced the gitlink afterwards. The fix edits this spec's record. | reject |
 | C21-BH3 | Spec `done` disagrees with sprint `review` | false | This is the bmad-build step-05 handoff (C19-BH11a precedent); the verification-gap layer confirmed step-05 prescribes it. | reject |
 | C21-BH4 | The Aspire `Workload` trap is documented but not fixed at its source | medium | `AddEventStoreDomainModule` already holds `appId` and sets only `EventStore__DomainService__AppId` (`HexalithEventStoreDomainModuleExtensions.cs:65`); `ResolveWorkload` reads neither that setting nor `Authentication:WorkloadIssuer:Workload`. Pre-existing runtime and package behavior; changing it is outside this docs-only delta and would need a new named public release. | defer |
-| C21-BH5 | The Story 4.15 `Workload` handoff exists only in the EventStore guide | medium | `spec-4-15-adopt-sdk-reminder-process-and-command-seams-in-works.md` (draft, 53 lines) never mentions `EventStore__Reminders__Workload`, and the Works AppHost calls `AddEventStoreDomainModule` (`src/Hexalith.Works.AppHost/Program.cs:141`) without it. The fix edits another spec. | defer |
+| C21-BH5 | The Story 4.15 `Workload` handoff exists only in the EventStore guide | medium | `story-adopt-sdk-reminder-process-and-command-seams-in-works-plan.md` (draft, 53 lines) never mentions `EventStore__Reminders__Workload`, and the Works AppHost calls `AddEventStoreDomainModule` (`src/Hexalith.Works.AppHost/Program.cs:141`) without it. The fix edits another spec. | defer |
 | C21-BH6a | The open-circuit sentence hides the failures that opened the breaker | false | The next sentence sends every request that reached the gateway, including the failures that tripped the breaker, to event `5501`; nothing tells operators to skip them. | reject |
 | C21-BH6b | Standard retries can write several `5501` records per submission | low | True for a retried `503`, but each record is accurate and duplicates do not change the diagnosis. | reject |
 | C21-BH7 | The "other `401`" bucket misroutes `caller-conflict`, `credential-conflict`, `operation-missing`, and `assertion-stale` | false | The bucket links the credentials section, which documents `caller-conflict` (`typed-reminders.md:299-302`), the operation scope and mapper behind `operation-missing` (`:309-311`), and the lifetime cap behind `assertion-stale` (`:325-329`). `credential-conflict` is a submitter client handler fault, which the bucket names. | reject |
@@ -958,10 +958,10 @@ Delta review C28 (2026-10-10). Scope: the C26 patches and the C27 record. That i
 
 | ID | Finding | Verdict | Evidence | Route |
 | --- | --- | --- | --- | --- |
-| C28-BH1 | The tracker header still lists the C26 patches as open action items | low | `sprint-status.yaml:2` (written by `0546df8`, untouched by `9ec5693`) says the C26 review "left 3 low REPLAY.md and guide patches as action items", while lines 38 and 40 say they are complete and the story is ready for human review. A reader of the header gets the superseded state. Correcting one comment is a direct correction. | patch |
+| C28-BH1 | The tracker header still lists the C26 patches as open action items | low | `../../../archive-v6/sprint-status.yaml:2` (written by `0546df8`, untouched by `9ec5693`) says the C26 review "left 3 low REPLAY.md and guide patches as action items", while lines 38 and 40 say they are complete and the story is ready for human review. A reader of the header gets the superseded state. Correcting one comment is a direct correction. | patch |
 | C28-BH2 | The C27-BH12 row contradicts the diff that records it | low | True: the row cites a bare date and no consumer, but `9ec5693` sets an ISO timestamp, which `sprint_plan.py` reads (C28-VG-O1a). The fix edits this spec's record; the timestamp regression itself is routed as C28-EC1. | reject |
-| C28-BH3a | The three C27 deferrals sit under the C21 ledger heading without the ledger's entry conventions | low | `deferred-work.md:1240-1248` appends them directly after the last C21 entry under `## Deferred from: … (2026-10-10, C21)` (line 1231), with no blank lines, no "Story 4.11 … review" prefix, no severity, and no file anchors, unlike their siblings. Legacy-ledger migration records the heading as each entry's `origin`, so they would be attributed to C21. Adding a C27 heading and the sibling format is a direct correction. | patch |
-| C28-BH3b | The C27 deferrals name no owner or story for the context refresh | false | No ledger entry carries an owner field (`deferred-work.md` has none), so the omission breaks no ledger convention. | reject |
+| C28-BH3a | The three C27 deferrals sit under the C21 ledger heading without the ledger's entry conventions | low | `../../../deferred-work.md:1240-1248` appends them directly after the last C21 entry under `## Deferred from: … (2026-10-10, C21)` (line 1231), with no blank lines, no "Story 4.11 … review" prefix, no severity, and no file anchors, unlike their siblings. Legacy-ledger migration records the heading as each entry's `origin`, so they would be attributed to C21. Adding a C27 heading and the sibling format is a direct correction. | patch |
+| C28-BH3b | The C27 deferrals name no owner or story for the context refresh | false | No ledger entry carries an owner field (`../../../deferred-work.md` has none), so the omission breaks no ledger convention. | reject |
 | C28-BH4 | `REPLAY.md` never lists which root submodules a replay rewinds, and the restore example omits Commons | low | Carried C24-BH6 and C25-BH8a: a wrong Builds pin fails the bound test-assembly hash loudly, and reconstructing every root pin exceeds a direct correction. The restore command is a no-op for an unrewound submodule, and the Commons pin (`b247ed11`) has not moved since the replay pin set of `dcd90e7`. | carried reject |
 | C28-BH5 | The executed-recipe sentence omits the SHA-256 and nuspec checks that recipe did run | false | The sentence lists only what the executed recipe lacked, which matches `replay-proof.executed-2026-10-08.py`; nothing in `REPLAY.md` says it skipped archive hashes, and the cited C12 record states that all fourteen archives reproduced their retained hashes and source SHA. The full-archive SHA-256 fixes the length, so no unverified gap remains. | reject |
 | C28-BH6a | The C27 triage gives no range, size, mode, layer reason, or result line | low | True; C27 ran three layers and named only "the baseline diff". The fix edits this spec's record. This C28 four-layer review, acceptance auditor included, covers the C27 delta with its range. | reject |
@@ -970,7 +970,7 @@ Delta review C28 (2026-10-10). Scope: the C26 patches and the C27 record. That i
 | C28-BH8 | The new EventStore pin is on no remote and EventStore `main` has diverged | low | `git branch -r --contains d36d5ba5` is empty; EventStore `main` is ahead 1 and behind 4 of `origin/main` (`34087860`), and Works `9ec5693`/`a546f50` are unpushed. A rebase on publish rewrites `d36d5ba5` and orphans the `a546f50` pin; the Works pre-push guard refuses that push loudly, but the publish order is the owner's call (C21 rule). | decision |
 | C28-BH9 | The guide rewrap leaves an orphan line and other ragged or 81-column lines in the paragraph | false | The C26 fix line scoped the rewrap to lines 490-494 and 505-510 "changing no words"; `d36d5ba5` leaves no line over 80 columns there and its word diff is empty. Lines 498, 514-516, and 521 are unchanged by this diff, and Markdown renders the paragraph identically whatever the source breaks. | reject |
 | C28-BH10 | No correction note fixes statements earlier triage confirmed false | low | Carried C25-BH1 and C26-BH7a: the corrections edit this spec's record. | carried reject |
-| C28-EC1 | `last_updated` is now an ISO timestamp that the tracker parser cannot read | low | `sprint-status.yaml:38` moved from `2026-10-10` to `2026-10-10T16:57:28+02:00`. `sprint_plan.py` `_parse_stamp` accepts only `%m-%d-%Y %H:%M`, `%Y-%m-%d %H:%M`, and `%Y-%m-%d` (line 74), so `status` now warns "timestamp format not recognized … staleness check skipped" (rerun here) and `validate` flags the field. `2026-10-10 16:57` parses with no warning. `generated` (line 37) was already ISO before this diff. A one-value correction. | patch |
+| C28-EC1 | `last_updated` is now an ISO timestamp that the tracker parser cannot read | low | `../../../archive-v6/sprint-status.yaml:38` moved from `2026-10-10` to `2026-10-10T16:57:28+02:00`. `sprint_plan.py` `_parse_stamp` accepts only `%m-%d-%Y %H:%M`, `%Y-%m-%d %H:%M`, and `%Y-%m-%d` (line 74), so `status` now warns "timestamp format not recognized … staleness check skipped" (rerun here) and `validate` flags the field. `2026-10-10 16:57` parses with no warning. `generated` (line 37) was already ISO before this diff. A one-value correction. | patch |
 | C28-EC2 | The tracker header contradicts lines 38 and 40 | low | Same as C28-BH1. | patch (with C28-BH1) |
 | C28-EC3 | The C27-BH12 rejection cites a bare date and no consumer, neither of which holds | low | Same as C28-BH2. | reject |
 | C28-EC4 | The `d36d5ba5` pin is on no EventStore remote and local `main` has diverged | low | Same as C28-BH8. | decision (with C28-BH8) |
@@ -999,8 +999,8 @@ Three context-free layers reviewed the complete baseline diff: blind hunter (12 
 | C29-BH1 | Claim described as the only entry to InProgress | low | Carried C12-BH7: Resume also enters InProgress; the context refresh is already deferred. | carried defer |
 | C29-BH2 | Claim-loss text promises the winner's identity | low | Carried C27-BH6: the rejection event has no winner and the executor query filters other parties. | carried defer |
 | C29-BH3 | Tenant context in problem details lacks an authorization qualifier | low | Carried C27-BH7: AD-23 requires denial before tenant-existence disclosure. | carried defer |
-| C29-BH4 | Headless outcome guidance omits idempotent no-op | low | `epic-4-context.md:48` lists accepted, domain-rejected, authorization-denied, and infrastructure-unknown outcomes, while `epics.md:182` also requires a distinct idempotent no-op outcome. A later surface could incorrectly report a no-op as accepted work. Agent-context edits are deferred. | defer |
-| C29-BH5 | Headless guidance omits projection freshness and Unavailable | low | `epic-4-context.md:48` does not carry the freshness and explicit Unavailable rule from `epics.md:158,196`; a later surface could show a zero or stale result as current. Agent-context edits are deferred. | defer |
+| C29-BH4 | Headless outcome guidance omits idempotent no-op | low | `../../../archive-v6/epic-4-context.md:48` lists accepted, domain-rejected, authorization-denied, and infrastructure-unknown outcomes, while `epics.md:182` also requires a distinct idempotent no-op outcome. A later surface could incorrectly report a no-op as accepted work. Agent-context edits are deferred. | defer |
+| C29-BH5 | Headless guidance omits projection freshness and Unavailable | low | `../../../archive-v6/epic-4-context.md:48` does not carry the freshness and explicit Unavailable rule from `epics.md:158,196`; a later surface could show a zero or stale result as current. Agent-context edits are deferred. | defer |
 | C29-BH6 | Context omits the terminal-work mutation rule | low | Carried C27-EC8: terminal invalidity rejects except for defined duplicate no-ops. | carried defer |
 | C29-BH7 | Context omits persist-before-publication wording | low | Carried C3-BH9: the architecture remains authoritative and the context refresh is already deferred. | carried defer |
 | C29-BH8 | Context omits persisted-end-state runtime test guidance | low | Carried C12-BH9: this story has persisted-state proof; future context-guided stories need the rule. | carried defer |
@@ -1027,7 +1027,7 @@ Delta review C30 (2026-10-10). Scope: the C28 record and sync plus the C29 revie
 
 | ID | Finding | Verdict | Evidence | Route |
 | --- | --- | --- | --- | --- |
-| C30-BH1a | Tracker line 40 says five agent-context corrections are deferred | low | `sprint-status.yaml:40` says "C29 review and patch work is complete, with five agent-context corrections deferred". C29 deferred two. The ledger holds eight open Epic 4 context corrections for 4.11 (`deferred-work.md:1195,1210,1214,1244,1248,1252,1258,1262`). Whoever schedules the context refresh gets a wrong count. A one-clause tracker correction. | patch |
+| C30-BH1a | Tracker line 40 says five agent-context corrections are deferred | low | `../../../archive-v6/sprint-status.yaml:40` says "C29 review and patch work is complete, with five agent-context corrections deferred". C29 deferred two. The ledger holds eight open Epic 4 context corrections for 4.11 (`deferred-work.md:1195,1210,1214,1244,1248,1252,1258,1262`). Whoever schedules the context refresh gets a wrong count. A one-clause tracker correction. | patch |
 | C30-BH1b | Line 40 narrows the completion claim from C17-C27 to C29 | low | `1f71c6a` replaced "C17-C27 review and patch work is complete" with "C29 review and patch work is complete". The tracker no longer states that the C17-C28 work is complete, and the count in the same clause runs from C27. Same defective clause as C30-BH1a. | patch (with C30-BH1a) |
 | C30-BH1c | The line-2 header drops the C22-C26 completion summary | false | Line 2 is a last-update note and states the current state: C29 complete, pin published, gate satisfied. Lines 194-196 and this spec keep the history, and no statement became false. | reject |
 | C30-BH2 | The pin move to `47f397df` was never build-verified in Works | false | Rechecked here: the Works solution builds in Debug against `47f397df` with 0 errors, and UnitTests (568/568) and PropertyTests (3/3) pass. ArchitectureTests pass 266/268, and both failures predate the pin move (see the header). The added `IEventStoreGatewayClient` members have default bodies, and Works implements none of the changed interfaces. The record's "not re-run" sentence is this spec's record. | reject |
@@ -1042,8 +1042,8 @@ Delta review C30 (2026-10-10). Scope: the C28 record and sync plus the C29 revie
 | C30-BH7 | The C29 records omit range, size, mode, the auditor skip, a result tally, and the rebound hash | low | Repeats C28-BH6a and C28-BH7 for C29. The fix edits this spec's record. This C30 header names the range, and the rebound hash was rechecked here. | reject |
 | C30-BH8 | C29 ran no Markdown lint and no tracker validation | false | Rechecked here: the delta adds only the MD013, MD024, and MD052 classes the base files already carried. `sprint_plan.py status` reports no warning, and `validate` flags only the pre-existing `generated` stamp (C30-EC5). | reject |
 | C30-BH9 | The C28 checklist is inconsistent after resolution | low | True: the ledger-heading item has no "Resolved by" line, and the decision bullet keeps its pre-resolution present-tense text and options after the resolution. The fix edits this spec's record. `47f397df` and `6090e43` are on `origin/main`. | reject |
-| C30-BH10 | The C29 deferrals cite weaker sources and bare filenames | false | `epics.md:182` (UX-DR18) does require a distinct idempotent no-op. The proposed freshness anchors `epics.md:2534,2554,2924` sit in the non-executable forward candidates F4-C and F4-J, so the "later surface" framing holds. The C27 siblings also cite a bare `epic-4-context.md`. | reject |
-| C30-BH11 | No single entry tracks the Epic 4 context refresh, so every delta review raises it again | low | Eight one-line context corrections sit under three review headings (`deferred-work.md:1195-1262`), and C29 carried six of them again (C29-BH1 to BH3 and BH6 to BH8). The fix is one `epic-4-context.md` refresh, which is an agent-context edit. | defer |
+| C30-BH10 | The C29 deferrals cite weaker sources and bare filenames | false | `epics.md:182` (UX-DR18) does require a distinct idempotent no-op. The proposed freshness anchors `epics.md:2534,2554,2924` sit in the non-executable forward candidates F4-C and F4-J, so the "later surface" framing holds. The C27 siblings also cite a bare `../../../archive-v6/epic-4-context.md`. | reject |
+| C30-BH11 | No single entry tracks the Epic 4 context refresh, so every delta review raises it again | low | Eight one-line context corrections sit under three review headings (`../../../deferred-work.md:1195-1262`), and C29 carried six of them again (C29-BH1 to BH3 and BH6 to BH8). The fix is one `../../../archive-v6/epic-4-context.md` refresh, which is an agent-context edit. | defer |
 | C30-EC1 | An outer timeout orphans the validator and restore grandchildren | low | Same as C30-BH3b. | reject |
 | C30-EC2 | `TimeoutExpired` escapes before the ledger write and omits the log path | low | Same as C30-BH3b. | reject |
 | C30-EC3 | Cold-cache build steps can time out at 180 s | maybe-false | Same as C30-BH3a. | reject |
@@ -1144,7 +1144,7 @@ Chunk 1 (reminder implementation source), 2026-09-30. Reviewers: blind-hunter, e
 
 ### Review Findings
 
-Chunk A (reminder source, `src/`, 43 files), review iteration 3, 2026-10-01. Diff: EventStore `f378afdb..19dc1f82`, reminder paths only. Reviewers: blind-hunter (BH), edge-case-hunter (EC), verification-gap (VG), acceptance-auditor (AA). Of 51 findings: 2 decision-needed (resolved 2026-10-01: one became a patch, one a deferral), 10 patch (left as action items), 6 defer, 28 rejected. Chunks B (`tests/`) and C (`docs/`, `scripts/`) were not reviewed in this iteration.
+Chunk A (reminder source, `src/`, 43 files), review iteration 3, 2026-10-01. Diff: EventStore `f378afdb..19dc1f82`, reminder paths only. Reviewers: blind-hunter (BH), edge-case-hunter (EC), verification-gap (VG), acceptance-auditor (AA). Of 51 findings: 2 decision-needed (resolved 2026-10-01: one became a patch, one a deferral), 10 patch (left as action items), 6 defer, 28 rejected. Chunks B (`../../../tests/`) and C (`docs/`, `scripts/`) were not reviewed in this iteration.
 
 - [x] [Review][Patch] A first registration that fails closed on a full tenant index never degrades readiness [`references/Hexalith.EventStore/src/Hexalith.EventStore.DomainService/ReminderReconciler.cs:64`] — Resolved decision (2026-10-01): the reconciler reports a tenant whose candidate document holds `MaxCandidatesPerTenant` candidates as Degraded, with a regression test. With no durable state, `ConvergeAsync` rethrows without recording status (`ReminderCoordinator.cs:155-168`), and an unindexed item is invisible to the reconciler, so `index-capacity` otherwise leaves `/ready` Healthy (AC2). (AA2)
 - [x] [Review][Patch] The guide's reason-code lists and the callback's step 2 disagree with the code [`references/Hexalith.EventStore/docs/guides/typed-reminders.md:284`] — `arm-failed` is only ever a `Pending` reason, never `Retrying` or quarantine. `domain-invalid` only quarantines; a failed audit on that path retries as `audit-unavailable`. `tuple-mismatch` is unreachable, because `LoadAsync`/`TryValidatePersistedEntry` re-derive the stored tuple first and quarantine a mismatch as `stored-entry-invalid` before `ReminderCoordinator.cs:1038` runs. Correct the lists, and comment the step-2 branch as defense in depth. (BH14, AA1, AA6, VG-other)
@@ -1192,7 +1192,7 @@ Chunk A (reminder source, `src/`, 43 files), review iteration 3, 2026-10-01. Dif
 
 ### Review Findings
 
-Chunks B and C plus the uncommitted `src` fixes, review iteration 3, 2026-10-01. Diff: EventStore `f378afdb..` working tree (HEAD `19dc1f82` plus the uncommitted iteration-3 and C3 fixes), 27 files. That is `tests/` reminder paths (20 files), `docs/guides/typed-reminders.md`, `docs/guides/configuration-reference.md`, `scripts/validate-consumer-package-references.py`, and the four uncommitted `src` files. `ContractsPackageDependencyTests.cs` (Story 6.1) is excluded. Reviewers: blind-hunter (BH), edge-case-hunter (EC), verification-gap (VG), acceptance-auditor (AA); no layer failed. The four layers filed 42 findings (BH 19, AA 10, EC 9, VG 4); several multi-part findings split between a patch and a rejection. Triage produced 0 decision-needed, 13 patch entries (2 medium, 11 low), 0 defer, and 19 rejected entries. Both medium patches come from the uncommitted C3/iteration-3 `src` fixes.
+Chunks B and C plus the uncommitted `src` fixes, review iteration 3, 2026-10-01. Diff: EventStore `f378afdb..` working tree (HEAD `19dc1f82` plus the uncommitted iteration-3 and C3 fixes), 27 files. That is `../../../tests/` reminder paths (20 files), `docs/guides/typed-reminders.md`, `docs/guides/configuration-reference.md`, `scripts/validate-consumer-package-references.py`, and the four uncommitted `src` files. `ContractsPackageDependencyTests.cs` (Story 6.1) is excluded. Reviewers: blind-hunter (BH), edge-case-hunter (EC), verification-gap (VG), acceptance-auditor (AA); no layer failed. The four layers filed 42 findings (BH 19, AA 10, EC 9, VG 4); several multi-part findings split between a patch and a rejection. Triage produced 0 decision-needed, 13 patch entries (2 medium, 11 low), 0 defer, and 19 rejected entries. Both medium patches come from the uncommitted C3/iteration-3 `src` fixes.
 
 - [x] [Review][Patch] Registration overwrites a present null-list discovery document, undoing C3-BH1/C3-R1 [`references/Hexalith.EventStore/src/Hexalith.EventStore.DomainService/ReminderIntentIndex.cs:34`] — medium. Scanning now fails closed on `ReminderTenantRegistry(null)` and `ReminderTenantCandidates(_, null)`, but `EnsureCandidateAsync` still coalesces both lists to `[]` (`:34`, `:46`) and saves a one-entry document. It runs on every convergence of an item that holds work (`ReminderCoordinator.cs:176`, `:694`, `:964`, `:1460`). One registration in any tenant, or in the same tenant, therefore erases the malformed evidence. The next pass is complete, `CompletePass` prunes the recorded unresolved items, and readiness turns Healthy while `Pending` items whose arming failed can no longer be discovered. Fix: throw `index-registry-invalid` / `index-candidates-invalid` from the two write lambdas when a present document has a null list, matching the read side and the `index-capacity` fail-closed precedent. Extend both rows of `NullDiscoveryCollectionRetainsRecordedItemsAndDegradesReadiness` with a convergence of another target (another tenant for the registry row, another item for the candidates row) before the pass. Assert that the document is unchanged, the pass is incomplete, and readiness is Degraded. (BH, EC, VG, AA)
 - [x] [Review][Patch] A full tenant index keeps the hosted reconciler on the retry cadence indefinitely [`references/Hexalith.EventStore/src/Hexalith.EventStore.DomainService/ReminderReconciler.cs:74`] — medium. The capacity check adds to `incomplete`, and `ExecuteAsync` (`:146-148`) then waits `RetryInitialDelay` instead of `ReconciliationInterval`. A tenant that legitimately holds exactly `MaxCandidatesPerTenant` candidates, with no refused registration, makes every replica re-fold every candidate of every tenant every 30 seconds by default, and logs a 200212 warning each time, for as long as the tenant stays full. The 2026-10-01 owner decision asked only for Degraded readiness. Fix: count capacity-limited tenants separately in the internal `ReminderReconciliationPass`. Keep them in the readiness incomplete count, but derive the hosted delay from incompleteness other than capacity. Add a hosted-cadence regression with a full index that uses the controlled-timer pattern from `CompleteHostedPassWaitsForReconciliationInterval`. (BH, EC, VG, AA)
@@ -1856,7 +1856,7 @@ authority, and package-version exception checks also pass. Restored Works
 assets select only EventStore `3.112.0` packages.
 
 Durable evidence, including official package URLs/hashes/source metadata and
-passing test XML, is in [the public package summary](evidence/story-4-11-public-3.112.0/summary.json).
+passing test XML, is in [the public package summary](../../../../implementation-artifacts/evidence/story-4-11-public-3.112.0/summary.json).
 This dependency update records the successful acceptance proof; spec and
 sprint workflow status are preserved. No source implementation, frozen intent,
 baseline identifier, submodule checkout, staging, commit, or push changed.
@@ -1889,7 +1889,7 @@ Here `<artifact>` is the fresh verification directory above. The public
 packages identify source SHA
 `38efbefd5da65d538723f9f85eca6a186dfc0a2f`; this repeat confirms the named
 public-package acceptance gate remains satisfied. The existing durable
-[public package summary](evidence/story-4-11-public-3.112.0/summary.json)
+[public package summary](../../../../implementation-artifacts/evidence/story-4-11-public-3.112.0/summary.json)
 and proof XML are preserved.
 
 No implementation source changed, so the previously recorded full-suite,
@@ -1925,12 +1925,12 @@ parses Scheduler's `@every <Go duration>` representation without discarding
 unparsed text.
 
 Durable evidence is under
-[story-4-11-c6-2026-10-04](evidence/story-4-11-c6-2026-10-04/summary.json).
+[story-4-11-c6-2026-10-04](../../../../implementation-artifacts/evidence/story-4-11-c6-2026-10-04/summary.json).
 The coordinator independently inspected the patches and persisted-state
 assertions, rebuilt all four required Debug/source-reference projects with
 zero warnings/errors, and ran the following checks after the implementation
 agent returned. Exact commands, environments, exit codes, and results are in
-[commands.json](evidence/story-4-11-c6-2026-10-04/commands.json).
+[commands.json](../../../../implementation-artifacts/evidence/story-4-11-c6-2026-10-04/commands.json).
 
 | Check | Result |
 | --- | --- |
@@ -1999,7 +1999,7 @@ Client, Contracts, DomainService, ServiceDefaults, Server, and Testing
 assemblies. That is the corrected named-public proof the C6 close gate required.
 
 Durable evidence is in
-[the public 3.113.0 summary](evidence/story-4-11-public-3.113.0/summary.json).
+[the public 3.113.0 summary](../../../../implementation-artifacts/evidence/story-4-11-public-3.113.0/summary.json).
 The shared Builds catalog already pins EventStore to `3.113.0`; this run did
 not change it. Works adoption remains Story 4.15. Story 4.16 still owns
 production Scheduler admission, delegation, callback origin, audit retention,
@@ -2189,7 +2189,7 @@ review groups are still open.
 
 Durable XML, exact commands, environment blockers, protected-file hashes, and
 an executed matrix audit are in
-[the C9 verification summary](evidence/story-4-11-c9-2026-10-05/summary.json).
+[the C9 verification summary](../../../../implementation-artifacts/evidence/story-4-11-c9-2026-10-05/summary.json).
 Additional build/test/pack logs and the synthetic local packages are under
 `/tmp/story-4-11-c9-implementation/`. Commands ran from
 `references/Hexalith.EventStore`.
@@ -2255,7 +2255,7 @@ final executed XML. All three review layers completed; six direct corrections
 were applied, four findings rejected or carried as rejections, and no new work
 was deferred. The existing nested-Tenants/Aspire blocker remains documented.
 
-[Final C10 commands, build logs, test XML, and matrix audit](evidence/story-4-11-c10-2026-10-05/summary.json)
+[Final C10 commands, build logs, test XML, and matrix audit](../../../../implementation-artifacts/evidence/story-4-11-c10-2026-10-05/summary.json)
 bind this verification to EventStore source commit
 `7e19e60b4510551dc3285c567d70c54e92f23096`. That local Conventional Commit passed explicit commitlint
 validation and the repository commit hook. The baseline identifiers and frozen
@@ -2318,7 +2318,7 @@ confirmed no running AppHost. Native live recovery failed before its test body
 on Redis EOF; the cached Alpine/host-networking repeat passed. No nested
 submodule was initialized and no validation gate was weakened.
 
-[Commands, build logs, test XML, package hashes, source audit, and matrix proof](evidence/story-4-11-c11-2026-10-05/summary.json)
+[Commands, build logs, test XML, package hashes, source audit, and matrix proof](../../../../implementation-artifacts/evidence/story-4-11-c11-2026-10-05/summary.json)
 bind the reviewed source bytes to local EventStore commit
 `7450da14b18d8ae9374b1cacde9f39765bcb28d9`. Explicit commitlint and the normal commit hook passed.
 The local packages were packed before that commit; their nuspec source metadata
@@ -2368,7 +2368,7 @@ skips. All four required test projects built in Debug with sibling sources,
 zero warnings, and zero errors. Every frozen matrix row has passing executed
 persisted-state coverage against the public runtime.
 
-[Durable commands, package metadata and hashes, assembly bindings, XML, source audit, and matrix proof](evidence/story-4-11-public-3.117.1-2026-10-08/summary.json)
+[Durable commands, package metadata and hashes, assembly bindings, XML, source audit, and matrix proof](../../../../implementation-artifacts/evidence/story-4-11-public-3.117.1-2026-10-08/summary.json)
 record this named-public-release acceptance proof. **The corrected public
 release gate is satisfied**, superseding the dated open-gate observation above.
 Workflow status is preserved for the final review.
@@ -2403,7 +2403,7 @@ also matched the original fixture. The evidence explicitly distinguishes that
 source-based regression fixture from the independently restored package-only
 consumer graph.
 
-[Final parent replay, review dispositions, commands, logs, and XML](evidence/story-4-11-public-3.117.1-2026-10-08/parent-replay-summary.json)
+[Final parent replay, review dispositions, commands, logs, and XML](../../../../implementation-artifacts/evidence/story-4-11-public-3.117.1-2026-10-08/parent-replay-summary.json)
 complete the named-public `3.117.1` close gate. The spec is `done`; sprint status
 is `review`, the bmad-build handoff for human review. The final workflow step
 records the documentation and evidence in a validated local Conventional Commit.
@@ -2561,7 +2561,7 @@ Delta review C15 (2026-10-09) is a fresh-context review of the committed C13 and
 
 The ten C15 action items and five C16 patch groups are complete in EventStore commit `8d033bd82bda13fc8593f6c2788635b7b6a58046`. C16 reviewed the current three-file documentation/test delta: eight findings were triaged individually, six finding rows produced five small patches, and two spec-only findings were rejected under the review route. No new work was deferred; the three C15 deferrals remain assigned to their recorded owners. No runtime or package API changed, so the named-public `3.117.1` package proof remains valid.
 
-Verification: all four EventStore test projects built in Debug with zero warnings and errors. The DomainService reminder suite passed 227/227; the Contracts reminder filter passed 33 tests with its package-only probe skipped because no package directory was supplied; the Client reminder filter matched zero tests. The live reminder test passed 1/1 against Redis and Dapr with `EVENTSTORE_TEST_DAPR_HOT_RELOAD=false`, proving callback, restart replay, and rearm. Its first run without that fixture override failed when Dapr could not create a file watcher (`no space left on device`). The earlier public-package consumer proof and five-row matrix audit remain recorded in `evidence/story-4-11-public-3.117.1-2026-10-08/`.
+Verification: all four EventStore test projects built in Debug with zero warnings and errors. The DomainService reminder suite passed 227/227; the Contracts reminder filter passed 33 tests with its package-only probe skipped because no package directory was supplied; the Client reminder filter matched zero tests. The live reminder test passed 1/1 against Redis and Dapr with `EVENTSTORE_TEST_DAPR_HOT_RELOAD=false`, proving callback, restart replay, and rearm. Its first run without that fixture override failed when Dapr could not create a file watcher (`no space left on device`). The earlier public-package consumer proof and five-row matrix audit remain recorded in `../../../../implementation-artifacts/evidence/story-4-11-public-3.117.1-2026-10-08/`.
 
 ### Review Findings
 
@@ -2603,7 +2603,7 @@ The current documentation and tracker delta was reviewed by blind hunter (BH), e
 
 | ID | Finding | Verdict | Evidence | Route |
 | --- | --- | --- | --- | --- |
-| BH1 | Sprint tracker still says five C17 patches are open and leaves Story 4.11 in progress | low | All five C17 entries above are complete and this spec is in review, while `sprint-status.yaml` retains the old note and `in-progress` value. | patch |
+| BH1 | Sprint tracker still says five C17 patches are open and leaves Story 4.11 in progress | low | All five C17 entries above are complete and this spec is in review, while `../../../archive-v6/sprint-status.yaml` retains the old note and `in-progress` value. | patch |
 | BH2 | C16 completion note names an EventStore SHA not reachable from current HEAD | low | `8d033bd8` is no longer an ancestor after the rebase; `6caf9ef4b2712988d17ea4285ef1a7c8b2e93706` carries the reviewed patch on current `main`. The proposed correction edits this build's spec. | reject |
 | BH3 | Checked C17 entries lack a new completion note | low | The checkboxes have no adjacent C17 completion record or verification summary. The proposed correction edits this build's spec. | reject |
 | BH4 | The runbook treats a missing `denied` audit record as decisive for a 403 | low | `TrustedEffectAdmissionPolicy.PrepareAsync` throws before writing an audit record when the audit sink is absent, and `TrustedEffectsController` returns `Forbid()`. | patch |
@@ -2618,7 +2618,7 @@ All four EventStore test projects built in Debug with zero warnings and errors. 
 
 ### Review Findings
 
-Delta review C19 (2026-10-09) is a fresh-context review of the committed C17 guide patches and C18 follow-ups. That is EventStore `6caf9ef4..691fc1bd` (two guide files) plus Works `71cb292..53c56ab` (this spec and `sprint-status.yaml`): 183 diff lines.
+Delta review C19 (2026-10-09) is a fresh-context review of the committed C17 guide patches and C18 follow-ups. That is EventStore `6caf9ef4..691fc1bd` (two guide files) plus Works `71cb292..53c56ab` (this spec and `../../../archive-v6/sprint-status.yaml`): 183 diff lines.
 
 - Review mode: full. All four layers completed: blind hunter 12, edge-case hunter 9, acceptance auditor 5 (no acceptance-criterion violation), and verification gap with no gaps.
 - Each of the 26 findings was judged before grouping, giving 31 rows with parts.
@@ -2695,7 +2695,7 @@ docs/guides/configuration-reference.md` reported only four pre-existing
 
 ### Review Findings
 
-Delta review C21 (2026-10-10) is a fresh-context review of the C19 and C20 guide patches and their Works record. That is EventStore `691fc1bd..1bc1c76e` (two guide files) plus Works `00b989a..e25fe90` (this spec, `sprint-status.yaml`, and the EventStore gitlink): 239 diff lines.
+Delta review C21 (2026-10-10) is a fresh-context review of the C19 and C20 guide patches and their Works record. That is EventStore `691fc1bd..1bc1c76e` (two guide files) plus Works `00b989a..e25fe90` (this spec, `../../../archive-v6/sprint-status.yaml`, and the EventStore gitlink): 239 diff lines.
 
 - Review mode: full. All four layers completed: blind hunter 10, edge-case hunter 10, acceptance auditor 3 (no runtime acceptance-criterion violation), and verification gap with no gaps plus 2 other findings.
 - Each of the 25 findings was judged before grouping, giving 28 rows with parts.
@@ -2718,7 +2718,7 @@ Delta review C21 (2026-10-10) is a fresh-context review of the C19 and C20 guide
 - [x] [Review][Patch] The runbook implies every request reaching the gateway logs event `5501` [`references/Hexalith.EventStore/docs/guides/typed-reminders.md:484`] — low (C21-EC6).
   - Fix: say that event `5501` records only internal credential denials (`401`, `403`, and `503 verifier-unavailable`), so a `400`, `413`, or `500` has no `5501` entry.
 - [x] [Review][Defer] `AddEventStoreDomainModule` leaves the reminder `Workload` default on the application name [`references/Hexalith.EventStore/src/Hexalith.EventStore.Aspire/HexalithEventStoreDomainModuleExtensions.cs:65`] — deferred: pre-existing runtime and package default (C21-BH4); the guides document the workaround, and a source fix needs a new named public release.
-- [x] [Review][Defer] Story 4.15 does not carry the `EventStore__Reminders__Workload` requirement [`_bmad-output/implementation-artifacts/spec-4-15-adopt-sdk-reminder-process-and-command-seams-in-works.md`] — deferred: the fix edits another spec (C21-BH5); the requirement lives only in the EventStore guide's 4.15 handoff list.
+- [x] [Review][Defer] Story 4.15 does not carry the `EventStore__Reminders__Workload` requirement [`_bmad-output/initiative-works/tickets/epic-assign-discover-and-operate-work-reliably/tickets/story-adopt-sdk-reminder-process-and-command-seams-in-works-plan.md`] — deferred: the fix edits another spec (C21-BH5); the requirement lives only in the EventStore guide's 4.15 handoff list.
 
 #### Rejected
 
@@ -2766,7 +2766,7 @@ current EventStore HEAD.
 
 ### Review Findings
 
-Delta review C23 (2026-10-10) is a fresh-context review of the C21 guide patches and the C22 fixes. That is EventStore `1bc1c76e..c3bac11a` (`docs/guides/typed-reminders.md`) plus Works `e25fe90..79689aa` (this spec, `sprint-status.yaml`, `deferred-work.md`, the replay recipe, its test and hash manifest, and the EventStore gitlink): 408 diff lines.
+Delta review C23 (2026-10-10) is a fresh-context review of the C21 guide patches and the C22 fixes. That is EventStore `1bc1c76e..c3bac11a` (`docs/guides/typed-reminders.md`) plus Works `e25fe90..79689aa` (this spec, `../../../archive-v6/sprint-status.yaml`, `../../../deferred-work.md`, the replay recipe, its test and hash manifest, and the EventStore gitlink): 408 diff lines.
 
 - Review mode: full. All four layers completed: blind hunter 16, edge-case hunter 10, acceptance auditor 7 (no acceptance-criterion violation), and verification gap with 1 gap plus 3 other findings.
 - Each of the 37 findings was judged before grouping, giving 43 rows with parts.
@@ -2792,9 +2792,9 @@ Delta review C23 (2026-10-10) is a fresh-context review of the C21 guide patches
   - Fix: list the test-assembly and retained-dependency hash checks, the 1/227 non-skipped pass checks, the length-bounded downloads, and how to run `test_replay_proof.py`.
 - [x] [Review][Patch] The test-assembly hash binds the replay to one absolute checkout path, undocumented [`_bmad-output/implementation-artifacts/evidence/story-4-11-public-3.117.1-2026-10-08/REPLAY.md:6`] — low (C23-BH2, C23-EC1, C23-AA5b).
   - Fix: state that the bound test assembly embeds absolute source paths, so the fixture must be built from the Works submodule at `/home/administrator/projects/hexalith/works/references/Hexalith.EventStore` checked out at `07d1e23a`.
-- [x] [Review][Patch] Sprint tracker comments omit the C22 fixes [`_bmad-output/implementation-artifacts/sprint-status.yaml:2`] — low (C23-BH15a).
+- [x] [Review][Patch] Sprint tracker comments omit the C22 fixes [`_bmad-output/initiative-works/archive-v6/sprint-status.yaml:2`] — low (C23-BH15a).
   - Fix: name the C22 replay hardening and guide fix in both `last_updated` comments when the C23 outcome is recorded.
-- [x] [Review][Patch] The ledger C21-BH4 entry has an ambiguous citation and overstates "only" [`_bmad-output/implementation-artifacts/deferred-work.md:1235`] — low (C23-BH16b).
+- [x] [Review][Patch] The ledger C21-BH4 entry has an ambiguous citation and overstates "only" [`_bmad-output/initiative-works/deferred-work.md:1235`] — low (C23-BH16b).
   - Fix: cite `src/Hexalith.EventStore.DomainService/EventStoreReminderServiceCollectionExtensions.cs:126` for `ResolveWorkload`, and say the helper sets `EventStore__DomainService__AppId` and `ServiceVersion` but not the reminder `Workload`.
 
 #### Rejected
@@ -2837,7 +2837,7 @@ recipe was not run end to end, in accordance with the C23 owner decision.
 
 ### Review Findings
 
-Delta review C25 (2026-10-10) is a fresh-context review of the C23 patches and the C24 record. That is Works `79689aa..c43ff7f` (this spec, `sprint-status.yaml`, `deferred-work.md`, the evidence packet, the new commit-message evidence, and the EventStore gitlink) plus EventStore `c3bac11a..c6d26698` (`docs/guides/typed-reminders.md`): 478 diff lines.
+Delta review C25 (2026-10-10) is a fresh-context review of the C23 patches and the C24 record. That is Works `79689aa..c43ff7f` (this spec, `../../../archive-v6/sprint-status.yaml`, `../../../deferred-work.md`, the evidence packet, the new commit-message evidence, and the EventStore gitlink) plus EventStore `c3bac11a..c6d26698` (`docs/guides/typed-reminders.md`): 478 diff lines.
 
 - Review mode: full. All four layers completed: blind hunter 12, edge-case hunter 6, acceptance auditor 8 (no acceptance-criterion violation), and verification gap with no gap plus 2 other findings.
 - Each of the 28 findings was judged before grouping, giving 30 rows with parts.
@@ -2847,7 +2847,7 @@ Delta review C25 (2026-10-10) is a fresh-context review of the C23 patches and t
 
 - [x] [Review][Patch] The service-invocation sentence names the wrong sidecar [`references/Hexalith.EventStore/docs/guides/typed-reminders.md:490`] — low (C25-VG-O2, C25-BH5, C25-EC1, C25-AA2).
   - Fix: say the submitter sends its `DAPR_API_TOKEN` to its own sidecar, which relays the call to EventStore's sidecar, and EventStore's sidecar presents EventStore's `APP_API_TOKEN` to the gateway.
-- [x] [Review][Patch] The sprint tracker no longer records the C22 fixes [`_bmad-output/implementation-artifacts/sprint-status.yaml:2`] — low (C25-AA1, C25-EC5).
+- [x] [Review][Patch] The sprint tracker no longer records the C22 fixes [`_bmad-output/initiative-works/archive-v6/sprint-status.yaml:2`] — low (C25-AA1, C25-EC5).
   - Fix: name the C22 replay hardening and guide fix again in the tracker comments (lines 2, 38, and 40), so the C23-BH15a patch and the C23 completion claim hold.
 - [x] [Review][Patch] `REPLAY.md` gives no restore step after rewinding the live submodule [`_bmad-output/implementation-artifacts/evidence/story-4-11-public-3.117.1-2026-10-08/REPLAY.md:8`] — low (C25-EC3, C25-BH8b).
   - Fix: say that after the replay, a non-recursive `git submodule update -- references/Hexalith.EventStore` restores the pinned commit, and that the rewound gitlink must not be committed.
@@ -2898,7 +2898,7 @@ evidence.
 
 ### Review Findings
 
-Delta review C26 (2026-10-10) is a fresh-context review of the C25 patches. That is Works `3ebc68b..718726d` (this spec, `sprint-status.yaml`, `REPLAY.md`, `evidence-sha256.json`, and the EventStore gitlink) plus EventStore `c6d26698..a5405602` (`docs/guides/typed-reminders.md`): 177 diff lines.
+Delta review C26 (2026-10-10) is a fresh-context review of the C25 patches. That is Works `3ebc68b..718726d` (this spec, `../../../archive-v6/sprint-status.yaml`, `REPLAY.md`, `evidence-sha256.json`, and the EventStore gitlink) plus EventStore `c6d26698..a5405602` (`docs/guides/typed-reminders.md`): 177 diff lines.
 
 - Review mode: full. All four layers completed: blind hunter 9, edge-case hunter 6, acceptance auditor 7 (no acceptance-criterion violation), and verification gap with no gap plus 2 other findings.
 - Each of the 24 findings was judged before grouping, giving 32 rows with parts.
@@ -2938,7 +2938,7 @@ The three C26 patches are complete. The replay recipe unit tests pass (3/3), all
 
 ### Review Findings
 
-Delta review C28 (2026-10-10) is a fresh-context review of the C26 patches and the C27 record. That is Works `718726d..a546f50` (this spec, `sprint-status.yaml`, `deferred-work.md`, `REPLAY.md`, `evidence-sha256.json`, and the EventStore gitlink) plus EventStore `a5405602..d36d5ba5` (`docs/guides/typed-reminders.md`): 259 diff lines.
+Delta review C28 (2026-10-10) is a fresh-context review of the C26 patches and the C27 record. That is Works `718726d..a546f50` (this spec, `../../../archive-v6/sprint-status.yaml`, `../../../deferred-work.md`, `REPLAY.md`, `evidence-sha256.json`, and the EventStore gitlink) plus EventStore `a5405602..d36d5ba5` (`docs/guides/typed-reminders.md`): 259 diff lines.
 
 - Review mode: full. All four layers completed: blind hunter 10, edge-case hunter 8, acceptance auditor 7 (no acceptance-criterion violation), and verification gap with no gap plus 2 other findings.
 - Each of the 27 findings was judged before grouping, giving 31 rows with parts.
@@ -2948,14 +2948,14 @@ Delta review C28 (2026-10-10) is a fresh-context review of the C26 patches and t
 
 - [x] [Review][Decision] Publish order for the unpushed EventStore pin `d36d5ba5` — low (C28-BH8, C28-EC4, C28-AA2).
   - Resolved by the owner on 2026-10-10: rebase and amend. EventStore `d36d5ba5` was rebased onto `origin/main` `2bc32915` as patch-identical `47f397df` and pushed; Works `a546f50` was amended to `6090e43` (gitlink only, message unchanged and commitlint-validated) and pushed with `9ec5693`, passing the pre-push guard. The pin move `a5405602..47f397df` also carries seven upstream commits (Story 6.6 `f0838240`/`34087860`, `19bc28a2`, gateway `cf10b4c7`, 6.1-P1R `2bc32915`, and two tracker commits), none touching a reminder or Effects source file; the Works sibling-source build was not re-run against it. Works `a546f50` pins `d36d5ba5`, which is on no EventStore remote; EventStore `main` is ahead 1 and behind 4 of `origin/main` (`34087860`), and Works `9ec5693`/`a546f50` are unpushed. A rebase on publish rewrites `d36d5ba5`, so the Works pre-push guard refuses `a546f50` until it is amended (C21 rule: bump the Works gitlink only after EventStore is pushed). Options: rebase `d36d5ba5` onto `origin/main`, push EventStore, amend `a546f50` to the rebased SHA, then push Works; merge `origin/main` into EventStore `main` so `d36d5ba5` stays reachable, then push both; or leave it to the owner's next publish, where the guard refuses an orphaned pin.
-- [x] [Review][Patch] The tracker header still lists the C26 patches as open action items [`_bmad-output/implementation-artifacts/sprint-status.yaml:2`] — low (C28-BH1, C28-EC2, C28-AA1a).
+- [x] [Review][Patch] The tracker header still lists the C26 patches as open action items [`_bmad-output/initiative-works/archive-v6/sprint-status.yaml:2`] — low (C28-BH1, C28-EC2, C28-AA1a).
   - Resolved by the C28 sprint sync, which rewrote lines 2, 38, and 40 to the C28 state.
   - Fix: replace the line 2 comment with the current state, in step with lines 38 and 40: the C26 patches are complete, C27 found no new 4.11 patch, and the `3.117.1` gate still holds.
-- [x] [Review][Patch] `last_updated` is an ISO timestamp the tracker parser cannot read [`_bmad-output/implementation-artifacts/sprint-status.yaml:38`] — low (C28-EC1, C28-VG-O1a).
+- [x] [Review][Patch] `last_updated` is an ISO timestamp the tracker parser cannot read [`_bmad-output/initiative-works/archive-v6/sprint-status.yaml:38`] — low (C28-EC1, C28-VG-O1a).
   - Resolved by the C28 sprint sync, which wrote the bare date `2026-10-10`.
   - Fix: write `last_updated` in a `sprint_plan.py` `STAMP_FORMATS` form, for example `2026-10-10 16:57`, which `status` reads with no warning.
-- [x] [Review][Patch] The three C27 deferrals are filed under the C21 ledger heading [`_bmad-output/implementation-artifacts/deferred-work.md:1240`] — low (C28-BH3a, C28-EC5, C28-AA5, C28-VG-O2).
-  - Fix: insert `## Deferred from: code review of spec-4-11-publish-eventstore-typed-reminder-reconciliation.md (2026-10-10, C27)` before the three entries, separate the entries with blank lines, and give each evidence line the sibling form `Story 4.11 review C27-… (2026-10-10), low.` with its anchor (`epic-4-context.md:49` and `src/Hexalith.Works.Contracts/Events/Rejections/WorkItemTransitionRejected.cs` for C27-BH6, `epic-4-context.md:37` for C27-BH7).
+- [x] [Review][Patch] The three C27 deferrals are filed under the C21 ledger heading [`_bmad-output/initiative-works/deferred-work.md:1240`] — low (C28-BH3a, C28-EC5, C28-AA5, C28-VG-O2).
+  - Fix: insert `## Deferred from: code review of spec-4-11-publish-eventstore-typed-reminder-reconciliation.md (2026-10-10, C27)` before the three entries, separate the entries with blank lines, and give each evidence line the sibling form `Story 4.11 review C27-… (2026-10-10), low.` with its anchor (`../../../archive-v6/epic-4-context.md:49` and `src/Hexalith.Works.Contracts/Events/Rejections/WorkItemTransitionRejected.cs` for C27-BH6, `../../../archive-v6/epic-4-context.md:37` for C27-BH7).
 
 #### Rejected
 
@@ -2977,7 +2977,7 @@ Focused verification: `python3 -m unittest -v test_replay_proof.py` passed 3/3; 
 
 ### Review Findings
 
-Delta review C30 (2026-10-10) is a fresh-context review of the C28 record and sync and the C29 review and patch. That is Works `6090e43..1f71c6a` (this spec, `sprint-status.yaml`, `deferred-work.md`, `replay-proof.py`, and `evidence-sha256.json`): 199 diff lines. The EventStore gitlink did not move.
+Delta review C30 (2026-10-10) is a fresh-context review of the C28 record and sync and the C29 review and patch. That is Works `6090e43..1f71c6a` (this spec, `../../../archive-v6/sprint-status.yaml`, `../../../deferred-work.md`, `replay-proof.py`, and `evidence-sha256.json`): 199 diff lines. The EventStore gitlink did not move.
 
 - Review mode: full. All four layers completed: blind hunter 11, edge-case hunter 11, acceptance auditor 13 (no acceptance-criterion violation), and verification gap with 1 gap plus 2 other findings.
 - Each of the 38 findings was judged before grouping, giving 44 rows with parts.
@@ -2986,11 +2986,11 @@ Delta review C30 (2026-10-10) is a fresh-context review of the C28 record and sy
 - No entry changes reminder runtime behavior, package API, or a hash-bound evidence file, so the named-public `3.117.1` close gate is unaffected and no rebind is needed.
 - Works builds and its unit and property suites pass against the `47f397df` pin. Two ArchitectureTests failures predate the pin move and are outside this story (C30 triage header).
 
-- [x] [Review][Patch] Tracker line 40 misstates the completed review range and the deferred count [`_bmad-output/implementation-artifacts/sprint-status.yaml:40`] — low (C30-BH1a, C30-BH1b, C30-EC6, C30-EC7, C30-AA9).
+- [x] [Review][Patch] Tracker line 40 misstates the completed review range and the deferred count [`_bmad-output/initiative-works/archive-v6/sprint-status.yaml:40`] — low (C30-BH1a, C30-BH1b, C30-EC6, C30-EC7, C30-AA9).
   - Resolved in the C30 sprint sync: line 40 now says "C17-C30 review and patch work is complete, with eight Epic 4 context corrections deferred", and lines 2 and 38 record the C30 review.
   - Fix: replace "C29 review and patch work is complete, with five agent-context corrections deferred" with "C17-C29 review and patch work is complete, with eight Epic 4 context corrections deferred".
-- [x] [Review][Defer] Eight queued Epic 4 context corrections have no single owner, so each delta review raises them again [`_bmad-output/implementation-artifacts/deferred-work.md:1195`] — deferred: the fix is one `epic-4-context.md` refresh, which is an agent-context edit (C30-BH11).
-- [x] [Review][Defer] `sprint_plan.py validate` still fails on the ISO `generated` stamp [`_bmad-output/implementation-artifacts/sprint-status.yaml:37`] — deferred: pre-existing; the sprint-planning generator writes ISO while its validator demands `%m-%d-%Y %H:%M` (C30-EC5).
+- [x] [Review][Defer] Eight queued Epic 4 context corrections have no single owner, so each delta review raises them again [`_bmad-output/initiative-works/deferred-work.md:1195`] — deferred: the fix is one `../../../archive-v6/epic-4-context.md` refresh, which is an agent-context edit (C30-BH11).
+- [x] [Review][Defer] `sprint_plan.py validate` still fails on the ISO `generated` stamp [`_bmad-output/initiative-works/archive-v6/sprint-status.yaml:37`] — deferred: pre-existing; the sprint-planning generator writes ISO while its validator demands `%m-%d-%Y %H:%M` (C30-EC5).
 
 #### Rejected
 

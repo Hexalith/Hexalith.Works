@@ -1,3 +1,9 @@
+---
+type: "implementation-readiness"
+title: "Implementation Readiness"
+created: "2026-09-14"
+---
+
 # Implementation Readiness
 
 ## Current assessment · 21 November 2026
@@ -13,7 +19,7 @@
 
 **Sequencing.** Stories 5.1 and 5.4 can start independently. Story 5.2 precedes final 5.3 integration. Changed durable evidence in 5.3 and any new rejection producer in 5.5 depend on 5.4. The Epic 1 retrospective gates still apply at implementation and completion. Story 4.9 remains active. This review supplies planning evidence only.
 
-[Change proposal](sprint-change-proposal-2026-11-21.md) · [Approved handoff](sprint-change-proposal-2026-09-15.md) · [Epic 5](epics.md#story-51-make-progress-and-event-ordinals-overflow-safe)
+[Change proposal](../sprint-change-proposal-2026-11-21/sprint-change-proposal-2026-11-21.md) · [Approved handoff](../sprint-change-proposal-2026-09-15/sprint-change-proposal-2026-09-15.md) · [Epic 5](../archive-v6/epics.md#story-51-make-progress-and-event-ordinals-overflow-safe)
 
 ## Historical assessment · 15 September 2026
 
@@ -31,16 +37,16 @@ and two downstream reconciliation decisions remain incomplete.
 
 ## Evidence Reviewed
 
-- `_bmad-output/planning-artifacts/briefs/brief-works-2026-06-14/brief.md`
-- `_bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md`
-- `_bmad-output/planning-artifacts/prds/prd-works-2026-06-14/addendum.md`
-- `_bmad-output/planning-artifacts/prds/prd-works-2026-06-14/validation-report.md`
-- `_bmad-output/planning-artifacts/architecture.md`
-- `_bmad-output/planning-artifacts/epics.md`
-- `_bmad-output/planning-artifacts/ux-designs/ux-works-2026-06-14/DESIGN.md`
-- `_bmad-output/planning-artifacts/ux-designs/ux-works-2026-06-14/EXPERIENCE.md`
-- `_bmad-output/planning-artifacts/sprint-change-proposal-2026-09-14.md`
-- `_bmad-output/implementation-artifacts/sprint-status.yaml`
+- `_bmad-output/initiative-works/brief-works-2026-06-14/brief-works-2026-06-14.md`
+- `_bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md`
+- `_bmad-output/initiative-works/prd-works-2026-06-14/addendum.md`
+- `_bmad-output/initiative-works/prd-works-2026-06-14/validation-report.md`
+- `_bmad-output/initiative-works/architecture-works/architecture-works.md`
+- `_bmad-output/initiative-works/archive-v6/epics.md`
+- `_bmad-output/initiative-works/ux-works-2026-06-14/DESIGN.md`
+- `_bmad-output/initiative-works/ux-works-2026-06-14/EXPERIENCE.md`
+- `_bmad-output/initiative-works/sprint-change-proposal-2026-09-14/sprint-change-proposal-2026-09-14.md`
+- `_bmad-output/initiative-works/archive-v6/sprint-status.yaml`
 - Existing story artifacts, epic contexts, retrospectives, action items, and
   repository knowledge under `docs/`
 
@@ -48,10 +54,10 @@ and two downstream reconciliation decisions remain incomplete.
 
 - The PRD is final and carries the approved delivered-versus-target provenance
   boundary, overrun-preserving re-estimation rule, and Story 5.5 trace.
-- `epics.md` restores the historical Story 1.1-4.9 mappings and preserves the
+- `../archive-v6/epics.md` restores the historical Story 1.1-4.9 mappings and preserves the
   rewritten target bodies under non-executable `F1-*` through `F4-*` labels.
 - Epic 5 and Stories 5.1-5.5 now have explicit scopes and acceptance criteria in
-  `epics.md`.
+  `../archive-v6/epics.md`.
 - The forward FR coverage map distinguishes historical capability from the
   undelivered Epic 5 deltas.
 
@@ -72,8 +78,8 @@ Status and Unit unchanged. Only `CorrectProgress` may replace cumulative
 
 Architecture AD-17 still says that `CorrectProgress` is bounded to
 `0..Estimated` and that `ReEstimate` clamps `Done`. Forward Candidate F2-F in
-`epics.md` also retains the obsolete clamp-Done acceptance criterion. The same
-`epics.md` explicitly records that AD-17 and candidate text must be amended
+`../archive-v6/epics.md` also retains the obsolete clamp-Done acceptance criterion. The same
+`../archive-v6/epics.md` explicitly records that AD-17 and candidate text must be amended
 before implementation.
 
 A developer cannot implement Story 5.3, its replay migration, projections,
@@ -88,7 +94,7 @@ criteria without altering delivered Story 2.4 evidence.
 
 **Severity:** Blocker
 
-`epics.md` defines Stories 5.1-5.5, but
+`../archive-v6/epics.md` defines Stories 5.1-5.5, but
 `_bmad-output/implementation-artifacts` contains no corresponding `5-1-*`
 through `5-5-*` story artifacts. The approved 2026-09-14 change proposal makes
 their existence and validation a prerequisite to the atomic tracker update.
@@ -101,7 +107,7 @@ The missing artifacts must preserve the recorded dependency order:
 - Story 5.5 depends on Story 5.4 before enabling a new rejection producer.
 
 Generating tracking now would violate the approved handoff and the explicit
-guard recorded in `epics.md`.
+guard recorded in `../archive-v6/epics.md`.
 
 **Required correction:** Use `bmad-create-epics-and-stories` to create and
 validate the five Epic 5 artifacts from the reconciled PRD, Architecture, and
@@ -158,6 +164,6 @@ headless-v1 boundary.
 
 ## Gate Disposition
 
-`_bmad-output/implementation-artifacts/sprint-status.yaml` was preserved
+`_bmad-output/initiative-works/archive-v6/sprint-status.yaml` was preserved
 unchanged. The deterministic tracking generator was not run because generation
 is permitted only after an implementation-readiness PASS.

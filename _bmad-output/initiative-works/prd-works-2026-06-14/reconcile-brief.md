@@ -8,8 +8,8 @@ updated: 2026-06-14
 # Reconciliation — Brief/Addendum → PRD/Addendum
 
 **Inputs reconciled:**
-- Source: `briefs/brief-works-2026-06-14/brief.md` + `briefs/brief-works-2026-06-14/addendum.md`
-- Target: `prds/prd-works-2026-06-14/prd.md` + `prds/prd-works-2026-06-14/addendum.md`
+- Source: `../brief-works-2026-06-14/brief-works-2026-06-14.md` + `../brief-works-2026-06-14/addendum.md`
+- Target: `prd-works-2026-06-14.md` + `addendum.md`
 
 **Scope rule applied:** v1 = Themes 1 & 2. Themes 3–6 are *expected* to be deferred and live in §12 Roadmap. A deferred item is only flagged if it was dropped **entirely** (not even in the roadmap) or **mis-scoped**. Qualitative/positioning material is flagged whenever the FR structure flattened or under-weighted it, regardless of theme.
 

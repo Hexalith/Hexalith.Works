@@ -4,6 +4,7 @@ status: approved-implementing
 created: 2026-07-21
 trigger: "Direct user instruction (2026-07-21): find any architectural design or Works domain issues and fix them."
 scope: moderate
+type: "sprint-change-proposal"
 ---
 
 # Sprint Change Proposal - Works Architecture and Domain Audit (2026-07-21)
@@ -11,7 +12,7 @@ scope: moderate
 ## 1. Issue Summary
 
 A full adversarial audit of the Works implementation against the architecture spine
-(`architecture.md`), the lifecycle transition matrix, the projection docs, and the ecosystem
+(`../architecture-works/architecture-works.md`), the lifecycle transition matrix, the projection docs, and the ecosystem
 baseline was run on 2026-07-21 at the user's direct instruction. Four parallel audit passes
 (kernel fitness, domain logic, projections/read-side, adapter/runtime) each verified findings
 against actual code before reporting.
@@ -164,7 +165,7 @@ Aspire-model integration test failed on "Project file was not found". Fixed to
 `HexalithEventStoreAdminServerHost.cs`, `Program.cs`); the AppHost topology test is green
 again.
 
-**Spec reconciliations (F-KERNEL-2, F-DOMAIN-3 minor).** `architecture.md`: the
+**Spec reconciliations (F-KERNEL-2, F-DOMAIN-3 minor).** `../architecture-works/architecture-works.md`: the
 "(AggregateId, Sequence) on every event" enforcement line scoped to stream-appended events
 (rejections are returned, not appended — consistent with the tracked deferred-work entry);
 E2's "delta ≥ 0" corrected to the matrix's "delta > 0" (matrix is the declared source of

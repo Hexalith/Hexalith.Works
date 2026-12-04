@@ -1,10 +1,10 @@
 # Validation Orientation — Hexalith.Works PRD
 
-- **Oriented artifact:** `prd.md` + `addendum.md`, both `status: final`, updated 2026-09-08
+- **Oriented artifact:** `prd-works-2026-06-14.md` + `addendum.md`, both `status: final`, updated 2026-09-08
 - **Run scope:** source extraction/orientation only; no PRD or addendum changes
 - **Decision trail:** `.memlog.md` (bootstrap from the prior decision log, then append-only through the 2026-09-08 update)
 - **Original inputs:** product brief + brief addendum (2026-06-14), brainstorming session (44 ideas / 6 themes), and the two June reconciliation extracts
-- **Downstream context sampled:** `../../architecture.md` and `../../epics.md`
+- **Downstream context sampled:** `../architecture-works/architecture-works.md` and `../archive-v6/epics.md`
 
 ## Product and stakes
 
@@ -104,7 +104,7 @@ Open architecture/platform bindings that affect safe downstream execution:
 
 ## Downstream consumers and drift risks
 
-### Architecture (`../../architecture.md`)
+### Architecture (`../architecture-works/architecture-works.md`)
 
 The architecture register contains the essential mechanism decisions (AD-01…AD-25), including Registry, roll-up fan-out, identity provenance, trusted origin, and expiry reminders, but the document is dated 2026-09-06 and predates the product update. Known live drift includes:
 
@@ -115,7 +115,7 @@ The architecture register contains the essential mechanism decisions (AD-01…AD
 
 Because the register declares itself authoritative over its own prose, reviewers should separate **register-level mechanism gaps** from stale narrative summaries—and still flag conflicts where an AD rule itself contradicts current product semantics.
 
-### Epics and stories (`../../epics.md`)
+### Epics and stories (`../archive-v6/epics.md`)
 
 The epic artifact is dated 2026-09-05 with partial 2026-09-06 corrections and is the highest drift-risk consumer. Current gaps include:
 

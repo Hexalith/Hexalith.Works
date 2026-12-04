@@ -1,1 +1,1 @@
-../architecture.md
+../architecture-works/architecture-works.md

@@ -4,6 +4,7 @@ status: implemented
 created: 2026-06-26
 trigger: "Use HexalithEventStoreSecurityExtensions to initialize the shared security service in the Aspire host."
 scope: minor
+type: "sprint-change-proposal"
 ---
 
 # Sprint Change Proposal - Works AppHost Security Initialization
@@ -146,7 +147,7 @@ Files:
 - `src/Hexalith.Works.AppHost/Hexalith.Works.AppHost.csproj`
 - `tests/Hexalith.Works.ArchitectureTests/FitnessTests/BuildConfigurationTests.cs`
 - `docs/eventstore-api-surface-constraints.md`
-- `_bmad-output/planning-artifacts/architecture.md`
+- `_bmad-output/initiative-works/architecture-works/architecture-works.md`
 
 Old:
 

@@ -1,5 +1,5 @@
 ---
-epic: 2
+epic: epic-advance-work-through-a-trustworthy-lifecycle
 date: 2026-09-13
 verdict: rejected
 criteria: declared
@@ -10,23 +10,23 @@ headless: false
 
 ## Epic summary
 
-Epic 2 originally delivered **Reliable Single-Item Lifecycle and Burn-Down** through five stories. All five are `done`; `detect-epic --epic 2` returned `story_count: 5`, an empty `pending_stories` list, and `epic-2-retrospective: optional` (`_bmad-output/implementation-artifacts/sprint-status.yaml`).
+Epic 2 originally delivered **Reliable Single-Item Lifecycle and Burn-Down** through five stories. All five are `done`; `detect-epic --epic 2` returned `story_count: 5`, an empty `pending_stories` list, and `epic-2-retrospective: optional` (`_bmad-output/initiative-works/archive-v6/sprint-status.yaml`).
 
 - **Diff range:** `fb757f2952ab2cd54e997d345df03918ad33d7d0^..c1ba6bb79ed18c749e9690d922c4afa86dd276ea`, including the first story commit. The range contains five non-merge commits and no merge commits. The bundled evidence script attributed them one-to-one to Stories 2.1 through 2.5 by the `story-2.N` commit subjects.
-- **Story 2.1:** `fb757f2` — Define the lifecycle state machine (`_bmad-output/implementation-artifacts/2-1-define-the-lifecycle-state-machine.md`, baseline `6ea70b7`).
-- **Story 2.2:** `ccf73c5` — Record raw-act events and replay state (`_bmad-output/implementation-artifacts/2-2-record-raw-act-events-and-replay-state.md`, baseline `fb757f2`).
-- **Story 2.3:** `cbf1cba` — Report progress with unit-tagged burn-down (`_bmad-output/implementation-artifacts/2-3-report-progress-with-unit-tagged-burn-down.md`, baseline `ccf73c5`).
-- **Story 2.4:** `1814301` — Re-estimate and reschedule work (`_bmad-output/implementation-artifacts/2-4-re-estimate-and-reschedule-work.md`, baseline `cbf1cba`).
-- **Story 2.5:** `c1ba6bb` — Complete, cancel, reject, and expire work (`_bmad-output/implementation-artifacts/2-5-complete-cancel-reject-and-expire-work.md`, baseline `1814301`).
+- **Story 2.1:** `fb757f2` — Define the lifecycle state machine (`_bmad-output/initiative-works/tickets/epic-advance-work-through-a-trustworthy-lifecycle/tickets/story-define-the-lifecycle-state-machine-plan.md`, baseline `6ea70b7`).
+- **Story 2.2:** `ccf73c5` — Record raw-act events and replay state (`_bmad-output/initiative-works/tickets/epic-advance-work-through-a-trustworthy-lifecycle/tickets/story-record-raw-act-events-and-replay-state-plan.md`, baseline `fb757f2`).
+- **Story 2.3:** `cbf1cba` — Report progress with unit-tagged burn-down (`_bmad-output/initiative-works/tickets/epic-advance-work-through-a-trustworthy-lifecycle/tickets/story-report-progress-with-unit-tagged-burn-down-plan.md`, baseline `ccf73c5`).
+- **Story 2.4:** `1814301` — Re-estimate and reschedule work (`_bmad-output/initiative-works/tickets/epic-advance-work-through-a-trustworthy-lifecycle/tickets/story-re-estimate-and-reschedule-work-plan.md`, baseline `cbf1cba`).
+- **Story 2.5:** `c1ba6bb` — Complete, cancel, reject, and expire work (`_bmad-output/initiative-works/tickets/epic-advance-work-through-a-trustworthy-lifecycle/tickets/story-complete-cancel-reject-and-expire-work-plan.md`, baseline `1814301`).
 
 ### Evidence inventory
 
-- **Declared criteria:** available in the five story artifacts and in the contemporaneous Epic 2 specification at commit `c1ba6bb`, `_bmad-output/planning-artifacts/epics.md:533-719`. The current uncommitted planning rewrite defines a materially different seven-story Epic 2 at `_bmad-output/planning-artifacts/epics.md:433-755`; it is analyzed as planning drift, not substituted retroactively for the delivered criteria.
-- **Architecture and PRD:** available at `_bmad-output/planning-artifacts/architecture.md` and `_bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md`, with later uncommitted reconciliation artifacts present.
+- **Declared criteria:** available in the five story artifacts and in the contemporaneous Epic 2 specification at commit `c1ba6bb`, `_bmad-output/initiative-works/archive-v6/epics.md:533-719`. The current uncommitted planning rewrite defines a materially different seven-story Epic 2 at `_bmad-output/initiative-works/archive-v6/epics.md:433-755`; it is analyzed as planning drift, not substituted retroactively for the delivered criteria.
+- **Architecture and PRD:** available at `_bmad-output/initiative-works/architecture-works/architecture-works.md` and `_bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md`, with later uncommitted reconciliation artifacts present.
 - **Sprint status:** available and parseable. Its current working-tree changes, including Epic 1 retrospective actions, pre-date this run and are preserved.
-- **Previous retrospective:** `_bmad-output/implementation-artifacts/epic-1-retro-2026-09-13.md` and its 13 open action items in `sprint-status.yaml` are available for follow-through.
+- **Previous retrospective:** `_bmad-output/initiative-works/tickets/epic-create-and-integrate-a-tenant-safe-work-kernel/epic-create-and-integrate-a-tenant-safe-work-kernel-retrospective.md` and its 13 open action items in `../../archive-v6/sprint-status.yaml` are available for follow-through.
 - **Session evidence:** the orchestration log is available at `_bmad-output/story-automator/orchestration-1-20260615-182114.md:169-219`. Raw monitor/parser outputs were repeatedly unavailable or cleaned up, as recorded at lines 173-215, so process analysis is limited to that durable summary rather than reconstructed session reasoning.
-- **Historical validation:** each story artifact records a clean Release build and direct execution of all four test projects; the final Story 2.5 record reports 332/332 passing tests at `_bmad-output/implementation-artifacts/2-5-complete-cancel-reject-and-expire-work.md:356-411`. Current-state behavior is verified separately below.
+- **Historical validation:** each story artifact records a clean Release build and direct execution of all four test projects; the final Story 2.5 record reports 332/332 passing tests at `_bmad-output/initiative-works/tickets/epic-advance-work-through-a-trustworthy-lifecycle/tickets/story-complete-cancel-reject-and-expire-work-plan.md:356-411`. Current-state behavior is verified separately below.
 
 ## Findings
 
@@ -200,8 +200,8 @@ unchanged unless the user explicitly confirms a transition.
 | `epic-1-retro-item-4-extend-the-envelope-payload-identity-che` | Only `LinkConversation` has an envelope-aware wrapper (`WorkItemEventStoreAggregate.cs:108-123`). | no transition |
 | `epic-1-retro-item-5-re-open-dw-6-conversationcorrelationid-w` | `ConversationCorrelationId` still stores the supplied non-whitespace value without trim or length cap (`ConversationCorrelationId.cs:3-11`). | no transition |
 | `epic-1-retro-item-6-reconcile-epics-md-with-the-as-built-epi` | The uncommitted `epics.md` rewrite demonstrates work, but still replaces the as-built Epic 1 and Epic 2 decompositions rather than mapping them; Obligation still has no 4,000-character bound. | `in-progress` proposed, awaiting confirmation |
-| `epic-1-retro-item-7-fix-three-artifact-provenance-defects-re` | Deferred entries now cite Story 4.8, but `bmad-build-auto-result-1-5-link-a-conversation-after-creation.md:1-10` still says `blocked`. | `in-progress` proposed, awaiting confirmation |
-| `epic-1-retro-item-8-repair-the-action-item-channel-sprint-st` | `action_items` now exists, but epics 1–3 remain `in-progress` despite all their stories being `done` (`sprint-status.yaml:48-70`). | `in-progress` proposed, awaiting confirmation |
+| `epic-1-retro-item-7-fix-three-artifact-provenance-defects-re` | Deferred entries now cite Story 4.8, but `../../../implementation-artifacts/bmad-build-auto-result-1-5-link-a-conversation-after-creation.md:1-10` still says `blocked`. | `in-progress` proposed, awaiting confirmation |
+| `epic-1-retro-item-8-repair-the-action-item-channel-sprint-st` | `action_items` now exists, but epics 1–3 remain `in-progress` despite all their stories being `done` (`../../archive-v6/sprint-status.yaml:48-70`). | `in-progress` proposed, awaiting confirmation |
 | `epic-1-retro-item-9-close-three-guards-that-assert-less-than` | `TimeProvider` is now banned (`RuntimeAdapterGovernanceTests.cs:104-121`); the `.slnx` test still checks only that no csproj is a `<File>`, not set equality (`ScaffoldGovernanceTests.cs:100-115`). | `in-progress` proposed, awaiting confirmation |
 | `epic-1-retro-item-10-replace-the-sibling-data-denylist-with-a` | The NFR-11 reflection guard still matches only properties whose type is exactly `Expectation` (`BoundaryPortTests.cs:70-91`); no structural replacement was found. | no transition |
 | `epic-1-retro-item-11-fix-build-configuration-debts-epic-1-cre` | Root `NuGetAudit` remains false, no root `GenerateDocumentationFile` exists, and no `.gitattributes` exists (`Directory.Build.props:11-18`). | no transition |

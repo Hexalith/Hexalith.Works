@@ -8,13 +8,13 @@ AD-20 makes host removal the last operation. Preserve the prior composition for 
 
 | Story | Deliverable | AD-20 rows |
 | --- | --- | --- |
-| [4.10](spec-4-10-publish-eventstore-projection-delivery-and-rebuild-fence.md) | EventStore projection delivery and rebuild fence | R3–R4 producer |
-| [4.13](spec-4-13-publish-eventstore-trusted-effect-submission.md) | EventStore trusted effect submission | R11 producer |
-| [4.11](spec-4-11-publish-eventstore-typed-reminder-reconciliation.md) | EventStore typed reminders | R6 producer |
-| [4.12](spec-4-12-publish-eventstore-checkpointed-process-and-recovery-runtime.md) | EventStore process and recovery runtime | R7–R8 producer |
-| [4.14](spec-4-14-adopt-sdk-projection-and-query-seams-in-works.md) | Works projection and query consumers | R3–R5 consumer |
-| [4.15](spec-4-15-adopt-sdk-reminder-process-and-command-seams-in-works.md) | Works reminder, process, and command consumers | R6–R8/R11 consumer |
-| [4.16](spec-4-16-prove-platform-works-parity-and-rollback.md) | Platform topology, security, parity, and rollback | R1–R11 proof |
+| [4.10](../tickets/story-publish-eventstore-projection-delivery-and-rebuild-fence-plan.md) | EventStore projection delivery and rebuild fence | R3–R4 producer |
+| [4.13](../tickets/story-publish-eventstore-trusted-effect-submission-plan.md) | EventStore trusted effect submission | R11 producer |
+| [4.11](../tickets/story-publish-eventstore-typed-reminder-reconciliation-plan.md) | EventStore typed reminders | R6 producer |
+| [4.12](../tickets/story-publish-eventstore-checkpointed-process-and-recovery-runtime-plan.md) | EventStore process and recovery runtime | R7–R8 producer |
+| [4.14](../tickets/story-adopt-sdk-projection-and-query-seams-in-works-plan.md) | Works projection and query consumers | R3–R5 consumer |
+| [4.15](../tickets/story-adopt-sdk-reminder-process-and-command-seams-in-works-plan.md) | Works reminder, process, and command consumers | R6–R8/R11 consumer |
+| [4.16](../../../archive-v6/spec-4-16-prove-platform-works-parity-and-rollback.md) | Platform topology, security, parity, and rollback | R1–R11 proof |
 
 ## Partial Implementation Checkpoint
 

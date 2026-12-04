@@ -1,3 +1,8 @@
+---
+epic: epic-coordinate-durable-work-trees-and-sagas
+date: 2026-06-17
+---
+
 # Epic 3 Retrospective — Work Tree Roll-Up and Durable Await
 
 - **Project:** Hexalith.Works
@@ -5,7 +10,7 @@
 - **Facilitator:** Amelia (Senior Software Engineer)
 - **Project Lead:** Administrator
 - **Mode:** Autonomous (YOLO) — synthesized from sprint-status, story records, dev notes, reviews, architecture, PRD, and epic definitions.
-- **Retrospective type:** First recorded retrospective in this repository. Epic 1 and Epic 2 retrospectives were marked `optional` in `sprint-status.yaml` and were not run, so there is no prior Works retro to follow up against. Continuity below is reconstructed from the story records of Epics 1–3.
+- **Retrospective type:** First recorded retrospective in this repository. Epic 1 and Epic 2 retrospectives were marked `optional` in `../../archive-v6/sprint-status.yaml` and were not run, so there is no prior Works retro to follow up against. Continuity below is reconstructed from the story records of Epics 1–3.
 
 ---
 
@@ -63,7 +68,7 @@ Roles reconstructed from the story records (all six stories implemented by GPT-5
 
 ## 4. What Was Challenging
 
-1. **Test-count bookkeeping drift — the dominant recurring finding.** Dev Agent Record counts drifted from `tests/test-summary.md` in **3.2** (375→386), **3.3**, **3.4** (332/27→335/28), **3.5** (stale debug log), and **3.6** (dev claim 477 vs review 481). Each was caught at review (Medium/Low) and corrected. The numbers were never *wrong in the suite* — only mis-recorded in the narrative.
+1. **Test-count bookkeeping drift — the dominant recurring finding.** Dev Agent Record counts drifted from `../../tests/test-summary.md` in **3.2** (375→386), **3.3**, **3.4** (332/27→335/28), **3.5** (stale debug log), and **3.6** (dev claim 477 vs review 481). Each was caught at review (Medium/Low) and corrected. The numbers were never *wrong in the suite* — only mis-recorded in the narrative.
 2. **Dev pass under-covers; a QA gap-filling pass is consistently required.** Every story needed a follow-up QA pass to reach approval: 3.1 (+4), 3.2 (+11), 3.4 (+3), 3.5 (**+22**). The first implementation pass repeatedly left coverage gaps (notably property-generator breadth and boundary cases).
 3. **`dotnet test` is unusable in the sandbox.** Across all six stories, Microsoft.Testing.Platform named-pipe permissions block solution-level `dotnet test`; the reliable path is restore → build → run the xUnit v3 binaries directly under `bin/Release/net10.0/`. This friction is carried from Epic 2 and will directly impede Epic 4's runtime/integration-heavy stories (4.5, 4.6).
 4. **Constants that cannot be physically shared across the purity boundary.** `SpawnChild.MaxDepth = 32` (Contracts) duplicates `WorkTreeDepthPolicy.DefaultMaxDepth = 32` (Server) because Contracts cannot reference Server. The mitigation is a doc-comment sync requirement only — a standing drift risk.
@@ -115,7 +120,7 @@ Epic 4 (Stories 4.1–4.6, currently `backlog`) shifts from pure domain to **run
 
 **Process**
 
-1. **Treat `tests/test-summary.md` as the single source of truth for counts; reconcile the Dev Agent Record against it before requesting review.** Owner: Amelia (Dev). Success: zero test-count findings in Epic 4 reviews.
+1. **Treat `../../tests/test-summary.md` as the single source of truth for counts; reconcile the Dev Agent Record against it before requesting review.** Owner: Amelia (Dev). Success: zero test-count findings in Epic 4 reviews.
 2. **Make a QA gap-filling pass an explicit, expected step of each story, not a remediation.** Owner: Dana (QA). Success: first review pass finds no missing-coverage CRITICAL/HIGH.
 3. **Resolve or document a sanctioned workaround for `dotnet test` in the sandbox before Epic 4 kickoff.** Owner: Charlie (Senior Dev). Success: 4.5/4.6 integration tests run through a documented, repeatable command.
 

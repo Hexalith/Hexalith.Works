@@ -108,7 +108,7 @@ Story 2.2 owns **FR-7** (raw-act events are the durable, replayable history) and
 - New events/commands `ProgressReported`, `ReEstimated`, `WorkItemRescheduled`, `ChildSpawned` and the `WorkItemClaimed`-vs-burn-down completion path → **Stories 2.3/2.4/3.2** (those stories decorate + corpus their own additions).
 - Burn-down math / `Remaining=0 → Completed` → **Story 2.3** (`BurnDown`/`RollUp`/`Reminder` remain banned in `src` by `P0_WorkItemSliceDoesNotIntroduceDeferredBurnDownRollUpOrReminderBehavior` — your changes touch none of these terms).
 - EventStore stream-append/replay wiring, the Dapr pub/sub envelope, `AddEventStoreDomainEvents(assembly)` host registration, Aspire topology → **Stories 4.5/4.6** (this story is pure Contracts+Tier-1 tests; no host, no Dapr, no containers).
-- Rejection-event stream sequencing/persistence (rejections still carry no `Sequence`) → still deferred (see `deferred-work.md`); do not "fix" it here.
+- Rejection-event stream sequencing/persistence (rejections still carry no `Sequence`) → still deferred (see `../../../deferred-work.md`); do not "fix" it here.
 
 [Source: epics.md#Scope reminder (lines 23-30); #FR Coverage Map; 2-1...md#Scope Boundary]
 
@@ -147,7 +147,7 @@ Net: registration is the *capability* AC #5 asks for; concrete-type serializatio
 3. **`P0_ScaffoldUsesSlnxAndCentralPackageManagement` (must stay green).** Forbids inline `Version=` on `PackageReference`. ProjectReferences carry no version, so this stays green. [Source: ScaffoldGovernanceTests.cs:77-101]
 4. **`P0_KernelProjectsStayInfrastructureFree` (must stay green).** String-matches kernel `.csproj` text for banned tokens; PolymorphicSerializations paths contain none. [Source: ScaffoldGovernanceTests.cs:118-152]
 5. **`P0_WorkItemServerDependsOnlyOnContracts` + `P0_WorkItemKernelRemainsPure` (unchanged, must stay green).** You add references only to `Contracts`, not `Server`; you read no clock/RNG/I/O. No change needed. [Source: ScaffoldGovernanceTests.cs:194-240]
-6. **`P0_WorkItemSliceDoesNotIntroduceDeferredBurnDownRollUpOrReminderBehavior` (must stay green).** Still bans `BurnDown`/`Burndown`/`RollUp`/`Reminder` in `src/**/*.cs` (comments included). Your changes introduce none of these terms — keep it that way (don't name a corpus file or doc note with a banned term inside `src`; corpus lives under `tests/`, never scanned). [Source: ScaffoldGovernanceTests.cs:166-192; works-scaffold-facts memory]
+6. **`P0_WorkItemSliceDoesNotIntroduceDeferredBurnDownRollUpOrReminderBehavior` (must stay green).** Still bans `BurnDown`/`Burndown`/`RollUp`/`Reminder` in `src/**/*.cs` (comments included). Your changes introduce none of these terms — keep it that way (don't name a corpus file or doc note with a banned term inside `src`; corpus lives under `../../../tests/`, never scanned). [Source: ScaffoldGovernanceTests.cs:166-192; works-scaffold-facts memory]
 
 ### PolymorphicSerializations mechanics (exact — copy this)
 
@@ -223,13 +223,13 @@ tests/Hexalith.Works.PropertyTests/bin/Release/net10.0/Hexalith.Works.PropertyTe
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 2.2: Record Raw-Act Events and Replay State] — story statement + AC #1–#5.
-- [Source: _bmad-output/planning-artifacts/epics.md#FR-7] — raw-act past-tense events; frozen 14-event catalog; the ordered stream *is* the history.
-- [Source: _bmad-output/planning-artifacts/epics.md#NFR-2; #NFR-8; #NFR-12] — payloads-only/EventStore-owns-envelope; raw-act audit model; additive no-`V2` serialization + golden corpus.
-- [Source: _bmad-output/planning-artifacts/epics.md#AR-4] — every event carries `(AggregateId, Sequence)`.
-- [Source: _bmad-output/planning-artifacts/architecture.md (lines 63, 193, 227, 340)] — PolymorphicSerializations for every event/command; System.Text.Json; additive tolerant evolution; start the golden corpus.
-- [Source: _bmad-output/planning-artifacts/architecture.md#RR-6 (line 118); (lines 64, 399)] — golden-payload corpus + round-trip contract test; back-compat unfalsifiable without it; register every new event/command, evolve additively.
-- [Source: _bmad-output/planning-artifacts/architecture.md (lines 44, 335, 549)] — Works returns payloads only; EventStore owns envelope metadata; raw-act event is the source of truth.
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 2.2: Record Raw-Act Events and Replay State] — story statement + AC #1–#5.
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#FR-7] — raw-act past-tense events; frozen 14-event catalog; the ordered stream *is* the history.
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#NFR-2; #NFR-8; #NFR-12] — payloads-only/EventStore-owns-envelope; raw-act audit model; additive no-`V2` serialization + golden corpus.
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#AR-4] — every event carries `(AggregateId, Sequence)`.
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md (lines 63, 193, 227, 340)] — PolymorphicSerializations for every event/command; System.Text.Json; additive tolerant evolution; start the golden corpus.
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#RR-6 (line 118); (lines 64, 399)] — golden-payload corpus + round-trip contract test; back-compat unfalsifiable without it; register every new event/command, evolve additively.
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md (lines 44, 335, 549)] — Works returns payloads only; EventStore owns envelope metadata; raw-act event is the source of truth.
 - [Source: Hexalith.PolymorphicSerializations/README.md §§1-2; src/libraries/.../PolymorphicSerializationAttribute.cs:15-16,42-43; Polymorphic.cs:13-16; PolymorphicHelper.cs:20-33; PolymorphicSerializationResolver.cs:28-52] — attribute + generator mechanics; empty `Polymorphic` base; `$type`; default options; resolver API.
 - [Source: Hexalith.PolymorphicSerializations/src/libraries/Hexalith.PolymorphicSerializations.CodeGenerators/SerializationMapperSourceGenerator.cs:110,145,200,273-329] — generated `{project}Serialization` class names + per-type `{Type}Mapper` + injected `: Polymorphic` partial.
 - [Source: Hexalith.PolymorphicSerializations/test/Hexalith.PolymorphicSerializations.Tests/Hexalith.PolymorphicSerializations.Tests.csproj:18; PolymorphicSerializationTests.cs] — analyzer-via-ProjectReference wiring; `$type` discriminator resolution test to mirror.
@@ -238,9 +238,9 @@ tests/Hexalith.Works.PropertyTests/bin/Release/net10.0/Hexalith.Works.PropertyTe
 - [Source: tests/Hexalith.Works.ArchitectureTests/FitnessTests/DependencyDirectionTests.cs:9-20,104-134; ScaffoldGovernanceTests.cs:118-192] — the dependency-direction guard to UPDATE + the guards to keep green.
 - [Source: src/Hexalith.Works.Contracts/Events/WorkItemCreated.cs; .../Commands/CreateWorkItem.cs; State/WorkItemState.cs; src/Hexalith.Works.Server/Aggregates/WorkItemAggregate.cs] — the records to decorate + the `Handle`/`Apply` raw-act/replay loop AC #1–#3 already satisfy.
 - [Source: tests/Hexalith.Works.IntegrationTests/WorkItemCreateContractFlowTests.cs; WorkItemLifecycleContractFlowTests.cs] — concrete round-trip + envelope-absence style to extend; the existing serialized full-lifecycle replay proof.
-- [Source: _bmad-output/implementation-artifacts/2-1-define-the-lifecycle-state-machine.md] — previous-story handler/state pattern, fitness-guard-update discipline, review expectations.
-- [Source: _bmad-output/implementation-artifacts/deferred-work.md] — rejection-event sequencing remains deferred; do not action here.
-- [Source: _bmad-output/implementation-artifacts/tests/test-summary.md] — 211-test baseline + sandbox build/test commands.
+- [Source: _bmad-output/initiative-works/tickets/epic-advance-work-through-a-trustworthy-lifecycle/tickets/story-define-the-lifecycle-state-machine-plan.md] — previous-story handler/state pattern, fitness-guard-update discipline, review expectations.
+- [Source: _bmad-output/initiative-works/deferred-work.md] — rejection-event sequencing remains deferred; do not action here.
+- [Source: _bmad-output/initiative-works/tests/test-summary.md] — 211-test baseline + sandbox build/test commands.
 
 ## Dev Agent Record
 

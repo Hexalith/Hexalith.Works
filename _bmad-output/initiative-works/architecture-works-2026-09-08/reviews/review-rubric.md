@@ -17,7 +17,7 @@ This review applied the full good-spine checklist from the BMad architecture rev
 
 The deterministic pass is clean:
 
-    uv run .agents/skills/bmad-architecture/scripts/lint_spine.py --workspace _bmad-output/planning-artifacts/architecture/architecture-works-2026-09-08
+    uv run .agents/skills/bmad-architecture/scripts/lint_spine.py --workspace _bmad-output/initiative-works/architecture-works-2026-09-08
 
 Result: ok=true, total_findings=0.
 

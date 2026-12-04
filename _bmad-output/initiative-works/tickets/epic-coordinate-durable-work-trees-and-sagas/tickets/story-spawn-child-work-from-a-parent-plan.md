@@ -163,7 +163,7 @@ so that a larger obligation can be broken into smaller replayable obligations wi
     databases, random generation, UI, LLM, routing, and cost-governance dependencies.
   - [x] Update `docs/work-tree-shape-guard.md` or add a short spawn doc noting that `SpawnChild` reuses the
     guard and supplies caller-fed facts; do not duplicate the guard rules in a divergent document.
-  - [x] Update `_bmad-output/implementation-artifacts/tests/test-summary.md` after implementation with final
+  - [x] Update `_bmad-output/initiative-works/tests/test-summary.md` after implementation with final
     test counts and commands.
   - [x] Preserve Hexalith dependency policy: use `ProjectReference` for `Hexalith.*` dependencies through
     root submodule path variables; do not add Hexalith package references and do not initialize nested
@@ -186,8 +186,8 @@ so that a larger obligation can be broken into smaller replayable obligations wi
 Story 3.2 owns the parent aggregate command/event for spawning child work, the replayable parent child
 reference, and the minimal child-completion await condition required when spawn asks the parent to
 suspend. It realizes FR-16 and the spawn part of FR-5/FR-13 while reusing the tree-shape guard from
-Story 3.1. [Source: _bmad-output/planning-artifacts/epics.md#Story 3.2: Spawn Child Work from a
-Parent; _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-16]
+Story 3.1. [Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 3.2: Spawn Child Work from a
+Parent; _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-16]
 
 **In scope:** `SpawnChild` command, `ChildSpawned` event, parent replay of child references, child
 creation facts equivalent to `CreateWorkItem` with `ParentWorkItemReference`, tree-guard reuse,
@@ -198,7 +198,7 @@ and contract tests.
 matching, `ResumeWorkItem` condition matching, reactor dispatch, Dapr reminders, cascade traversal,
 query-side authorization, "what's next" ordering, production UI/channel adapters, routing, LLM, cost
 governance, and AppHost runtime wiring. Stories 3.3-3.6 and Epic 4 own those behaviors. [Source:
-_bmad-output/planning-artifacts/epics.md#Story 3.3; #Story 3.4; #Story 3.5; #Story 3.6]
+_bmad-output/initiative-works/archive-v6/epics.md#Story 3.3; #Story 3.4; #Story 3.5; #Story 3.6]
 
 ### Current State (files this story modifies or verifies - read before editing)
 
@@ -236,12 +236,12 @@ _bmad-output/planning-artifacts/epics.md#Story 3.3; #Story 3.4; #Story 3.5; #Sto
 
 - **D1 - Child IDs are supplied at the edge.** `SpawnChild` must carry the child `WorkItemId`; the
   aggregate does not call `Guid`, ULID, Commons ID helpers, clocks, RNG, or I/O. [Source:
-  _bmad-output/planning-artifacts/architecture.md#Data Architecture; #Pattern Examples]
+  _bmad-output/initiative-works/architecture-works/architecture-works.md#Data Architecture; #Pattern Examples]
 - **D2 - Parent emits the replayable spawn fact; child creation remains a separate command-pipeline
   concern.** `ChildSpawned` is emitted on the parent and carries the facts needed to construct the child
   `CreateWorkItem` request. Do not synchronously mutate a child aggregate from inside the parent
-  aggregate. [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-16;
-  _bmad-output/planning-artifacts/architecture.md#Event-sourced on Hexalith.EventStore]
+  aggregate. [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-16;
+  _bmad-output/initiative-works/architecture-works/architecture-works.md#Event-sourced on Hexalith.EventStore]
 - **D3 - The tree guard is reused, not rewritten.** Spawn supplies child-edge facts to
   `WorkTreeAttachmentGuard.Validate`. `SpawnChild` must therefore carry the needed caller-fed facts:
   parent depth, parent ancestor chain, max-depth policy, and optional known child current-parent. Do not
@@ -249,28 +249,28 @@ _bmad-output/planning-artifacts/epics.md#Story 3.3; #Story 3.4; #Story 3.5; #Sto
   docs/work-tree-shape-guard.md#Rules]
 - **D4 - Await scope is intentionally narrow.** Add the child-completion await condition required by
   optional spawn suspension. Do not implement date/external conditions, resume matching, or reminders in
-  this story. [Source: _bmad-output/planning-artifacts/epics.md#Story 3.2; #Story 3.5]
+  this story. [Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 3.2; #Story 3.5]
 - **D5 - Parent references remain lightweight.** Parent state may remember child IDs for replay and future
   projections, but it must not embed child state or roll-up totals. [Source:
-  _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-5]
+  _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-5]
 
 ### Technical Requirements
 
 - Keep `Contracts`, `Server`, and `Projections` infrastructure-free and pure. No Dapr, EventStore runtime
   reads, HTTP, filesystem, clock/timer, generated IDs, UI, LLM, routing, or cost-governance dependency in
-  the kernel. [Source: _bmad-output/planning-artifacts/architecture.md#Architectural Boundaries]
+  the kernel. [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Architectural Boundaries]
 - Domain rejections must implement `IRejectionEvent`; `DomainResult` must never mix success and rejection
-  payloads. [Source: _bmad-output/planning-artifacts/architecture.md#Format Patterns]
+  payloads. [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Format Patterns]
 - Durable success events carry `(AggregateId, Sequence)` first. New rejection events carry enough
   diagnostic data for tests/future ProblemDetails mapping, but no EventStore envelope metadata. [Source:
-  _bmad-output/planning-artifacts/epics.md#AR-4; #NFR-2]
+  _bmad-output/initiative-works/archive-v6/epics.md#AR-4; #NFR-2]
 - Register every new public command/event/rejection payload with `Hexalith.PolymorphicSerializations` and
-  update catalog/serialization tests. [Source: _bmad-output/planning-artifacts/epics.md#NFR-12]
+  update catalog/serialization tests. [Source: _bmad-output/initiative-works/archive-v6/epics.md#NFR-12]
 - Additive serialization only: no field renames, no removals, no `V2` event types. Optional additions to
   existing records must have nullable/defaulted parameters so existing payloads remain deserializable.
-  [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#NFR-12]
+  [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#NFR-12]
 - Use xUnit v3 + Shouldly. Keep tier-1 tests pure and fast. [Source:
-  _bmad-output/planning-artifacts/architecture.md#Test-type taxonomy]
+  _bmad-output/initiative-works/architecture-works/architecture-works.md#Test-type taxonomy]
 - Use project references for Hexalith libraries through root submodules. Do not add `PackageReference` or
   `Directory.Packages.props` entries for `Hexalith.*` packages, and do not initialize nested submodules.
   [Source: AGENTS.md#Hexalith library references; AGENTS.md#Submodule rules]
@@ -322,14 +322,14 @@ _bmad-output/planning-artifacts/epics.md#Story 3.3; #Story 3.4; #Story 3.5; #Sto
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 3.2: Spawn Child Work from a Parent]
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-5]
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-13]
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-16]
-- [Source: _bmad-output/planning-artifacts/architecture.md#Data Architecture]
-- [Source: _bmad-output/planning-artifacts/architecture.md#Implementation Patterns & Consistency Rules]
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 3.2: Spawn Child Work from a Parent]
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-5]
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-13]
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-16]
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Data Architecture]
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Implementation Patterns & Consistency Rules]
 - [Source: docs/work-tree-shape-guard.md#Rules]
-- [Source: _bmad-output/implementation-artifacts/3-1-guard-tenant-safe-work-tree-shape.md#Previous Story Intelligence]
+- [Source: _bmad-output/initiative-works/tickets/epic-coordinate-durable-work-trees-and-sagas/tickets/story-guard-tenant-safe-work-tree-shape-plan.md#Previous Story Intelligence]
 - [Source: AGENTS.md#Hexalith library references]
 - [Source: AGENTS.md#Submodule rules]
 
@@ -376,14 +376,14 @@ GPT-5
 - Dev baseline finished at 375 green tests (UnitTests 296, IntegrationTests 52, ArchitectureTests 26,
   PropertyTests 1). A subsequent QA gap-filling pass added 11 unit tests (5 methods, two Theories) to
   `WorkItemSpawnChildTests.cs`, raising the suite to **386 green** (UnitTests 307, IntegrationTests 52,
-  ArchitectureTests 26, PropertyTests 1) — matching `tests/test-summary.md`. No production code changed in
+  ArchitectureTests 26, PropertyTests 1) — matching `../../../tests/test-summary.md`. No production code changed in
   that pass.
 
 ### File List
 
-- `_bmad-output/implementation-artifacts/3-2-spawn-child-work-from-a-parent.md`
-- `_bmad-output/implementation-artifacts/sprint-status.yaml`
-- `_bmad-output/implementation-artifacts/tests/test-summary.md`
+- `_bmad-output/initiative-works/tickets/epic-coordinate-durable-work-trees-and-sagas/tickets/story-spawn-child-work-from-a-parent-plan.md`
+- `_bmad-output/initiative-works/archive-v6/sprint-status.yaml`
+- `_bmad-output/initiative-works/tests/test-summary.md`
 - `docs/work-tree-shape-guard.md`
 - `src/Hexalith.Works.Contracts/Commands/SpawnChild.cs`
 - `src/Hexalith.Works.Contracts/Commands/SuspendWorkItem.cs`
@@ -403,7 +403,7 @@ GPT-5
 | Date | Version | Description | Author |
 |------|---------|-------------|--------|
 | 2026-06-16 | 0.1 | Implemented spawn-child contracts, aggregate handling, parent replay state, child-completion await condition, serialization/golden coverage, documentation, and validation artifacts. Status set to review. | GPT-5 Codex |
-| 2026-06-16 | 0.2 | Adversarial code review: re-verified all ACs and tasks against the implementation; build clean and 386/386 tests green. Corrected stale Dev Agent Record test counts (375→386, UnitTests 296→307) to match `tests/test-summary.md`. Added a doc comment to `SpawnChild` noting the `MaxDepth`/depth literals mirror `WorkTreeDepthPolicy.DefaultMaxDepth`. No CRITICAL/HIGH issues found. Status set to done. | Jérôme Piquot |
+| 2026-06-16 | 0.2 | Adversarial code review: re-verified all ACs and tasks against the implementation; build clean and 386/386 tests green. Corrected stale Dev Agent Record test counts (375→386, UnitTests 296→307) to match `../../../tests/test-summary.md`. Added a doc comment to `SpawnChild` noting the `MaxDepth`/depth literals mirror `WorkTreeDepthPolicy.DefaultMaxDepth`. No CRITICAL/HIGH issues found. Status set to done. | Jérôme Piquot |
 
 ## Senior Developer Review (AI)
 
@@ -427,7 +427,7 @@ convention (`ParentWorkItemReference`/`Obligation`).
 
 **Findings:**
 - MEDIUM (fixed) — Dev Agent Record test counts were stale (375/UnitTests 296) versus the verified
-  386/UnitTests 307; corrected to match `tests/test-summary.md`.
+  386/UnitTests 307; corrected to match `../../../tests/test-summary.md`.
 - MEDIUM (noted, no fix) — `Hexalith.FrontComposer` and `Hexalith.Parties` submodule pointers are
   modified in the working tree but are unrelated to story 3.2 and absent from the File List; left
   untouched (out of scope; donor-submodule drift).

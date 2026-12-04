@@ -11,6 +11,9 @@ session_goals: 'Wide-open exploration ("tout azimut") — domain model & work it
 selected_approach: 'ai-recommended'
 techniques_used: ['First Principles Thinking', 'Role Playing', 'What If Scenarios', 'Reverse Brainstorming']
 context_file: ''
+type: "brainstorming"
+title: "Brainstorming Session Results"
+created: "2026-06-14"
 ---
 
 # Brainstorming Session Results

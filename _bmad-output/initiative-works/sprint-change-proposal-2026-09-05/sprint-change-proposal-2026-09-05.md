@@ -6,6 +6,7 @@ approved: 2026-09-05
 trigger: "Sprint-planning readiness verdict CONCERNS: four conflicts between the Hexalith baseline, planning artifacts, runtime documentation, and FR-21 story coverage."
 mode: batch
 scope: major
+type: "sprint-change-proposal"
 ---
 
 # Sprint Change Proposal - Readiness Conflict Correction (2026-09-05)

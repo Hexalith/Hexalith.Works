@@ -1,6 +1,6 @@
 # Review — Reality/Technology Verification Lens (architecture-gate)
 
-- **Target:** `_bmad-output/planning-artifacts/architecture.md` (updated 2026-09-06, AD-01…AD-25 register + edited prose)
+- **Target:** `_bmad-output/initiative-works/architecture-works/architecture-works.md` (updated 2026-09-06, AD-01…AD-25 register + edited prose)
 - **Lens:** technology/reality verification — every committed claim checked against local checkouts, live code, and the web
 - **Reviewer:** reality-update verification subagent
 - **Date:** 2026-09-06

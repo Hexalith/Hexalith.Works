@@ -136,7 +136,7 @@ so that parent-child coordination cannot create loops, duplicate parents, or cro
     uncapped breadth.
   - [x] Mention explicitly that Story 3.1 does not implement `ChildSpawned`, roll-up, await-conditions,
     cascade traversal, projections, or reactor/runtime behavior.
-  - [x] Update `_bmad-output/implementation-artifacts/tests/test-summary.md` after implementation and keep
+  - [x] Update `_bmad-output/initiative-works/tests/test-summary.md` after implementation and keep
     final suite counts in sync with this story's Dev Agent Record.
 
 - [x] **Task 10 - Build and verify the slice (AC: #1-#5)**
@@ -157,8 +157,8 @@ Story 3.1 starts Epic 3 by making Work Tree attachments safe. It owns the reusab
 single-parent, acyclic, single-tenant, max-depth-bounded tree shape, plus tests and documentation for
 that guard. It closes the shape-guard part of FR-5/FR-13 and creates the invariant that later spawn,
 roll-up, await, and cascade stories must use. [Source:
-_bmad-output/planning-artifacts/epics.md#Story 3.1: Guard Tenant-Safe Work Tree Shape;
-_bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-5; #FR-13]
+_bmad-output/initiative-works/archive-v6/epics.md#Story 3.1: Guard Tenant-Safe Work Tree Shape;
+_bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-5; #FR-13]
 
 **In scope:** parent-reference validation, reusable pure tree-shape guard, same-tenant enforcement,
 cycle and second-parent rejection from supplied facts, max-depth default/policy seam, uncapped breadth,
@@ -168,7 +168,7 @@ serialization/contract coverage for any new public payloads, and tests.
 parent, recursive roll-up, heterogeneous unit subtotals, projection handlers, await-condition storage,
 suspend/resume correlation matching, cascade traversal, reactor dispatch/checkpoints, Dapr reminders,
 query-side authorization, production UI/channel adapters, and AppHost runtime wiring. Those are Stories
-3.2-3.6 and Epic 4. [Source: _bmad-output/planning-artifacts/epics.md#Story 3.2; #Story 3.3; #Story 3.5;
+3.2-3.6 and Epic 4. [Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 3.2; #Story 3.3; #Story 3.5;
 #Story 3.6]
 
 ### Current State (files this story modifies or verifies - read before editing)
@@ -204,33 +204,33 @@ query-side authorization, production UI/channel adapters, and AppHost runtime wi
 - **D1 - Guard decisions are pure and caller-fed.** The aggregate/guard must not load a tree, query a
   projection, or read EventStore at decision time. Later application code can supply ancestry facts, but
   this story's domain rule must remain deterministic and unit-testable. [Source:
-  _bmad-output/planning-artifacts/architecture.md#Process Patterns]
+  _bmad-output/initiative-works/architecture-works/architecture-works.md#Process Patterns]
 - **D2 - Parent links are references, not embedded graphs.** A child stores at most one
   `ParentWorkItemReference`; the parent is not embedded and no descendant list is required for this
-  story. [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-5]
+  story. [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-5]
 - **D3 - Tenant equality is a fail-closed invariant.** Cross-tenant parent/child links are rejected so
   roll-up and cascade traversal cannot leak across tenants later. Tenant id casing should normalize
-  through `TenantId`. [Source: _bmad-output/planning-artifacts/epics.md#NFR-1; #Story 3.1]
+  through `TenantId`. [Source: _bmad-output/initiative-works/archive-v6/epics.md#NFR-1; #Story 3.1]
 - **D4 - Max depth default is 32; breadth is uncapped.** The guard rejects over-depth trees but must not
   cap the number of children a parent may have. [Source:
-  _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-13]
+  _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-13]
 - **D5 - This is not the roll-up implementation.** Do not add `RollUpView`, projection actors, per-child
   sequence LWW accounting, SignalR notifications, or property tests for roll-up convergence here. Story
-  3.3 owns that. [Source: _bmad-output/planning-artifacts/epics.md#Story 3.3]
+  3.3 owns that. [Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 3.3]
 
 ### Technical Requirements
 
 - Keep `Contracts`, `Server`, and `Projections` infrastructure-free and pure. No Dapr, EventStore runtime
   reads, HTTP, filesystem, clock/timer, generated IDs, UI, LLM, routing, or cost-governance dependency in
-  the kernel. [Source: _bmad-output/planning-artifacts/architecture.md#Architectural Boundaries]
+  the kernel. [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Architectural Boundaries]
 - Domain rejections must implement `IRejectionEvent`; `DomainResult` must never mix success and rejection
-  payloads. [Source: _bmad-output/planning-artifacts/architecture.md#Format Patterns]
+  payloads. [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Format Patterns]
 - Durable success events carry `(AggregateId, Sequence)` first. New rejection events should carry enough
   diagnostic metadata for tests and future ProblemDetails mapping, but no EventStore envelope metadata.
-  [Source: _bmad-output/planning-artifacts/epics.md#AR-4; #NFR-2]
+  [Source: _bmad-output/initiative-works/archive-v6/epics.md#AR-4; #NFR-2]
 - Additive serialization only: no field renames, no removals, no `V2` event types. Register new public
   payloads through `Hexalith.PolymorphicSerializations` and update catalog/golden tests as needed. [Source:
-  _bmad-output/planning-artifacts/epics.md#NFR-12]
+  _bmad-output/initiative-works/archive-v6/epics.md#NFR-12]
 - Use project references for Hexalith libraries through root submodules. Do not add `PackageReference` or
   `Directory.Packages.props` entries for `Hexalith.*` packages, and do not initialize nested submodules.
   [Source: AGENTS.md#Hexalith library references; AGENTS.md#Submodule rules]
@@ -254,7 +254,7 @@ query-side authorization, production UI/channel adapters, and AppHost runtime wi
 ### Previous Story Intelligence
 
 - Story 2.5 finished with **332** green tests: UnitTests 260, IntegrationTests 45, ArchitectureTests 26,
-  PropertyTests 1. Keep `_bmad-output/implementation-artifacts/tests/test-summary.md` and this story's
+  PropertyTests 1. Keep `_bmad-output/initiative-works/tests/test-summary.md` and this story's
   Dev Agent Record counts in sync after implementation.
 - Story 2.5 added no production lifecycle behavior; it reinforced terminal semantics and purity tests.
   Story 3.1 should continue the pattern of focused domain changes with targeted tests instead of broad
@@ -285,7 +285,7 @@ query-side authorization, production UI/channel adapters, and AppHost runtime wi
 No production UI ships in v1. UX artifacts still matter for data shape: future Roll-Up and Work Tree
 surfaces must rely on tenant-safe tree edges and must never sum across invalid cross-tenant traversal.
 Story 3.1 only supplies the domain guard that makes those later read models safe; it does not ship any UI
-or read-model surface. [Source: _bmad-output/planning-artifacts/ux-designs/ux-works-2026-06-14/reconcile-prd.md]
+or read-model surface. [Source: _bmad-output/initiative-works/ux-works-2026-06-14/reconcile-prd.md]
 
 ### Latest Technical Specifics
 
@@ -308,18 +308,18 @@ introduce new libraries.
 
 ### References
 
-- [Source: _bmad-output/planning-artifacts/epics.md#Story 3.1: Guard Tenant-Safe Work Tree Shape] - story
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#Story 3.1: Guard Tenant-Safe Work Tree Shape] - story
   statement and acceptance criteria.
-- [Source: _bmad-output/planning-artifacts/epics.md#Epic 3: Work Tree Roll-Up and Durable Await] - cross-story
+- [Source: _bmad-output/initiative-works/archive-v6/epics.md#Epic 3: Work Tree Roll-Up and Durable Await] - cross-story
   context for spawn, roll-up, await, and cascade.
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-5] - parent references,
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-5] - parent references,
   children by ID, and await-condition context.
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#FR-13] - single-parent,
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#FR-13] - single-parent,
   acyclic, single-tenant, max-depth 32, breadth uncapped.
-- [Source: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md#NFR-1] - tenant isolation
+- [Source: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md#NFR-1] - tenant isolation
   mandatory at every layer.
-- [Source: _bmad-output/planning-artifacts/architecture.md#D2] - tenant equality asserted at every roll-up hop.
-- [Source: _bmad-output/planning-artifacts/architecture.md#Implementation Patterns & Consistency Rules] -
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#D2] - tenant equality asserted at every roll-up hop.
+- [Source: _bmad-output/initiative-works/architecture-works/architecture-works.md#Implementation Patterns & Consistency Rules] -
   naming, purity, serialization, and dependency rules.
 - [Source: src/Hexalith.Works.Contracts/Commands/CreateWorkItem.cs] - existing optional parent reference.
 - [Source: src/Hexalith.Works.Contracts/ValueObjects/ParentWorkItemReference.cs] - parent reference value object.
@@ -380,9 +380,9 @@ GPT-5 Codex
 
 ### File List
 
-- `_bmad-output/implementation-artifacts/3-1-guard-tenant-safe-work-tree-shape.md`
-- `_bmad-output/implementation-artifacts/sprint-status.yaml`
-- `_bmad-output/implementation-artifacts/tests/test-summary.md`
+- `_bmad-output/initiative-works/tickets/epic-coordinate-durable-work-trees-and-sagas/tickets/story-guard-tenant-safe-work-tree-shape-plan.md`
+- `_bmad-output/initiative-works/archive-v6/sprint-status.yaml`
+- `_bmad-output/initiative-works/tests/test-summary.md`
 - `docs/work-tree-shape-guard.md`
 - `src/Hexalith.Works.Contracts/Events/Rejections/WorkItemCannotReferenceSecondParent.cs`
 - `src/Hexalith.Works.Contracts/Events/Rejections/WorkItemTreeCycleRejected.cs`
