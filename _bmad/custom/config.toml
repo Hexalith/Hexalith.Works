@@ -5,3 +5,6 @@
 #
 # [agents.bmad-agent-pm]
 # description = "Prefers short, bulleted PRDs over narrative drafts."
+
+[modules.core-tools]
+design_system = "{project-root}/_bmad-output/initiative-works/ux-works-2026-06-14/DESIGN.md"
