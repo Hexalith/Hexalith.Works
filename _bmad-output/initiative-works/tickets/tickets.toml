@@ -1,0 +1,33 @@
+[[epic]]
+id = 1
+slug = "epic-create-and-integrate-a-tenant-safe-work-kernel"
+title = "Create and Integrate a Tenant-Safe Work Kernel"
+covers = ["R1", "R2", "R21", "R22", "R23"]
+
+[[epic]]
+id = 2
+slug = "epic-advance-work-through-a-trustworthy-lifecycle"
+title = "Advance Work Through a Trustworthy Lifecycle"
+covers = ["R3", "R4", "R6", "R7", "R8", "R9", "R10"]
+after = [{ epic = 1, needs = "Tenant-safe kernel commands, events, and boundary contracts" }]
+
+[[epic]]
+id = 3
+slug = "epic-coordinate-durable-work-trees-and-sagas"
+title = "Coordinate Durable Work Trees and Sagas"
+covers = ["R5", "R10", "R11", "R12", "R13", "R14", "R15", "R16", "R26"]
+after = [{ epic = 2, needs = "Lifecycle state and durable acts for suspension and cascade" }]
+
+[[epic]]
+id = 4
+slug = "epic-assign-discover-and-operate-work-reliably"
+title = "Assign, Discover, and Operate Work Reliably"
+covers = ["R17", "R18", "R19", "R20", "R24", "R25"]
+after = [{ epic = 1, needs = "Tenant-safe kernel" }, { epic = 2, needs = "Lifecycle facts" }, { epic = 3, needs = "Durable tree and Saga capabilities" }]
+
+[[epic]]
+id = 5
+slug = "epic-stabilize-the-work-item-contract-and-planning-record"
+title = "Stabilize the Work Item Contract and Planning Record"
+covers = ["R2", "R6", "R7", "R8", "R9"]
+after = [{ epic = 1, needs = "Delivered kernel baseline" }, { epic = 2, needs = "Delivered lifecycle baseline" }]

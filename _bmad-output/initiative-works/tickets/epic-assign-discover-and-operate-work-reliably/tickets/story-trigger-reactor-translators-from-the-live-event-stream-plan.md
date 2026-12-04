@@ -1,4 +1,8 @@
 ---
+ticket: 7
+status: done
+type: feature
+baseline_revision: 9526c318d02561fc3615b13f3d0e87f84d3db7d1
 baseline_commit: 9526c31
 ---
 
@@ -362,3 +366,30 @@ GPT-5 Codex
 - Created via the create-story workflow with four parallel deep-analysis passes (sprint-change proposal, architecture.md, live codebase incl. the EventStore SDK subscription seam, previous-story/test intelligence); all Dev Notes claims carry file:line citations verified on 2026-07-22 at baseline `9526c31`.
 - Highest implementation risks, in order: (1) the tenant-composed topic-name trap and (2) the non-Web payload-decode trap — both make a naive SDK-seam wiring silently dead; Task 2 sequences the proofs before the build-out. (3) The Tier-3 gateway-timeout blocker predates this story and may persist at the current submodule; Task 1/Task 7 re-baseline it and record honestly rather than gating the story on infrastructure outside this repo's control.
 - The EventStore submodule has moved (`c6b72caa` observed) since the correct-course recorded the blocker at `fbc78e58` — Task 1 re-verifies every submodule-dependent claim before code changes.
+
+## Original epic acceptance criteria
+
+**Given** the historical Works host runs under the Aspire topology
+**When** a parent Work Item reaches `Cancelled` or `Expired`
+**Then** an at-least-once event-consumption path invokes the cascade dispatcher and active descendants receive idempotent terminal commands discovered from a re-readable projection
+**And** already-terminal descendants are identified from the persisted Roll-Up read model, not hardcoded as active.
+
+**Given** a parent is suspended on a `ChildCompleted` Await-Condition
+**When** the child completes in the running topology
+**Then** a `WorkItemCompleted` consumer feeds the unchanged `ChildCompletionResumeTranslator` from a re-readable awaiting-parents source and the parent resumes through an idempotent `ResumeWorkItem` submission
+**And** every decision still round-trips through aggregate `Handle`.
+
+**Given** the host crashes mid-cascade
+**When** it restarts
+**Then** a startup recovery pass discovers incomplete cascade checkpoints from a durable index and drives checkpoint replay
+**And** the cascade converges without duplicate terminal effects.
+
+**Given** the new consumption path is inspected
+**When** fitness and governance tests run
+**Then** the kernel and Reactor projects remain free of any new dependency
+**And** the host contains no shadow-kernel conditional a pure `Handle` could not have produced.
+
+**Given** hosting ownership moves to Hexalith.Platform
+**When** Story 4.9 migrates the live path
+**Then** this story's completed cascade, resume, and restart behaviors remain required parity evidence
+**And** the Works-owned host is not removed until the replacement lane passes.

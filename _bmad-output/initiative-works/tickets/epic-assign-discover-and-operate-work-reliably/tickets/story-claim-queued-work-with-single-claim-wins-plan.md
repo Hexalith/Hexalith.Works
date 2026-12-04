@@ -1,4 +1,8 @@
 ---
+ticket: 3
+status: done
+type: feature
+baseline_revision: 2dd46d069bf16a4bd1c3b0e97cdcd0ae218b7b8c
 baseline_commit: 2dd46d0
 ---
 
@@ -551,3 +555,30 @@ guard + boundary-record note). Every `[x]` task verified done.
 
 No Critical or High findings. DC1 (`WorkItemTransitionRejected`, no new `ClaimRejected`/`ConcurrencyRejected`)
 and DC3/DC4 (no production change, claim unconditional, `AuthorityLevel` carried-not-enforced) all hold.
+
+## Original epic acceptance criteria
+
+**Given** a Work Item is `Queued`
+**When** an executor claims it with an `ExecutorBinding`
+**Then** `WorkItemClaimed` is emitted
+**And** the item transitions to `InProgress` bound to the claimant.
+
+**Given** two executors race after EventStore has rehydrated the same persisted `Queued` state
+**When** their candidate updates contend on EventStore's Dapr state-store ETag
+**Then** exactly one atomic save succeeds and EventStore retries the conflict from freshly rehydrated state
+**And** the normal retry path produces the existing `WorkItemTransitionRejected(InProgress, "Claim")`, while retry exhaustion surfaces an infrastructure `ConcurrencyConflict` without loser append, publication, or dead-letter side effects.
+
+**Given** a Work Item is not `Queued`
+**When** an executor attempts to claim it
+**Then** the command is rejected as not claimable
+**And** no binding or status change occurs.
+
+**Given** claim eligibility filtering is deferred to Theme 4
+**When** delivered-version claim behavior is inspected
+**Then** any executor in the tenant may claim a queued item
+**And** no routing score, eligibility engine, escalation ladder, or AI decision record is implemented.
+
+**Given** claim behavior is tested
+**When** deterministic concurrency tests run
+**Then** they exercise the EventStore actor and persister conflict injector and prove save, retry, re-handle, publication, and retry-exhaustion behavior without timing-dependent thread races
+**And** no Works command exposes an expected-version or ETag field.

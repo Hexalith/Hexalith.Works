@@ -1,4 +1,8 @@
 ---
+ticket: 6
+status: done
+type: feature
+baseline_revision: d5cf5c7b3e7e43388bfa60081ba2cfcbd134f99d
 baseline_commit: d5cf5c7
 ---
 
@@ -337,3 +341,40 @@ GPT-5 Codex
 #### Decision
 
 The build is clean and every test lane is green at exactly the claimed counts. All nine tasks are genuinely complete and all six ACs are implemented (with the live Tier-3 auto-discovery limitation honestly documented and the decision logic proven deterministically). No Critical/High/Medium issue exists, and the only Low observation is an already-accepted, well-documented scope decision; making speculative edits to a clean 0/0 build with green tests would risk regression without fixing a confirmed defect. **No code changes applied. Approved.**
+
+## Original epic acceptance criteria
+
+**Given** a date-based Await-Condition exists
+**When** the Dapr actor reminder fires
+**Then** the adapter issues a `ResumeWorkItem` command with the deterministic Await-Condition key
+**And** the aggregate remains clock-free.
+
+**Given** a date-based reminder is registered more than once for the same Work Item and Await-Condition
+**When** reminder registration is retried
+**Then** the reminder name is deterministic
+**And** duplicate registration does not produce duplicate accepted resume events.
+
+**Given** the historical AppHost restarts while date-based resumes are pending
+**When** recovery runs
+**Then** reminder reconciliation re-scans pending `DateReached` Await-Conditions
+**And** firings lost before recording are reissued as idempotent resume commands.
+
+**Given** Story 3.6 provides pure cascade command intents and idempotent target commands
+**When** the Reactor runtime dispatches cascade commands
+**Then** Story 4.6 owns at-least-once dispatch, checkpoint persistence, checkpoint replay, and historical AppHost restart proof
+**And** checkpoint state is persisted after each target command attempt or at a documented safe boundary.
+
+**Given** the Reactor restarts during cascade processing
+**When** checkpoint replay resumes under Aspire
+**Then** outstanding descendants still requiring termination are discovered from a re-readable projection, already-terminal descendants are not terminated again, and a mid-cascade restart converges
+**And** no clock, Dapr, or infrastructure dependency is added to the kernel.
+
+**Given** Reactor translation is tested
+**When** parent terminal events or child-completion events are processed
+**Then** the Reactor emits only mechanical command intents
+**And** all domain decisions still round-trip through aggregate `Handle`.
+
+**Given** current planning relocates hosting to Hexalith.Platform
+**When** this story's completed evidence is used
+**Then** its recovery guarantees remain historical requirements
+**And** Story 4.9 must reproduce equivalent or stronger proof before retiring the Works-owned runtime topology.

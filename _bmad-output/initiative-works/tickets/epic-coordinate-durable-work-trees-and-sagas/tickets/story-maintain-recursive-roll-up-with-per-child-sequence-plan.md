@@ -1,4 +1,8 @@
 ---
+ticket: 3
+status: done
+type: feature
+baseline_revision: eaeaf2e2604573aaf36c94cbd32da69f9971e300
 baseline_commit: eaeaf2e
 ---
 
@@ -418,3 +422,35 @@ Approved after auto-fix. No critical issues remain.
 - `DOTNET_CLI_HOME=/tmp tests/Hexalith.Works.IntegrationTests/bin/Release/net10.0/Hexalith.Works.IntegrationTests` — 52/52 passed.
 - `DOTNET_CLI_HOME=/tmp tests/Hexalith.Works.ArchitectureTests/bin/Release/net10.0/Hexalith.Works.ArchitectureTests` — 26/26 passed.
 - `DOTNET_CLI_HOME=/tmp tests/Hexalith.Works.PropertyTests/bin/Release/net10.0/Hexalith.Works.PropertyTests` — 1/1 passed; FsCheck executed 100 generated cases.
+
+## Original epic acceptance criteria
+
+**Given** a Work Tree has parent and child Work Items
+**When** child progress, re-estimate, completion, or terminal events are projected
+**Then** the parent exposes own Remaining and subtree rolled Remaining
+**And** rolled Remaining equals own Remaining plus the recursive rolled Remaining of direct children.
+
+**Given** child events are delivered more than once
+**When** the Roll-Up projection processes duplicates
+**Then** the projection does not double-count child contribution
+**And** the projected value converges to the same result as a single delivery.
+
+**Given** child events arrive out of order
+**When** the Roll-Up projection compares child event sequences
+**Then** stale or lower-sequence contributions are ignored
+**And** the latest per-child contribution wins.
+
+**Given** a child Work Item becomes terminal through completion, cancellation, rejection, or expiry
+**When** the Roll-Up projection processes the terminal child event
+**Then** that child contributes zero Remaining to its ancestors
+**And** replaying the terminal event does not double-subtract the contribution.
+
+**Given** Roll-Up state is exposed to consumers
+**When** read-model contracts are inspected
+**Then** own Remaining and rolled Remaining use distinct fields or types
+**And** no consumer can confuse eventual rolled Remaining with aggregate-authoritative own Remaining.
+
+**Given** Roll-Up correctness is tested
+**When** property-style tests permute and duplicate child events
+**Then** all permutations converge to the same projection result
+**And** tenant equality is asserted at every traversal hop.

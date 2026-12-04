@@ -1,14 +1,16 @@
 ---
-title: 'Publish EventStore Projection Delivery and Rebuild Fence'
-type: 'feature'
+ticket: 10
+status: done
+type: feature
+baseline_revision: 78e6b253da23926fa401e413de0dad8e19788c3c
+title: Publish EventStore Projection Delivery and Rebuild Fence
 created: '2026-09-23'
-status: 'done'
-baseline_commit: '78e6b253da23926fa401e413de0dad8e19788c3c'
-route: 'dispatch'
+baseline_commit: 78e6b253da23926fa401e413de0dad8e19788c3c
+route: dispatch
 review_loop_iteration: 0
 context:
-  - '_bmad-output/implementation-artifacts/epic-4-context.md'
-  - '_bmad-output/planning-artifacts/architecture.md'
+- _bmad-output/implementation-artifacts/epic-4-context.md
+- _bmad-output/planning-artifacts/architecture.md
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">
@@ -120,3 +122,7 @@ All **14/14 version `3.108.1` packages** were downloaded from NuGet's public fla
 - `python3 scripts/pack-release-packages.py /tmp/hexalith-eventstore-ci-packages 0.0.0-ci-test`, `python3 scripts/validate-nuget-packages.py /tmp/hexalith-eventstore-ci-packages`, and `python3 scripts/validate-consumer-package-references.py /tmp/hexalith-eventstore-ci-packages` — synthetic local package inventory and isolated consumers pass.
 - Download the 14 `3.108.1` archives from `https://api.nuget.org/v3-flatcontainer/{lowercase-id}/3.108.1/{lowercase-id}.3.108.1.nupkg` into `/tmp/eventstore-public-packages-3.108.1` using the canonical manifest ID in each filename; `python3 scripts/validate-nuget-packages.py /tmp/eventstore-public-packages-3.108.1` — 14/14 public packages pass.
 - `EVENTSTORE_PACKAGE_CONTRACT_DIR=/tmp/eventstore-public-packages-3.108.1 tests/Hexalith.EventStore.Contracts.Tests/bin/Release/net10.0/Hexalith.EventStore.Contracts.Tests -method '*PackagedProjectionApisCompileAndRunWithoutProjectReferences'` — 1/1 passes against the named public packages, including 13 library and one CLI isolated consumers; log SHA-256 `c28cc2ac186ef34390396ca8b6a9a4369a10063bfa92585e881d2e1c714ed2a7`.
+
+## Original epic acceptance criteria
+
+Given concurrent delivery through capture and Commit, when a rebuild promotes, then readers select one committed generation and catch-up converges. Given a crash, conflict, or 10,000-item capture/stage, when recovery runs, then no acknowledged envelope is lost and the published contract tests pass.

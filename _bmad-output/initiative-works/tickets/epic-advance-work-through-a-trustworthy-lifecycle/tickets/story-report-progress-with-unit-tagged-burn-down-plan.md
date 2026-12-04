@@ -1,4 +1,8 @@
 ---
+ticket: 3
+status: done
+type: feature
+baseline_revision: ccf73c51c49dffbf781d4ac5b1920f6cbc7198d9
 baseline_commit: ccf73c51c49dffbf781d4ac5b1920f6cbc7198d9
 ---
 
@@ -274,3 +278,30 @@ is a slight misnomer, but Task 2 explicitly permitted retaining the name for com
 its value on progress. The lifecycle doc lists `ReportProgress` in the command/event overview while its
 dedicated "Progress act" section correctly states it is not a lifecycle reclassification act — internally
 consistent.
+
+## Original epic acceptance criteria
+
+**Given** a Work Item has an Effort `Meter(Unit, Estimated, Done)`
+**When** state is inspected after replay
+**Then** Remaining is derived as `Estimated - Done`
+**And** Remaining is never represented below zero.
+
+**Given** an executor reports a positive Done delta in the Work Item's Unit
+**When** `ReportProgress` is handled for an estimated Work Item
+**Then** `ProgressReported` is emitted
+**And** replaying the event increases Done and decreases Remaining by the reported delta, clamped at zero.
+
+**Given** progress causes Remaining to reach zero
+**When** the event sequence is replayed
+**Then** the Work Item transitions synchronously to `Completed`
+**And** `WorkItemCompleted` is emitted as part of the accepted completion path.
+
+**Given** a Work Item has no Estimated effort
+**When** progress is reported
+**Then** the item does not complete through the Remaining-equals-zero path
+**And** completion requires an explicit complete act.
+
+**Given** progress uses a negative delta or a Unit different from the Work Item's established Unit
+**When** `ReportProgress` is handled
+**Then** the command is rejected as a domain rejection
+**And** replayed state is unchanged.

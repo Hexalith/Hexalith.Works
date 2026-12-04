@@ -1,4 +1,8 @@
 ---
+ticket: 4
+status: done
+type: feature
+baseline_revision: 5c95d1e5c963b1391897bf925de40c5421637b2c
 baseline_commit: 5c95d1e
 ---
 
@@ -461,3 +465,33 @@ retain-last-valid + degraded + metadata-only diagnostic, idempotent/order-tolera
   via three independent full-subtree traversals per `Get`/`Snapshot` (O(N·subtree)). Acceptable at the
   current bounded-tree, in-memory scale and consistent with the explicitly deferred runtime/perf scope;
   memoization would add regression risk for no present benefit.
+
+## Original epic acceptance criteria
+
+**Given** a Work Tree contains only one Unit
+**When** Roll-Up is projected
+**Then** the subtree exposes a single rolled subtotal for that Unit.
+
+**Given** a Work Tree contains multiple Units
+**When** Roll-Up is projected
+**Then** the subtree exposes one rolled subtotal per Unit
+**And** no implicit conversion or summation across Units occurs.
+
+**Given** a child changes effort through progress or re-estimate
+**When** the child Unit matches its established Unit
+**Then** the matching per-Unit subtotal updates incrementally.
+
+**Given** a progress or re-estimate command carries a Unit incompatible with the child's established Unit
+**When** the command is handled
+**Then** the command is rejected before event emission
+**And** no Roll-Up projection update is produced from that invalid act.
+
+**Given** replay or delivery exposes an already-persisted child event whose Unit violates the child's established Unit contract
+**When** the Roll-Up projection processes the event
+**Then** the projection fails closed by refusing the incompatible contribution, retaining the last valid projected value or marking that Work Item projection degraded
+**And** logs include only tenant, Work Item, event type, and sequence metadata, never payload values, and no mixed-unit Roll-Up view is published as fresh.
+
+**Given** future UI surfaces need Burn-Down and Roll-Up data
+**When** `RollUpView` or an equivalent read model is inspected
+**Then** it exposes labeled per-Unit subtotals
+**And** it does not expose a coerced all-unit total.

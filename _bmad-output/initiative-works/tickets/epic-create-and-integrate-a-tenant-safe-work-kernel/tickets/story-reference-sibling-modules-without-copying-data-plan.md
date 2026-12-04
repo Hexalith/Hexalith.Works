@@ -1,4 +1,8 @@
 ---
+ticket: 3
+status: done
+type: feature
+baseline_revision: 5f3e497d17e7a41b6988fb697e7ff1ceceaa664f
 baseline_commit: 5f3e497d17e7a41b6988fb697e7ff1ceceaa664f
 ---
 
@@ -248,3 +252,30 @@ _All 11 patches applied and verified 2026-06-16: Release build 0 warnings / 0 er
 - Blind Hunter "High": `PartyId` canonicalization corrupts/​double-prefixes the value — **false positive** (Blind layer had no project access; `AggregateIdentity.AggregateId` is case-preserving and returns the bare id, so the value round-trips; identical to existing `WorkItemId`).
 - Vacuous/fragile `ShouldNotContain("Guid"/"metadata"/...)` negatives — harmless belt-and-suspenders; the structural shape of `WorkItemCreated` is the real guarantee.
 - PackageReference guard lacks a positive `ProjectReference` assertion — already covered by the existing allowlist direction test.
+
+## Original epic acceptance criteria
+
+**Given** the Works contracts define references to sibling concepts
+**When** Work Item commands, events, state, and read-model contracts are inspected
+**Then** Parties use `PartyId`, Conversations use a correlation/reference ID, Tenants use `TenantId`, and Work IDs arrive from the edge
+**And** no aggregate handler generates an identifier.
+
+**Given** a Work Item is created with Party, Conversation, Tenant, and parent/work references
+**When** its event payloads and replayed state are inspected
+**Then** they contain only stable reference IDs and coordination facts
+**And** they contain no Party display/contact data, tenant profiles, Conversation messages, EventStore envelopes, or ID-generation details.
+
+**Given** no Conversation correlation ID is supplied
+**When** a Work Item is created or replayed
+**Then** the Work Item remains valid
+**And** Works creates no comment or Conversation storage.
+
+**Given** a future adapter or projection needs sibling-owned details
+**When** the domain contract is inspected
+**Then** it exposes only references resolvable on demand outside the aggregate
+**And** Contracts requires no sibling client, server, infrastructure, or implementation dependency.
+
+**Given** tenant isolation is mandatory
+**When** commands, events, keys, and log scopes are derived for a Work Item
+**Then** the tenant reference participates in coordination identity and same-tenant validation
+**And** tests prove cross-tenant work references cannot be accepted as same-tenant data.

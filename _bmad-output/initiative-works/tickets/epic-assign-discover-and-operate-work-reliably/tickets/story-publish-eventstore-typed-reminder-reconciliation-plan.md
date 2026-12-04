@@ -1,15 +1,17 @@
 ---
-title: 'Publish EventStore Typed Reminder Reconciliation'
-type: 'feature'
+ticket: 11
+status: done
+type: feature
+baseline_revision: 613a96c1b200fc71491fe8ad2c1a7b80990b9dc7
+title: Publish EventStore Typed Reminder Reconciliation
 created: '2026-09-29'
-status: 'done'
-baseline_commit: '613a96c1b200fc71491fe8ad2c1a7b80990b9dc7'
-eventstore_baseline_commit: 'f378afdb7cdeec85144fffc20dd9a13a9775bf85'
-route: 'dispatch'
+baseline_commit: 613a96c1b200fc71491fe8ad2c1a7b80990b9dc7
+eventstore_baseline_commit: f378afdb7cdeec85144fffc20dd9a13a9775bf85
+route: dispatch
 review_loop_iteration: 0
 context:
-  - '_bmad-output/implementation-artifacts/epic-4-context.md'
-  - '_bmad-output/planning-artifacts/architecture.md'
+- _bmad-output/implementation-artifacts/epic-4-context.md
+- _bmad-output/planning-artifacts/architecture.md
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">
@@ -3010,3 +3012,7 @@ Delta review C30 (2026-10-10) is a fresh-context review of the C28 record and sy
 - `low` — C30-AA2: The fix edits this spec's record, and the resolution names the patch-identical twins.
 - `false` — C30-AA11: Both records state the same terminal-row rule.
 - `false` — C30-AA13: The `done`/`review` pair is the bmad-build handoff, and this review's status step sets both.
+
+## Original epic acceptance criteria
+
+Given duplicate, stale, lost, or restarted reminder delivery, when the SDK reconciles, then one logical effect or audited no-op remains and pending intents stay discoverable.

@@ -1,4 +1,8 @@
 ---
+ticket: 1
+status: done
+type: feature
+baseline_revision: 6ea70b7ae8c4abcd67b73607b118eb2f08043125
 baseline_commit: 6ea70b7ae8c4abcd67b73607b118eb2f08043125
 ---
 
@@ -398,3 +402,40 @@ story.
   It is correct in every accept cell and serves as in-table documentation, so it is left as-is to avoid
   churning a green, exhaustively-tested kernel; flagged so a future refactor can decide whether the
   table or the event should be the single authority for the target status.
+
+## Original epic acceptance criteria
+
+**Given** a Work Item in Status `Created`
+**When** the executor assigns it or queues it
+**Then** the transition to `Assigned` or `Queued` is accepted
+**And** any unsupported transition from `Created` is rejected as an `IRejectionEvent`.
+
+**Given** a Work Item in `Assigned` or `Queued`
+**When** the executor starts or claims work according to the lifecycle rules
+**Then** the item can transition to `InProgress`
+**And** `Assigned` to `Queued` and `Queued` to `Assigned` transitions are accepted where requeue or direct assignment is valid.
+
+**Given** a Work Item in `InProgress`
+**When** it is suspended
+**Then** the item transitions to `Suspended`
+**And** resumption is represented only as a transition back to `InProgress`, not as a resting `Resumed` status.
+
+**Given** a Work Item in any terminal status
+**When** a further lifecycle command is handled
+**Then** no transition out of `Completed`, `Cancelled`, non-requeuable `Rejected`, or `Expired` is accepted
+**And** non-idempotent lifecycle commands emit an `IRejectionEvent`, while only exact duplicate terminal commands documented in the lifecycle matrix return `DomainResult.NoOp`.
+
+**Given** a bound executor rejects an assignment with the default requeue behavior
+**When** the rejection is handled
+**Then** `WorkItemRejected` may be emitted as Raw-Act evidence
+**And** the resulting resting status is `Queued`, not terminal `Rejected`.
+
+**Given** lifecycle rules are defined
+**When** the story is complete
+**Then** `docs/lifecycle-transition-matrix.md` enumerates accepted, rejected, and idempotent no-op outcomes for every command across all nine statuses
+**And** later lifecycle stories reference this artifact rather than selecting behavior locally.
+
+**Given** the lifecycle implementation is tested
+**When** the transition matrix is exercised
+**Then** every legal and illegal transition across the nine statuses is covered by deterministic tests
+**And** the handler remains pure, using no clock, random generator, I/O, Dapr, or EventStore envelope ownership.

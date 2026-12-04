@@ -1,4 +1,7 @@
 ---
+ticket: 2
+status: done
+type: feature
 baseline_commit: 5792291
 ---
 
@@ -433,3 +436,29 @@ convention (`ParentWorkItemReference`/`Obligation`).
 
 **Security/quality:** pure `Contracts` + `Server` slice — no injection/auth/IO surface; cross-tenant
 attachment is fail-closed via the tree guard. No performance concerns (in-memory, monotonic sequence).
+
+## Original epic acceptance criteria
+
+**Given** a parent Work Item is eligible to spawn child work
+**When** `SpawnChild` is handled
+**Then** `ChildSpawned` is emitted on the parent
+**And** the child creation request follows `CreateWorkItem` semantics with a parent reference.
+
+**Given** child work is spawned
+**When** the child Work Item is created
+**Then** the child carries the same Tenant as the parent
+**And** the parent reference is stored as a reference ID.
+
+**Given** a parent optionally suspends while spawning a child
+**When** the spawn request includes an await-on-child intent
+**Then** the parent records an Await-Condition for the child completion
+**And** no progress is accepted on the parent while it is `Suspended`.
+
+**Given** the spawn request violates the tree guard
+**When** `SpawnChild` is handled
+**Then** no parent event and no child creation intent are accepted
+**And** the rejection is replay-safe.
+
+**Given** spawn behavior is tested
+**When** events are replayed
+**Then** parent state, child reference, and optional Await-Condition reconstruct deterministically.

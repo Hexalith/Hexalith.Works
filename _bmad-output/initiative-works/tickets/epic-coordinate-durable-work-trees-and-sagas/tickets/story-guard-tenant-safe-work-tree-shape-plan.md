@@ -1,4 +1,8 @@
 ---
+ticket: 1
+status: done
+type: feature
+baseline_revision: c1ba6bb79ed18c749e9690d922c4afa86dd276ea
 baseline_commit: c1ba6bb
 ---
 
@@ -430,3 +434,30 @@ GPT-5 Codex
 
 - [ ] [AI-Review][Low] Spawn-time attachment must supply the parent's real depth and full ancestor chain to the guard so AC#2/AC#4 are enforced on the live tree, not only in unit tests. [src/Hexalith.Works.Server/Aggregates/WorkItemAggregate.cs:26]
 - [ ] [AI-Review][Low] Decide whether a cross-tenant *ancestor* deserves a distinct rejection vs. reusing `WorkItemCannotReferenceParentFromAnotherTenant`. [src/Hexalith.Works.Server/Aggregates/WorkTreeAttachmentGuard.cs:30]
+
+## Original epic acceptance criteria
+
+**Given** a Work Item is attached to a parent
+**When** the parent-child relationship is validated
+**Then** the child has at most one parent
+**And** the relationship stores references by ID rather than embedding child state.
+
+**Given** a proposed parent-child relationship would create a cycle
+**When** the relationship is handled
+**Then** the command is rejected as a domain rejection
+**And** the existing Work Tree state is unchanged.
+
+**Given** a proposed parent-child relationship crosses tenants
+**When** the relationship is handled
+**Then** the command is rejected as a domain rejection
+**And** no projection or traversal can silently treat the items as same-tenant data.
+
+**Given** a proposed relationship exceeds the configured maximum depth
+**When** the relationship is handled
+**Then** the command is rejected as a domain rejection
+**And** the default maximum depth is documented as 32 unless overridden by tenant or type policy.
+
+**Given** tree-shape validation is tested
+**When** negative-path tests run
+**Then** cycle, second-parent, cross-tenant, and maximum-depth cases are covered
+**And** breadth is not capped by the domain guard.

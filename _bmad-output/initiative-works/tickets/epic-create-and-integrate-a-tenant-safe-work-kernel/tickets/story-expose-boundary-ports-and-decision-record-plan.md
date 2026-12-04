@@ -1,4 +1,8 @@
 ---
+ticket: 4
+status: done
+type: feature
+baseline_revision: b0687e2b8a30d7a799552e735beedd54aa88fad4
 baseline_commit: b0687e2b8a30d7a799552e735beedd54aa88fad4
 ---
 
@@ -274,3 +278,30 @@ No CRITICAL or HIGH findings. Tasks marked `[x]` were all verified against the i
 | --- | --- |
 | 2026-06-16 | Implemented Story 1.4: added `IExpectationResolver`/`IExecutorRouter` ports + `Expectation`/`ExpectationReference` seam types, the no-LLM `LiteralExpectationResolver`, the optional reference-only `Obligation.Reference`, `docs/boundary-decision-record.md`, and boundary fitness/unit/integration tests. Build clean (0 warnings); UnitTests 60/60, IntegrationTests 13/13, ArchitectureTests 25/25, PropertyTests 1/1. Status → review. |
 | 2026-06-16 | Adversarial code review (story-automator): all 5 ACs verified implemented; build re-run clean (0 warnings, 0 errors); UnitTests 60/60, IntegrationTests 13/13, ArchitectureTests 25/25, PropertyTests 1/1 all green. Corrected under-reported test counts (52→60, 24→25). 0 CRITICAL / 0 HIGH findings. Status → done. |
+
+## Original epic acceptance criteria
+
+**Given** the Works contract surface
+**When** its domain ports are reviewed
+**Then** `IExpectationResolver` is available as a domain-owned abstraction with a no-LLM implementation for the delivered version
+**And** Work Item behavior remains valid when no interpreted Expectation is available.
+
+**Given** routing is deferred from the delivered version
+**When** the contract surface is inspected
+**Then** it exposes the `IExecutorRouter` abstraction only
+**And** no routing implementation, scoring engine, escalation mechanism, LLM integration, or cost-governance behavior is wired.
+
+**Given** the Contracts, Server, and Projections dependency graph
+**When** architecture rules are evaluated
+**Then** those projects contain no implementation dependency on LLM, routing, cost, UI, channel, or infrastructure concerns
+**And** architecture fitness tests enforce the boundary.
+
+**Given** the generated boundary decision record
+**When** `docs/boundary-decision-record.md` is reviewed
+**Then** it records the owns-versus-references boundary for Parties, Conversations, EventStore, Tenants, Commons, and PolymorphicSerializations
+**And** it explains how Works owns coordination while sibling modules own identity, dialogue, persistence, isolation, and identifier generation.
+
+**Given** future themes add adapters around the kernel
+**When** the boundary record and domain ports are reviewed
+**Then** they preserve named seams for AI expectation resolution, routing, cost governance, and security
+**And** those capabilities are explicitly outside the delivered version's implementation scope.

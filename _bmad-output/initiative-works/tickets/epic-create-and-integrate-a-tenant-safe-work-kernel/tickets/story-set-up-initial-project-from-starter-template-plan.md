@@ -1,4 +1,8 @@
 ---
+ticket: 1
+status: done
+type: feature
+baseline_revision: 0fe247f165ec622ec077fa193e4bf6721ecf12c1
 baseline_commit: 0fe247f165ec622ec077fa193e4bf6721ecf12c1
 ---
 
@@ -226,7 +230,7 @@ Recent commits are planning artifacts only (no code yet): `0fe247f feat: Add aut
 
 ### Decisions for the dev (saved questions — non-blocking; recommendations given)
 
-1. Versioning tooling: MinVer (recommended, mirrors donor) vs semantic-release (architecture AR-1). 
+1. Versioning tooling: MinVer (recommended, mirrors donor) vs semantic-release (architecture AR-1).
 2. `Testing` under `tests/` (recommended) vs `src/` (donor).
 3. ArchitectureTests canonical name: `Hexalith.Works.ArchitectureTests` (recommended) vs the generated `…Architecture.Tests`.
 4. Create `samples/Hexalith.Works.SampleHost` now (architecture lists it) or defer to the Aspire-proof story (4.5). Recommend a minimal placeholder now so the `.slnx` matches the architecture tree.
@@ -315,3 +319,40 @@ GPT-5 Codex
 ### Change Log
 
 - 2026-06-15: Implemented Story 1.1 scaffold, adopted architecture fitness tests, recorded EventStore constraints, and validated Release build/test baseline.
+
+## Original epic acceptance criteria
+
+**Given** the Hexalith.Works umbrella repository with only root-declared submodules available
+**When** the Works module scaffold is created
+**Then** it contains the architecture-defined Contracts, Server, Projections, Reactor, Testing, AppHost, ServiceDefaults, sample, and focused test projects required at the time of delivery
+**And** it contains no UI, MCP, portal, routing, LLM, cost-governance, security, email, or production-channel project.
+
+**Given** the scaffolded module
+**When** package and solution configuration is inspected
+**Then** dependencies and versions use central package management without inline package versions
+**And** the repository uses the `.slnx` solution format rather than `.sln`.
+
+**Given** the scaffolded projects
+**When** dependency direction is checked
+**Then** Contracts remains low-dependency and infrastructure-free, while Server, Projections, and Reactor reference inward without cycles
+**And** architecture tests reject prohibited adapter, runtime, UI, LLM, routing, or cost dependencies.
+
+**Given** the live Hexalith.EventStore API surface
+**When** its concurrency, projection, ETag/notifier, identity, and rebuild capabilities are characterized
+**Then** the supported APIs and constraints are recorded before later domain behavior relies on them
+**And** differences from assumed expected-version or atomic-swap behavior are documented explicitly.
+
+**Given** only root-level submodules are initialized
+**When** the scaffold's restore, Release build, and focused test commands run
+**Then** the affected projects build with warnings treated as errors and the architecture tests pass
+**And** no recursive or nested-submodule initialization is required.
+
+**Given** Story 1.1's scope boundary
+**When** its delivered files are reviewed
+**Then** it contains only scaffold, configuration, dependency rules, baseline verification, and EventStore characterization
+**And** lifecycle, Burn-Down, Roll-Up, Await-Condition, Executor Binding, and Reactor behavior remain outside this story.
+
+**Given** this story was completed under the former Works-owned hosting architecture
+**When** current planning references its delivered acceptance record
+**Then** its `done` status and baseline evidence remain historical and are not rewritten against later requirements
+**And** AppHost and ServiceDefaults are treated as superseded delivery evidence, with migration and removal owned by Story 4.9.

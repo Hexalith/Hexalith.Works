@@ -1,4 +1,8 @@
 ---
+ticket: 4
+status: done
+type: feature
+baseline_revision: cbf1cba3c267e52f353ab0852ad86adc346b7c4a
 baseline_commit: cbf1cba3c267e52f353ab0852ad86adc346b7c4a
 ---
 
@@ -533,3 +537,30 @@ the aggregate's local `IsLive` predicate rather than derived from the lifecycle 
 `LifecycleTransitionMatrixDocTests` only asserts command-name presence (not per-status outcomes) for these
 acts. This intentionally mirrors the existing `ReportProgress` treatment; flagged for a future doc-sync
 hardening rather than changed here.
+
+## Original epic acceptance criteria
+
+**Given** a Work Item has an established Effort Unit
+**When** an executor re-estimates effort in the same Unit with a non-negative value
+**Then** `ReEstimated` is emitted
+**And** replayed state updates Estimated and derived Remaining consistently with existing Done.
+
+**Given** a re-estimate uses a different Unit after the first estimate
+**When** `ReEstimate` is handled
+**Then** the command is rejected as a domain rejection
+**And** the Work Item's Unit remains unchanged.
+
+**Given** an executor changes Priority or Due Date
+**When** `RescheduleWorkItem` is handled
+**Then** `WorkItemRescheduled` is emitted
+**And** replayed state reflects the new Schedule facts.
+
+**Given** no Priority or Due Date is supplied
+**When** the Work Item is replayed
+**Then** the Schedule remains valid
+**And** the future what's-next projection has enough data to sort the item last.
+
+**Given** Priority is represented in the delivered version
+**When** the contract is inspected
+**Then** Priority uses the ordered enum shape selected by architecture
+**And** no routing score, escalation band, LLM confidence, or cost policy is introduced.

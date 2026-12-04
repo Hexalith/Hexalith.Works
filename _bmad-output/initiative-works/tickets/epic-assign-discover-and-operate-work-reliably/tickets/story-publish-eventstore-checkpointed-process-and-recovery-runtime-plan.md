@@ -1,16 +1,18 @@
 ---
-title: 'Publish EventStore Checkpointed Process and Recovery Runtime'
-type: 'feature'
+ticket: 12
+status: done
+type: feature
+baseline_revision: ff35795d674afea7f677da94a1310d7074b185b2
+title: Publish EventStore Checkpointed Process and Recovery Runtime
 created: '2026-10-10'
-status: 'done'
-baseline_commit: 'ff35795d674afea7f677da94a1310d7074b185b2'
-implementation_commit: '89c75bad2efbb466a32442d3e4be499490f29f5b'
-route: 'dispatch'
+baseline_commit: ff35795d674afea7f677da94a1310d7074b185b2
+implementation_commit: 89c75bad2efbb466a32442d3e4be499490f29f5b
+route: dispatch
 review_loop_iteration: 11
 context:
-  - '_bmad-output/implementation-artifacts/epic-4-context.md'
-  - '_bmad-output/planning-artifacts/architecture.md'
-  - 'references/Hexalith.EventStore/_bmad-output/planning-artifacts/architecture.md'
+- _bmad-output/implementation-artifacts/epic-4-context.md
+- _bmad-output/planning-artifacts/architecture.md
+- references/Hexalith.EventStore/_bmad-output/planning-artifacts/architecture.md
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">
@@ -788,3 +790,7 @@ Previous implementation only, withdrawn after review cycle 3: Debug solution bui
 - `dotnet test tests/Hexalith.EventStore.DomainService.Tests/Hexalith.EventStore.DomainService.Tests.csproj --configuration Debug` — checkpoint, crash, restart, readiness, and disposition tests pass.
 
 Record package-consumer commands, persisted end state, and SDK version. Run test projects separately.
+
+## Original epic acceptance criteria
+
+Given a page boundary, crash, or invalid evidence, when the runner resumes, then no source envelope is skipped, unresolved work remains durable, and readiness degrades until authorized disposition.

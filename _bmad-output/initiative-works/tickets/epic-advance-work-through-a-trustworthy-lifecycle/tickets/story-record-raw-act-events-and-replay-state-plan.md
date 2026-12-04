@@ -1,4 +1,8 @@
 ---
+ticket: 2
+status: done
+type: feature
+baseline_revision: fb757f2952ab2cd54e997d345df03918ad33d7d0
 baseline_commit: fb757f2952ab2cd54e997d345df03918ad33d7d0
 ---
 
@@ -386,3 +390,30 @@ order-tolerance replay test — bringing the verified total to 227. Re-verified 
 after the follow-on QA-automation pass extended the working tree. The implementation itself is correct, complete,
 and green — no production-code or test changes were required by this review. Root cause matches the Story 2.1
 review pattern (stale File List + stale counts after a later pass); same discipline applied here.
+
+## Original epic acceptance criteria
+
+**Given** a Work Item state change or progress fact is accepted
+**When** the domain result is produced
+**Then** it contains a past-tense domain event from the delivered catalog
+**And** the event stores the verbatim reported values required to replay the act.
+
+**Given** a domain event is emitted
+**When** its payload is inspected
+**Then** it carries `AggregateId` and `Sequence` for order-tolerant projections
+**And** Works does not populate or spoof EventStore envelope metadata.
+
+**Given** a sequence of Work Item events exists
+**When** the events are replayed in order through `Apply`
+**Then** the same Work Item state is reconstructed deterministically
+**And** no interpreted expectation, AI output, or sibling-module denormalization is required.
+
+**Given** a command is rejected
+**When** the domain result is inspected
+**Then** the rejection is represented as an `IRejectionEvent`
+**And** the same domain result does not mix success payloads with rejection payloads.
+
+**Given** serialization compatibility is required
+**When** the delivered event and command catalog is registered
+**Then** `Hexalith.PolymorphicSerializations` resolves every registered payload type
+**And** a frozen golden-payload corpus proves additive, no-`V2` evolution while concrete EventStore serialization remains unchanged.

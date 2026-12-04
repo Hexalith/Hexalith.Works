@@ -1,0 +1,59 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Make Progress and Event Ordinals Overflow-Safe"
+description = "Progress arithmetic and event ordinal allocation to fail safely at their numeric limits."
+verify = "**Given** an estimated `InProgress` Work Item with positive Remaining **When** a valid progress delta equals or exceeds Remaining **Then** Done reaches Estimated without an overflowing addition **And** `ProgressReported` records the entire submitted delta before `WorkItemCompleted`."
+covers = ["R4"]
+after = []
+hitl = false
+risk = "low"
+v6_key = "5-1-make-progress-and-event-ordinals-overflow-safe"
+
+[[entry]]
+id = 2
+type = "story"
+title = "Make the Lifecycle Authority Executable and Singular"
+description = "Every Work Item act governed by one executable lifecycle authority."
+verify = "**Given** progress, re-estimation, rescheduling, or any lifecycle command is handled **When** Status legality is evaluated **Then** the decision comes from the shared executable lifecycle policy **And** no handler-local status table or contradictory legality branch remains."
+covers = ["R2"]
+after = []
+hitl = false
+risk = "low"
+v6_key = "5-2-make-the-lifecycle-authority-executable-and-singular"
+
+[[entry]]
+id = 4
+type = "story"
+title = "Derive Durable Catalog Completeness from Contracts"
+description = "Durable-catalog completeness derived from the Contracts assembly."
+verify = "**Given** the built Works Contracts assembly **When** the completeness test reflects over its durable contract surface **Then** it derives the complete set of concrete decorated commands, success events, and `IRejectionEvent` types **And** a hand-authored count may be supplemental but cannot define the universe being checked."
+covers = ["R3"]
+after = []
+hitl = false
+risk = "low"
+v6_key = "5-4-derive-durable-catalog-completeness-from-contracts"
+
+[[entry]]
+id = 3
+type = "story"
+title = "Preserve Re-Estimate Overrun and Enforce Bounded Act Notes"
+description = "Re-estimation to preserve audited progress and all act notes to follow one bounded policy."
+verify = "**Given** a Work Item whose cumulative Done exceeds a proposed non-negative replacement estimate in the established Unit **When** `ReEstimate` is accepted from an eligible Status **Then** the replacement Estimated value is recorded while cumulative Done remains unchanged and Remaining derives as `max(Estimated - Done, 0)` **And** Unit and Status remain unchanged and no completion or reopen event is emitted."
+covers = ["R3", "R5"]
+after = [2, 4]
+hitl = false
+risk = "low"
+v6_key = "5-3-preserve-re-estimate-overrun-and-enforce-bounded-act-notes"
+
+[[entry]]
+id = 5
+type = "story"
+title = "Enforce the Obligation Bound Without Rewriting History"
+description = "New Work Item obligations bounded at admission while historical events remain replayable."
+verify = "**Given** a new `CreateWorkItem` command whose Obligation has a trimmed length from 1 through 4,000 characters **When** admission validation and aggregate handling run **Then** creation is accepted when all other rules pass and the new Raw Act preserves the submitted text verbatim **And** surrounding whitespace is ignored only when determining whether the value is empty and whether its bounded content exceeds the limit."
+covers = ["R1"]
+after = [4]
+hitl = false
+risk = "low"
+v6_key = "5-5-enforce-the-obligation-bound-without-rewriting-history"

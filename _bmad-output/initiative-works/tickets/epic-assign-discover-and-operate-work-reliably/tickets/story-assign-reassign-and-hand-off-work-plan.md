@@ -1,4 +1,8 @@
 ---
+ticket: 2
+status: done
+type: feature
+baseline_revision: 0f413f75db9769c0a95fe9d25fb91c428dcd6d84
 baseline_commit: 0f413f7
 ---
 
@@ -490,3 +494,30 @@ Matrix-doc↔code parity remains a *discipline*, not an automated gate — `Life
 only checks name/string presence, by design (Story 2.1 ownership; reaffirmed in this story's Task 6). This
 review verified parity manually and found it exact. A strict cell-by-cell parity test would be a sensible
 future hardening but is out of scope for 4.2 and intentionally not added here.
+
+## Original epic acceptance criteria
+
+**Given** a Work Item can accept assignment
+**When** `AssignWorkItem` is handled with an `ExecutorBinding`
+**Then** `WorkItemAssigned` is emitted
+**And** replayed state contains the supplied binding.
+
+**Given** a Work Item is already assigned
+**When** `AssignWorkItem` is handled with a different `ExecutorBinding`
+**Then** the same command path handles reassignment
+**And** no executor-kind-specific handoff command is required.
+
+**Given** work is handed off from a human executor to a system executor or back
+**When** events are replayed
+**Then** the latest binding is authoritative for future executor acts
+**And** the event history preserves each handoff as Raw-Act evidence.
+
+**Given** an assigned Work Item is returned to the shared pool
+**When** it is requeued
+**Then** `WorkItemQueued` is emitted
+**And** the item becomes claimable according to lifecycle rules.
+
+**Given** assignment is attempted from a terminal state
+**When** the command is handled
+**Then** the command emits an `IRejectionEvent`
+**And** no binding mutation occurs after terminal closure.

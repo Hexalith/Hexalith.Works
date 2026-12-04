@@ -1,14 +1,16 @@
 ---
-title: 'Publish EventStore Trusted Effect Submission'
-type: 'feature'
+ticket: 13
+status: done
+type: feature
+baseline_revision: c3badb0f075b537d4e0aa91a80bbae48de7f9677
+title: Publish EventStore Trusted Effect Submission
 created: '2026-09-25'
-status: 'done'
-baseline_commit: 'c3badb0f075b537d4e0aa91a80bbae48de7f9677'
-route: 'dispatch'
+baseline_commit: c3badb0f075b537d4e0aa91a80bbae48de7f9677
+route: dispatch
 review_loop_iteration: 0
 context:
-  - '_bmad-output/implementation-artifacts/epic-4-context.md'
-  - '_bmad-output/planning-artifacts/architecture.md'
+- _bmad-output/implementation-artifacts/epic-4-context.md
+- _bmad-output/planning-artifacts/architecture.md
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">
@@ -291,3 +293,7 @@ This evidence is synthetic, as the owner's 2026-09-29 scope decision permits. It
 `git diff --check` passed. All review patch routes are applied. The four design findings and two out-of-scope findings are in `deferred-work.md`. Production trusted-effect admission remains closed pending Story 4.16.
 
 **Review iteration 1 verification 2026-09-29:** All 16 patch findings above are applied in the EventStore working tree, on top of HEAD `771269ae`. They are not yet committed. The durable record needs an EventStore commit and a Works submodule pointer advance. Ordinary commands now close only while `TrustedEffectErasureProgress` exists; a deletion fence alone leaves them open. Actor-side rejections of fence and erasure capabilities are audited against the partition's own tenant. Nine tests were added, and the fence-closure test was inverted to the new behavior. The guides now cover ACA's injected `APP_API_TOKEN`, background key refresh, the `aud` and digest contract, and the Compose and Kubernetes token snippets. From `references/Hexalith.EventStore`, `dotnet build tests/Hexalith.EventStore.Server.Tests/Hexalith.EventStore.Server.Tests.csproj --configuration Debug --no-restore -m:1 -p:NuGetAudit=false -p:MinVerVersionOverride=1.0.0` passed with zero warnings and errors. The built Server test DLL passed 189/189 across 17 focused trusted-effect classes, including the new `AppChannelTokenReadinessHostTests`. The full Server DLL passed 3,483, with the same 25 DW1 skips. `JwtTrustedEffectDelegationVerifierTests` passed 7/7 on six consecutive runs. `git diff --check` passed.
+
+## Original epic acceptance criteria
+
+Given identical or conflicting replay, when the target actor receives an effect, then it returns the durable prior outcome or quarantines the conflict without a second mutation; wrong origin, tenant, or purpose is denied.

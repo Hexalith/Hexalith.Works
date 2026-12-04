@@ -1,4 +1,8 @@
 ---
+ticket: 5
+status: done
+type: feature
+baseline_revision: 61ec4c515f9472abb5d29591c61c22b8e28f6adb
 baseline_commit: 61ec4c5
 ---
 
@@ -468,3 +472,39 @@ Contracts only (`DependencyDirectionTests`).
    event for the same suspension are not value-equal (`AwaitCondition` null vs set). Harmless for replay
    (`Apply` reads only `AwaitConditions`) and the legacy property is required by the backward-compat
    deserialization contract/tests, so it is intentionally left in place.
+
+## Original epic acceptance criteria
+
+**Given** an `InProgress` Work Item
+**When** it is suspended with one or more Await-Conditions
+**Then** `WorkItemSuspended` records each Await-Condition kind and correlation key
+**And** the item transitions to `Suspended`.
+
+**Given** a Work Item is `Suspended`
+**When** progress is reported before a matching resume
+**Then** the progress command is rejected
+**And** current Remaining still participates in Roll-Up.
+
+**Given** a resume command carries a correlation key matching one current Await-Condition
+**When** `ResumeWorkItem` is handled
+**Then** `WorkItemResumed` is emitted with the consumed Await-Condition key, the item transitions back to `InProgress`, and all Await-Conditions from that suspension are cleared.
+
+**Given** a `ResumeWorkItem` command carries no key matching the current Await-Condition set while the item is `Suspended`
+**When** the command is handled
+**Then** the command emits a domain rejection
+**And** the item remains `Suspended`.
+
+**Given** a `ResumeWorkItem` command repeats the consumed key from the accepted `WorkItemResumed` event
+**When** the duplicate command is handled after the item has already resumed
+**Then** the command returns `DomainResult.NoOp`
+**And** no duplicate `WorkItemResumed` event is emitted.
+
+**Given** child-completion resumes are required
+**When** a child completes
+**Then** the pure reactor translation can produce a parent `ResumeWorkItem` command intent for matching child-completion Await-Conditions
+**And** the aggregate, not the reactor, decides whether the resume is accepted.
+
+**Given** date and external resumes are required seams
+**When** the contracts are inspected
+**Then** `DateReached` and `ExternalSignal` Await-Condition cases exist
+**And** the aggregate never reads a clock or calls an external adapter.

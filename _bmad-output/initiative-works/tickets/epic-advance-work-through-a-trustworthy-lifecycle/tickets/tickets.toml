@@ -1,0 +1,59 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Define the Lifecycle State Machine"
+description = "Work Items to enforce a clear lifecycle."
+verify = "**Given** a Work Item in Status `Created` **When** the executor assigns it or queues it **Then** the transition to `Assigned` or `Queued` is accepted **And** any unsupported transition from `Created` is rejected as an `IRejectionEvent`."
+covers = ["R3", "R7"]
+after = []
+hitl = false
+risk = "low"
+v6_key = "2-1-define-the-lifecycle-state-machine"
+
+[[entry]]
+id = 2
+type = "story"
+title = "Record Raw-Act Events and Replay State"
+description = "Every accepted Work Item act to be recorded as a replayable Raw-Act event."
+verify = "**Given** a Work Item state change or progress fact is accepted **When** the domain result is produced **Then** it contains a past-tense domain event from the delivered catalog **And** the event stores the verbatim reported values required to replay the act."
+covers = ["R4"]
+after = []
+hitl = false
+risk = "low"
+v6_key = "2-2-record-raw-act-events-and-replay-state"
+
+[[entry]]
+id = 3
+type = "story"
+title = "Report Progress with Unit-Tagged Burn-Down"
+description = "Report progress in the Work Item's Unit."
+verify = "**Given** a Work Item has an Effort `Meter(Unit, Estimated, Done)` **When** state is inspected after replay **Then** Remaining is derived as `Estimated - Done` **And** Remaining is never represented below zero."
+covers = ["R1", "R5"]
+after = []
+hitl = false
+risk = "low"
+v6_key = "2-3-report-progress-with-unit-tagged-burn-down"
+
+[[entry]]
+id = 4
+type = "story"
+title = "Re-Estimate and Reschedule Work"
+description = "Re-estimate and reschedule a Work Item as first-class acts."
+verify = "**Given** a Work Item has an established Effort Unit **When** an executor re-estimates effort in the same Unit with a non-negative value **Then** `ReEstimated` is emitted **And** replayed state updates Estimated and derived Remaining consistently with existing Done."
+covers = ["R1", "R2", "R6"]
+after = []
+hitl = false
+risk = "low"
+v6_key = "2-4-re-estimate-and-reschedule-work"
+
+[[entry]]
+id = 5
+type = "story"
+title = "Complete, Cancel, Reject, and Expire Work"
+description = "Work Items to terminate through explicit domain acts."
+verify = "**Given** an estimated Work Item reaches Remaining zero through progress **When** state is replayed **Then** `WorkItemCompleted` makes the item terminal and later progress, schedule, assignment, or suspend commands emit an `IRejectionEvent` **And** exact duplicate completion or terminal commands return `DomainResult.NoOp` only where `docs/lifecycle-transition-matrix.md` explicitly lists them as idempotent."
+covers = ["R3", "R5", "R7"]
+after = []
+hitl = false
+risk = "low"
+v6_key = "2-5-complete-cancel-reject-and-expire-work"

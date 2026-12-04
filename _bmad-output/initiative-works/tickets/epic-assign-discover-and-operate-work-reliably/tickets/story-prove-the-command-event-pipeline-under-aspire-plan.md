@@ -1,4 +1,8 @@
 ---
+ticket: 5
+status: done
+type: feature
+baseline_revision: 60b3230c4090aae67c2e1b436f1827c33a0b0467
 baseline_commit: 60b3230
 ---
 
@@ -306,3 +310,30 @@ No CRITICAL findings: every `[x]` task is genuinely implemented, ACs #1–#3 are
 | 2026-06-17 | 0.1 | Story context created; status ready-for-dev. |
 | 2026-06-17 | 1.0 | Implemented all 8 tasks: runnable Works domain-service host + adapter aggregate, runtime projection/query adapter, AppHost topology + Dapr components, Aspire model-inspection + adapter-convergence tests (command smoke test prerequisite-gated/skipped), 5 governance guards, docs/test-summary. Aspire pins reconciled to 13.4.5 (submodule drift). 608 green + 1 skipped; catalog 36; golden corpus unchanged. Status → review. |
 | 2026-06-17 | 1.1 | Adversarial code review (auto-fix). Verified build (0/0) and all 608+1 test counts independently. Applied 3 fixes in the runtime adapter: (1) propagate correlation id into the read-model write context + dispatcher logs for AC #4; (2) replace the unbounded hand-built `EventTypes` log field with the bounded platform `WithEventDiagnostics`; (3) source `WhatsNextProjectionType` from the pinned pure constant. Re-verified 0/0 build and 608 green + 1 skipped. No CRITICAL findings. Status → done. |
+
+## Original epic acceptance criteria
+
+**Given** the historical Works AppHost is started for local testing
+**When** topology is inspected
+**Then** it wires Works, ServiceDefaults, EventStore dependencies, projection infrastructure, and Dapr components needed for command and event tests
+**And** it does not expose production UI, MCP, chatbot, email, routing, cost, or security-hardening adapters.
+
+**Given** the command and event pipeline is exercised under Aspire
+**When** the sequence create, progress, spawn child, suspend, resume, and complete runs
+**Then** events persist before publication
+**And** state and projections converge to the expected result.
+
+**Given** integration and smoke tests run
+**When** configured delivered-version test lanes complete
+**Then** Tier-1 tests remain pure and do not require Aspire
+**And** Aspire is used only for boundary and runtime proof.
+
+**Given** observability is inspected
+**When** pipeline errors occur
+**Then** failures surface with correlation and tenant context
+**And** logs avoid event payloads, personal data, secrets, raw tokens, and full command bodies.
+
+**Given** this story was completed under the former Works-owned hosting topology
+**When** current planning references its runtime evidence
+**Then** its historical completion record remains valid and is not rewritten against the platform-host target
+**And** Story 4.9 must preserve equivalent or stronger passing proof before removing the Works-owned host.

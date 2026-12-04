@@ -1,4 +1,8 @@
 ---
+ticket: 2
+status: done
+type: feature
+baseline_revision: 37b65f5f8bb974cd8feea20ce889f148176a86c0
 baseline_commit: 37b65f5f8bb974cd8feea20ce889f148176a86c0
 ---
 
@@ -275,3 +279,35 @@ Validation:
 - 2026-06-16: Implemented Story 1.2 tenant-scoped Work Item create/replay domain slice and focused tests.
 - 2026-06-16: Updated architecture fitness tests from scaffold-only checks to ongoing Work Item governance and kernel purity assertions.
 - 2026-06-16: Senior review auto-fixed identity validation, create-time effort normalization, documented enum catalogs, file-list completeness, and value-object null validation; story moved to done.
+
+## Original epic acceptance criteria
+
+**Given** a caller supplies a `TenantId`, an edge-assigned `WorkItemId`, and a non-empty Obligation description
+**When** `CreateWorkItem` is handled against no prior state
+**Then** the domain returns a `WorkItemCreated` payload and replay produces Status `Created`
+**And** the aggregate identity is consistent with `{tenant}:work:{workItemId}`.
+
+**Given** a caller supplies optional initial Effort, Unit, Schedule, parent reference, Executor Binding, or Conversation correlation ID
+**When** the Work Item is created
+**Then** `WorkItemCreated` carries only the supplied coordination facts and reference IDs
+**And** no Party, Tenant, Conversation, EventStore envelope, or Commons implementation data is copied into aggregate state.
+
+**Given** a caller supplies no Estimated effort
+**When** the Work Item is created
+**Then** creation succeeds and Remaining is represented as undefined until estimated
+**And** the item is not considered completed by a Remaining-equals-zero rule.
+
+**Given** a caller supplies a missing or whitespace Obligation description
+**When** `CreateWorkItem` is handled
+**Then** creation returns only the defined domain rejection event
+**And** the rejection is not mixed with a success event or state mutation.
+
+**Given** `CreateWorkItem` is handled and its event replayed
+**When** purity and architecture tests run
+**Then** the handler does not generate IDs, read a clock, perform I/O, call Dapr, or populate EventStore envelope metadata
+**And** applying the emitted event deterministically recreates the same state.
+
+**Given** later target requirements add origin-restricted child creation and a 4,000-character admission bound
+**When** Story 1.2's delivered status is evaluated
+**Then** those later requirements do not retroactively alter its historical acceptance record
+**And** their executable ownership remains with forward candidate F1-B and remediation Story 5.5.

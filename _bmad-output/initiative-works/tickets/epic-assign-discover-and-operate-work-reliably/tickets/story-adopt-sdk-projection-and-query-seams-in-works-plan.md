@@ -1,15 +1,17 @@
 ---
-title: 'Adopt SDK Projection and Query Seams in Works'
-type: 'feature'
+ticket: 14
+status: done
+type: feature
+baseline_revision: 8708bb935c4306c42d7453b761e203682aad5919
+title: Adopt SDK Projection and Query Seams in Works
 created: '2026-09-23'
 updated: '2026-10-14'
-status: 'done'
-baseline_commit: '8708bb935c4306c42d7453b761e203682aad5919'
-route: 'dispatch'
+baseline_commit: 8708bb935c4306c42d7453b761e203682aad5919
+route: dispatch
 review_loop_iteration: 1
 context:
-  - '_bmad-output/implementation-artifacts/evidence/story-4-14/planning.md'
-  - '_bmad-output/implementation-artifacts/evidence/story-4-14/upstream-remediation.md'
+- _bmad-output/implementation-artifacts/evidence/story-4-14/planning.md
+- _bmad-output/implementation-artifacts/evidence/story-4-14/upstream-remediation.md
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">
@@ -223,3 +225,7 @@ Code review 2026-10-15 (chunk 2 of 2: `tests/Hexalith.Works.IntegrationTests`, `
 - Header-absence check is case-sensitive; per-request header capture (Edge) — low: the same dictionary is indexed with the identical casing at line 152, so a differently cased header would fail that test.
 - `PartiesClient` helper bypasses `WorksHost` wiring (Acceptance, Edge) — low: test plumbing, and the production handler behaviour is what the patch above covers.
 - `IHostEnvironment` stub members null; fixed `MessageId`; stale spec provenance fields; duplicate assertion move in `DependencyDirectionTests` (Blind, Edge, Acceptance) — low or non-behavioral, no named harm. NSubstitute is referenced by the test project.
+
+## Original epic acceptance criteria
+
+Given live delivery, rebuild, restart, and authorized or denied queries, when SDK consumers run, then persisted projections converge and only permitted tenant results are disclosed.

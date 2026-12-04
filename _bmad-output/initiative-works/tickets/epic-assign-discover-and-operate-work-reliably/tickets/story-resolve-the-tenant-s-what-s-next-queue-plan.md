@@ -1,4 +1,8 @@
 ---
+ticket: 4
+status: done
+type: feature
+baseline_revision: e18c9745b67f60540bccfc3804a7d043e39801c9
 baseline_commit: e18c974
 ---
 
@@ -630,3 +634,29 @@ claude-opus-4-8[1m] (Claude Opus 4.8, 1M context)
 
 No CRITICAL, HIGH, or MEDIUM issues. The implementation faithfully mirrors the `WorkItemRollUpProjection` precedent, keeps `Projections`
 pure (only `Contracts` + `EventStore.Contracts`), and stays read-side only — no aggregate, runtime adapter, or new durable type, as scoped.
+
+## Original epic acceptance criteria
+
+**Given** a tenant has `Queued` and `Assigned` Work Items
+**When** the what's-next query is executed
+**Then** the query returns only that tenant's eligible queued and assigned items
+**And** query-side authorization and result filtering are applied in addition to tenant scoping.
+
+**Given** returned Work Items have Priority and Due Date values
+**When** the query orders results
+**Then** it sorts by Priority, then earliest Due Date, then creation order
+**And** items with neither Priority nor Due Date sort last.
+
+**Given** returned Work Items include Burn-Down, Status, and executor data
+**When** read-model contracts are inspected
+**Then** they expose Status, own Remaining, rolled Remaining where available, Executor Binding fields, and Await-Condition data without UI-specific types.
+
+**Given** projection updates occur
+**When** Work Item events change queue eligibility or ordering
+**Then** the projection emits change notifications or uses the substrate notifier seam so future SignalR surfaces can update live
+**And** no web shell, DataGrid, MCP, chatbot, or email surface is built in the delivered version.
+
+**Given** cross-tenant data exists with colliding IDs or similar schedules
+**When** the query is executed for one tenant
+**Then** no item from another tenant is returned
+**And** logs do not expose payloads or personal data.

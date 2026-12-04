@@ -1,4 +1,8 @@
 ---
+ticket: 6
+status: done
+type: feature
+baseline_revision: f8856f2df70bc32fc9457a2c9fed6b76d22f58dd
 baseline_commit: f8856f2
 ---
 
@@ -448,3 +452,35 @@ all seven `[x]` tasks to code, and independently re-ran the verification.
 Clean, well-scoped pure slice that correctly leans on existing target-aggregate idempotency instead of an
 out-of-band dedup store; tests are real assertions (state, sequence, event shape, order) rather than
 placeholders. No production-code change was required or made by the review beyond the documentation fix.
+
+## Original epic acceptance criteria
+
+**Given** a parent Work Item is cancelled or expired
+**When** descendants are still active
+**Then** the cascade process can issue terminal command intents for those descendants
+**And** the descendants apply their own transition rules through the aggregate.
+
+**Given** a descendant is already terminal
+**When** a parent cancellation or expiry cascade is processed
+**Then** the descendant is unaffected
+**And** no duplicate terminal event is emitted.
+
+**Given** cascade terminal commands are delivered more than once to the same descendant
+**When** the descendant aggregate handles a duplicate cancel or expire command for the already-applied terminal outcome
+**Then** the command is idempotent according to `docs/lifecycle-transition-matrix.md`
+**And** no duplicate terminal event is emitted.
+
+**Given** the reactor translates parent terminal events
+**When** its pure translation is tested
+**Then** it emits only mechanical command intents
+**And** it does not decide domain outcomes that belong in `Handle`.
+
+**Given** Story 3.6 scope is reviewed
+**When** cascade ownership is checked
+**Then** the story covers aggregate transition behavior, idempotent target commands, tenant-safe descendant selection contracts, and pure mechanical command intents
+**And** it does not implement Dapr dispatch, checkpoint persistence, AppHost restart recovery, reminder reconciliation, or Aspire recovery proof.
+
+**Given** a parent and descendant belong to different tenants
+**When** cascade traversal is attempted
+**Then** tenant equality checks fail closed
+**And** no cross-tenant terminal command is produced.

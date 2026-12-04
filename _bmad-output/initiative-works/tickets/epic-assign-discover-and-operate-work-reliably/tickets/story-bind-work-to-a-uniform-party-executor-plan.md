@@ -1,4 +1,8 @@
 ---
+ticket: 1
+status: done
+type: feature
+baseline_revision: 68de3f5a98f4cd6505c5f9516c5a8e1d0539b4b9
 baseline_commit: 68de3f5
 ---
 
@@ -373,3 +377,30 @@ Observation (not fixed — out of story scope): the working tree carries a `Hexa
 gitlink change (`51b5b42` → `2cfbe0f`) unrelated to Story 4.1, which touches no sibling submodule. Left
 untouched rather than reverted, since it may be an intentional dependency bump and is outside this
 story's changeset; flagged here for visibility.
+
+## Original epic acceptance criteria
+
+**Given** the executor binding contract is inspected
+**When** it is used by Work Item commands, events, state, and read models
+**Then** it contains `PartyId`, `Channel`, and `AuthorityLevel`
+**And** it does not contain an executor-kind-specific subtype or branch discriminator.
+
+**Given** a Work Item is assigned to a system, internal user, or external party
+**When** the binding is persisted
+**Then** the same value-object shape is used for all three cases
+**And** the only variation is field values such as Party ID, Channel, and AuthorityLevel.
+
+**Given** `AuthorityLevel` is carried in the delivered version
+**When** create, assign, or reassign events are replayed
+**Then** AuthorityLevel is preserved in state and read models
+**And** no delivered-version behavior branches on AuthorityLevel.
+
+**Given** future UI surfaces need a single Party-chip treatment
+**When** read-model contracts are inspected
+**Then** executor kind, Channel, and AuthorityLevel are exposed as data
+**And** no separate model is required for bot, human, or external-executor presentation.
+
+**Given** architecture-fitness tests run
+**When** domain code is scanned
+**Then** there is no branch on executor kind
+**And** no LLM, routing, email, MCP, UI, or security adapter is introduced for executor binding.

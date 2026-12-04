@@ -1,15 +1,17 @@
 ---
+ticket: 5
+status: done
+type: feature
+baseline_revision: 33a27e287862a53ee1b8e837d185a8945b321a11
 title: 'Story 1.5: Link a Conversation After Creation'
-type: 'feature'
 created: '2026-09-06'
-status: 'done'
-route: 'dispatch'
+route: dispatch
 review_loop_iteration: 0
-baseline_commit: '33a27e287862a53ee1b8e837d185a8945b321a11'
+baseline_commit: 33a27e287862a53ee1b8e837d185a8945b321a11
 context:
-  - '{project-root}/_bmad-output/implementation-artifacts/epic-1-context.md'
-  - '{project-root}/docs/lifecycle-transition-matrix.md'
-  - '{project-root}/references/Hexalith.AI.Tools/hexalith-state-instructions.md'
+- '{project-root}/_bmad-output/implementation-artifacts/epic-1-context.md'
+- '{project-root}/docs/lifecycle-transition-matrix.md'
+- '{project-root}/references/Hexalith.AI.Tools/hexalith-state-instructions.md'
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">
@@ -139,3 +141,40 @@ Use `ExistingConversationCorrelationId` and `ProposedConversationCorrelationId` 
 - `dotnet build Hexalith.Works.slnx -c Release --no-restore -m:1` -- zero warnings and errors.
 - Run UnitTests, IntegrationTests, ArchitectureTests, and PropertyTests individually (or built xUnit v3 executables if MTP is blocked) -- all tests pass.
 - `git diff --check` -- no whitespace errors; existing golden fixtures are unchanged.
+
+## Original epic acceptance criteria
+
+**Given** an unlinked Work Item in any non-terminal state and a valid opaque Conversation correlation ID
+**When** `LinkConversation` is handled
+**Then** exactly one `ConversationLinked` event is returned
+**And** replay retains the current lifecycle status, stores the reference, and advances the state ordinal.
+
+**Given** a Work Item already carries the same Conversation correlation ID
+**When** the same link is requested in any lifecycle state, including a terminal state
+**Then** the result is `DomainResult.NoOp`
+**And** no event or state mutation occurs.
+
+**Given** a Work Item already carries a different authoritative Conversation correlation ID
+**When** a replacement link is requested
+**Then** `WorkItemConversationLinkRejected` identifies the tenant, Work Item, existing ID, and proposed ID
+**And** the original link, lifecycle status, and ordinal are retained.
+
+**Given** an unlinked Work Item is Completed, Cancelled, Rejected, or Expired
+**When** `LinkConversation` is handled
+**Then** `WorkItemTransitionRejected` reports the current status and attempted act `LinkConversation`
+**And** no state mutation occurs.
+
+**Given** the Work Item is missing or its state is `Unknown`
+**When** `LinkConversation` is handled
+**Then** `WorkItemTransitionRejected(Unknown, "LinkConversation")` is returned
+**And** no Work Item or Conversation is implicitly created.
+
+**Given** duplicated, conflicting, malformed, or out-of-order Conversation-link evidence reaches replay and projection paths
+**When** aggregate state and read models are rebuilt
+**Then** the first valid authoritative reference is preserved, accepted source watermarks converge deterministically, and malformed evidence fails closed
+**And** queries expose only the opaque Conversation reference without changing what's-next eligibility.
+
+**Given** contract, architecture, polymorphic, and golden-corpus verification runs
+**When** the delivered Story 1.5 surface is inspected
+**Then** the historical catalog contains exactly 40 types—15 commands, 15 success events, and 10 rejections—with frozen coverage for the three added contracts
+**And** prior serialized bytes remain compatible and no Conversations implementation dependency, generated identifier, clock, I/O, direct persistence, routing, LLM, cost, UI, channel, or hosting behavior is introduced.

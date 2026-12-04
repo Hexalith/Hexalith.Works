@@ -1,0 +1,98 @@
+---
+type: initiative
+title: Hexalith.Works
+status: in-progress
+sources:
+- _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md
+companions:
+- _bmad-output/initiative-works/architecture-works/architecture-works.md
+- _bmad-output/initiative-works/ux-works-2026-06-14/DESIGN.md
+- _bmad-output/initiative-works/ux-works-2026-06-14/EXPERIENCE.md
+---
+
+# Hexalith.Works
+
+## Description
+
+Coordinate obligations, effort, responsibility, scheduling, and durable work trees in the Hexalith ecosystem. Works owns the coordination facts and references sibling-owned data by ID.
+
+## Outcome
+
+Builders and Executors can create and advance tenant-scoped work, recover durable coordination after interruption, and operate it through Platform without expanding the domain boundary.
+
+## Requirements
+
+- R1 (FR-1): A builder or Executor can create a root Work Item with at minimum an Obligation description and a Tenant context, optionally supplying an initial Estimated effort (+Unit), Schedule, and Executor Binding. Ordinary creation cannot supply a parent reference; child creation is an origin-restricted Reactor act under FR-16.
+- R2 (FR-2): A Work Item holds a human-readable Obligation description and an optional reference to an Expectation resolved via the `IExpectationResolver` port.
+- R3 (FR-3): A Work Item carries Estimated, Done, and Remaining effort, each tagged with the item's Unit.
+- R4 (FR-4): A Work Item carries a Priority and an optional Due Date that establish its standing in a contended queue.
+- R5 (FR-5): A Work Item references at most one parent and zero-or-more children, and may hold one or more Await-Conditions while Suspended. The edge behind each reference is owned by the Work-Tree Registry; only durable child-creation evidence makes the edge `Attached` and authoritative, after which the parent records its child-reference bookkeeping. *(Amended 2026-09-13 — supersedes the 2026-09-08 ChildSpawned-first attachment rule.)*
+- R6 (FR-6): The aggregate enforces a defined set of legal transitions. The forward path is `Created → Assigned | Queued → InProgress → Suspended → InProgress → Completed`; in addition, `Assigned ↔ Queued` is bidirectional (FR-18), Cancelled and Expired are reachable from every non-terminal state, and terminal Rejected is reachable only from `Assigned` with `Requeue = false` (FR-10).
+- R7 (FR-7): Each state change and progress fact is recorded as a past-tense Domain Event capturing the acting Party, timestamp, and verbatim payload.
+- R8 (FR-8): An Executor can report progress in the item's Unit; the item completes either when Remaining reaches 0 through progress or when the Executor explicitly completes it. *(Amended 2026-09-08 — product decision on completion semantics; was "complete by Remaining=0".)*
+- R9 (FR-9): Any tenant member (authority carried-not-enforced in v1 — FR-19) can re-estimate remaining effort and change Priority/Due Date as first-class facts. *(Amended 2026-09-08; was "An authorized Executor".)*
+- R10 (FR-10): A Work Item can terminate abnormally via Cancel or Expire; a bound Executor can Reject an assignment.
+- R11 (FR-11): The system maintains a Roll-Up projection where each Work Item exposes its own Remaining and its subtree-rolled Remaining. The single-item access rule in §9 governs both values. *(Amended 2026-11-20.)*
+- R12 (FR-12): The Roll-Up does not silently sum incompatible Units.
+- R13 (FR-13): Attaching a child enforces an acyclic, single-parent, single-tenant tree within a bounded depth. The guard is enforced by the **Work-Tree Registry** when the edge is reserved, evaluated against the registry's own state (no staleness window); the Work Item re-asserts the registry-supplied ancestry/depth facts when it records the spawn, as an assertion check, not as the authority. *(Amended 2026-09-08 — AD-21; was "Spawning enforces …".)*
+- R14 (FR-14): An `InProgress` Work Item can suspend on one or more valid, non-null typed Await-Conditions. An empty collection or an invalid member cannot suspend the item. *(Amended 2026-11-20 under the September 15 decision.)*
+- R15 (FR-15): The Reactor (FR-26) submits Resume commands. When several triggers are eligible, the first matching Resume committed in the Work Item’s serialized command order wins. Collection position, message timestamp and wall-clock arrival confer no priority. *(Amended 2026-11-20.)*
+- R16 (FR-16): A Work Item can gain one or more children, optionally suspending itself awaiting them. The **public act is the Work-Tree Registry's reserve command**, which carries the complete child-creation payload verbatim (Obligation, optional Estimated/Unit, Schedule, Executor Binding, Conversation reference, and whether the parent suspends awaiting the child). The Registry authorizes creation, the Reactor submits the origin-restricted child Create (FR-1), durable child-creation evidence makes the edge `Attached`, and only then does the Reactor submit the parent’s `SpawnChild` to record the child and apply the reserved suspension choice. `SpawnChild` is not builder-facing and never makes the edge authoritative. *(Amended 2026-09-13 — aligned with the latest AD-21 sequence.)*
+- R17 (FR-17): A Work Item can be bound to an Executor and moved to a different Executor regardless of executor kind. `Assign`/reassign is the operation before work starts; the dedicated `Handoff` act is its auditable active-work counterpart.
+- R18 (FR-18): A Work Item can be pushed (assigned to a specific Executor) or pulled (placed in a shared queue and claimed), and can move between modes.
+- R19 (FR-19): The Executor Binding carries an AuthorityLevel describing what the Executor may do; v1 stores it as part of the contract without branching on its value. v1 nevertheless enforces the actor-to-binding and trusted-origin relationships in §9.
+- R20 (FR-20): The system exposes a read-side query returning a tenant's claimable/assigned Work Items ordered by Priority then Due Date, in two views: **an Executor's next work** and **the tenant's coordination view**. *(Consumer named 2026-09-08.)*
+- R21 (FR-21): Identities, dialogue, persistence, isolation, and IDs are Reference Value Objects resolved on demand from the owning module.
+- R22 (FR-22): The domain depends on `IExpectationResolver` and `IExecutorRouter` as ports, with a no-LLM `IExpectationResolver` implementation shipped in v1.
+- R23 (FR-23): v1 includes a written owns-vs-references boundary decision record as a tracked artifact.
+- R24 (FR-24): Works exposes the canonical EventStore domain-service host, and a platform-owned Aspire AppHost composes Works with EventStore and shared infrastructure for local manual and automated testing. *(Amended 2026-09-05: was "Run the kernel under an Aspire host" owned by Works — sprint-change-proposal-2026-09-05 §4.1.)*
+- R25 (FR-25): The kernel is exercisable through its command/event pipeline in automated tests without production adapters.
+- R26 (FR-26): The **Reactor** performs every behavior that spans more than one aggregate: the FR-16 child-creation sequence, resuming a parent when its child completes (FR-15), cascading termination through a subtree (FR-10), and issuing date or expiry reminders (FR-10, FR-15). It is a mechanical process manager that translates Domain Events into commands and lives outside the `WorkItem` and Work-Tree Registry aggregates. The aggregates' `Handle` stays pure and single-aggregate (§9); the Reactor is the one place a cross-aggregate step may be taken. *(Amended 2026-09-14 — aligns the summary with FR-16's adopted sequence.)*
+
+## Constraints
+
+- C1 (PRD §10): Keep Works domain-centric. Use the EventStore domain-service SDK and Platform-owned hosting, with no Works-owned AppHost, direct Dapr integration, or duplicated sibling capability.
+- C2 (PRD §§4, 8, 10): Maintain tenant isolation, authenticated actor provenance, historical replay, stable discriminators, and compatible durable contracts.
+- C3 (PRD §§5, 6): Keep Works v1 out of UI, MCP/CLI/email adapters, routing and cost engines, and sibling-owned stores.
+- C4 (PRD §§9–11): Verify traceable behavior through focused kernel, architectural, and persisted runtime gates.
+
+## Done when
+
+- The v1 work item lifecycle, effort semantics, scheduling, and executor binding meet the PRD’s functional and negative cases.
+- Durable tree, Roll-Up, and Saga behavior is recoverable and tenant-safe.
+- Platform topology and persisted proofs satisfy the applicable operational, authorization, compatibility, and rollback gates.
+- The migrated planning record distinguishes delivered acceptance from forward requirements.
+
+## Boundaries
+
+v1 covers the coordination kernel and thin domain boundary. User interfaces, agent or operator channel adapters, and production routing stay with their owning modules.
+
+## References
+
+- prd — `_bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md`
+- architecture — `_bmad-output/initiative-works/architecture-works/architecture-works.md`
+- design — `_bmad-output/initiative-works/ux-works-2026-06-14/DESIGN.md`
+- experience — `_bmad-output/initiative-works/ux-works-2026-06-14/EXPERIENCE.md`
+- historical forward requirement map and acceptance — `_bmad-output/initiative-works/archive-v6/epics.md`
+- historical status and action items — `_bmad-output/initiative-works/archive-v6/sprint-status.yaml`
+- current deferred-work ledger — `_bmad-output/initiative-works/deferred-work.md`
+- path-bound historical evidence — `_bmad-output/implementation-artifacts/evidence`
+
+## Notes
+
+- Proof packets remain at their original paths. Historical acceptance is carried forward without marking more work complete.
+- Action item: Epic 1 — Charlie (Senior Dev) (open) — Restore the kernel source-not-package guarantee: Hexalith.Commons.UniqueIds resolves as a NuGet package in all three kernel projects while references/Hexalith.Commons is checked out. Set HexalithCommonsFromSource and rewrite P0_HexalithDependenciesUseProjectReferencesNotPackageReferences to assert over the restored project.assets.json closure.
+- Action item: Epic 1 — Amelia (Dev) (open) — Turn the architecture-fitness gate green: BuildConfigurationTests.P0_GlobalJsonPinsSdkTestRunnerAndAspireSdk expects SDK 10.0.400 but global.json says 10.0.401 since commit 0572f79.
+- Action item: Epic 1 — Winston (Architect) (open) — Decide one malformed-payload policy and make it uniform across aggregate, projection descriptors and decoder; Apply(ConversationLinked) throws where Apply(ReEstimated) tolerates. Add JsonRequired to ConversationLinked.ConversationCorrelationId and a fitness test that no Apply overload throws on a null value-object member.
+- Action item: Epic 1 — Charlie (Senior Dev) (open) — Extend the envelope/payload identity check to all 15 command wrappers in WorkItemEventStoreAggregate (only LinkConversation has it), decide whether a routing mismatch is a rejection or an infrastructure fault, and fix the Status==Unknown early-return in EnsureEstablishedIdentityMatches.
+- Action item: Epic 1 — Winston (Architect) (open) — Re-open DW-6: ConversationCorrelationId was closed as opaque on the condition that key or topic adoption would define validation; Story 1.5 made it an exact-equality conflict key. Normalize and cap it, and test that a padded retry links idempotently.
+- Action item: Epic 1 — Amelia (Dev) (open) — Fix three artifact-provenance defects: re-attribute Story 1.5 deferred-work entries to Story 4.8, delete or supersede the stale bmad-build-auto-result-1-5 artifact that still reads status blocked, and correct spec-1-5 check-offs that landed in commit 785e32a.
+- Action item: Epic 1 — Administrator (open) — Repair the action-item channel: sprint-status.yaml had no action_items key, so Epic 3 and Epic 4 retro commitments are invisible to tooling. Backfill them, then transition epic-1, epic-2 and epic-3 from in-progress to done.
+- Action item: Epic 1 — Dana (QA) (open) — Close three guards that assert less than they promise: make the .slnx check set-equality against the filesystem glob, extend the warnings-as-errors assertion to every Hexalith.Works csproj, and add TimeProvider to the kernel banned-symbol list.
+- Action item: Epic 1 — Dana (QA) (open) — Replace the sibling-data denylist with a structural check: ShouldNotContain(displayName) is ordinal so partyDisplayName defeats it, and the NFR-11 guard matches only typeof(Expectation) exactly.
+- Action item: Epic 1 — Winston (Architect) (open) — Fix build-configuration debts Epic 1 created and never revisited: re-enable or scope NuGetAudit with a recorded reason, set GenerateDocumentationFile so the XML-doc rule has a gate, and add .gitattributes to settle line endings (editorconfig says CRLF; 34 of 276 cs files have CR).
+- Action item: Epic 1 — Paige (Tech Writer) (open) — Align the two boundary seams: IExecutorRouter is declared abstraction-only and fitness-guarded while IExpectationResolver is described as delivered but is reachable from no command and registered nowhere. Also record or drop the existing-correlation disclosure in WorkItemConversationLinkRejected.
+- Action item: Epic 1 — Administrator (open) — Escalate a skipped retrospective instead of logging it (Epic 1 and Epic 2 retros were skipped by an orchestrator stall on 2026-06-16 and stayed invisible for three months), and carry the remaining unverified lens findings into deferred-work.md for triage.
+- Action item: Epic 2 — Amelia (Dev) (open) — Make progress and payload sequencing overflow-safe: compare progress delta with Remaining before addition, define explicit sequence-exhaustion behavior for one- and two-event results, and add decimal.MaxValue, long.MaxValue, and long.MaxValue - 1 tests.
+- Action item: Epic 2 — Charlie (Senior Dev) (open) — Make the lifecycle authority executable and singular: route progress and planning status decisions through the shared policy, consume or verify LifecycleOutcome.Target, mechanically bind the Markdown matrix, and cover every live ReEstimate status and rejection act label.
+- Action item: Epic 2 — Dana (QA) (open) — Derive durable-catalog completeness from the Contracts assembly and fail when a decorated command, success event, or rejection lacks a catalog sample, stable discriminator, or required golden representations.

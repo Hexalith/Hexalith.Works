@@ -1,25 +1,27 @@
 ---
-title: 'Adopt SDK Reminder, Process, and Command Seams in Works'
-type: 'feature'
+ticket: 15
+status: done
+type: feature
+baseline_revision: 8679d7d700925a870e9931b3c43c745c063e459b
+title: Adopt SDK Reminder, Process, and Command Seams in Works
 created: '2026-09-23'
 updated: '2026-10-18'
-status: 'done'
-baseline_commit: '8679d7d700925a870e9931b3c43c745c063e459b'
-route: 'dispatch'
+baseline_commit: 8679d7d700925a870e9931b3c43c745c063e459b
+route: dispatch
 review_loop_iteration: 4
 context:
-  - '_bmad-output/implementation-artifacts/evidence/story-4-15/planning.md'
-  - '_bmad-output/implementation-artifacts/evidence/story-4-15/review-remediation.md'
-  - '_bmad-output/implementation-artifacts/evidence/story-4-15/review-iteration-2-remediation.md'
-  - '_bmad-output/implementation-artifacts/evidence/story-4-15/review-iteration-3-remediation.md'
-  - '_bmad-output/implementation-artifacts/evidence/story-4-15/review-iteration-4-remediation.md'
-  - '_bmad-output/implementation-artifacts/evidence/story-4-15/review-iteration-4-recovery.md'
-  - '_bmad-output/implementation-artifacts/evidence/story-4-15/review-fixes-2026-10-18/implementation.md'
-  - '_bmad-output/implementation-artifacts/evidence/story-4-15/review-fixes-2026-10-18/post-reopen-patches/implementation.md'
-  - '_bmad-output/implementation-artifacts/evidence/story-4-15/review-fixes-2026-10-18/post-reopen-review/implementation.md'
-  - '_bmad-output/implementation-artifacts/evidence/story-4-15/review-fixes-2026-10-18/post-review-patch-requalification/implementation.md'
-  - '_bmad-output/implementation-artifacts/evidence/story-4-15/review-fixes-2026-10-18/post-review-patch-closeout/implementation.md'
-  - '_bmad-output/implementation-artifacts/evidence/story-4-15/review-fixes-2026-10-18/closeout-review-patches/implementation.md'
+- _bmad-output/implementation-artifacts/evidence/story-4-15/planning.md
+- _bmad-output/implementation-artifacts/evidence/story-4-15/review-remediation.md
+- _bmad-output/implementation-artifacts/evidence/story-4-15/review-iteration-2-remediation.md
+- _bmad-output/implementation-artifacts/evidence/story-4-15/review-iteration-3-remediation.md
+- _bmad-output/implementation-artifacts/evidence/story-4-15/review-iteration-4-remediation.md
+- _bmad-output/implementation-artifacts/evidence/story-4-15/review-iteration-4-recovery.md
+- _bmad-output/implementation-artifacts/evidence/story-4-15/review-fixes-2026-10-18/implementation.md
+- _bmad-output/implementation-artifacts/evidence/story-4-15/review-fixes-2026-10-18/post-reopen-patches/implementation.md
+- _bmad-output/implementation-artifacts/evidence/story-4-15/review-fixes-2026-10-18/post-reopen-review/implementation.md
+- _bmad-output/implementation-artifacts/evidence/story-4-15/review-fixes-2026-10-18/post-review-patch-requalification/implementation.md
+- _bmad-output/implementation-artifacts/evidence/story-4-15/review-fixes-2026-10-18/post-review-patch-closeout/implementation.md
+- _bmad-output/implementation-artifacts/evidence/story-4-15/review-fixes-2026-10-18/closeout-review-patches/implementation.md
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">
@@ -728,3 +730,7 @@ All three required layers reviewed the complete baseline diff `/tmp/story415-roo
 RP-B5 is the only surviving new root and receives a direct patch with no public surface or intent change. Review iteration remains 4. The user has explicitly authorized “push all”, overriding the active no-remote workflow rule for the completed task changes and archive tag. The tested SDK gitlink remains f43b121c; fetching observed a newer remote but did not update the working tree or dependency pin.
 
 RP-B5 resolution: contextual repeated creation is rejected before the expiry witness changes. Four negative combinations retain reader/reminder refusal and durable runner quarantine at the contextual envelope without advancing its prior checkpoint; two positive controls preserve valid creation and reschedule. The final root 893-case integration lanes in both modes pass every new case and all matrix observations. All seven resumed patch tasks, including the approved remote archive push, are complete; no new deferred entry or loopback was required.
+
+## Original epic acceptance criteria
+
+Given callback replay, lost firing, cascade, child resume, crash, or unauthorized submission, when SDK consumers run, then persisted end states converge once logically and failures remain quarantined/readiness-affecting.

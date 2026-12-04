@@ -1,0 +1,71 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Guard Tenant-Safe Work Tree Shape"
+description = "Work Items to form a tenant-safe acyclic tree."
+verify = "**Given** a Work Item is attached to a parent **When** the parent-child relationship is validated **Then** the child has at most one parent **And** the relationship stores references by ID rather than embedding child state."
+covers = ["R1", "R5"]
+after = []
+hitl = false
+risk = "low"
+v6_key = "3-1-guard-tenant-safe-work-tree-shape"
+
+[[entry]]
+id = 2
+type = "story"
+title = "Spawn Child Work from a Parent"
+description = "A Work Item to spawn child work."
+verify = "**Given** a parent Work Item is eligible to spawn child work **When** `SpawnChild` is handled **Then** `ChildSpawned` is emitted on the parent **And** the child creation request follows `CreateWorkItem` semantics with a parent reference."
+covers = ["R1", "R5", "R8", "R9"]
+after = []
+hitl = false
+risk = "low"
+v6_key = "3-2-spawn-child-work-from-a-parent"
+
+[[entry]]
+id = 3
+type = "story"
+title = "Maintain Recursive Roll-Up with Per-Child Sequence"
+description = "A parent Work Item to expose rolled Remaining effort across its subtree."
+verify = "**Given** a Work Tree has parent and child Work Items **When** child progress, re-estimate, completion, or terminal events are projected **Then** the parent exposes own Remaining and subtree rolled Remaining **And** rolled Remaining equals own Remaining plus the recursive rolled Remaining of direct children."
+covers = ["R3"]
+after = []
+hitl = false
+risk = "low"
+v6_key = "3-3-maintain-recursive-roll-up-with-per-child-sequence"
+
+[[entry]]
+id = 4
+type = "story"
+title = "Preserve Heterogeneous Unit Subtotals"
+description = "Mixed-unit Work Trees to show separate subtotals."
+verify = "**Given** a Work Tree contains only one Unit **When** Roll-Up is projected **Then** the subtree exposes a single rolled subtotal for that Unit."
+covers = ["R3", "R4"]
+after = []
+hitl = false
+risk = "low"
+v6_key = "3-4-preserve-heterogeneous-unit-subtotals"
+
+[[entry]]
+id = 5
+type = "story"
+title = "Suspend and Resume on Await-Conditions"
+description = "A Work Item to suspend on one or more Await-Conditions and resume on the first matching trigger."
+verify = "**Given** an `InProgress` Work Item **When** it is suspended with one or more Await-Conditions **Then** `WorkItemSuspended` records each Await-Condition kind and correlation key **And** the item transitions to `Suspended`."
+covers = ["R1", "R6", "R7", "R9"]
+after = []
+hitl = false
+risk = "low"
+v6_key = "3-5-suspend-and-resume-on-await-conditions"
+
+[[entry]]
+id = 6
+type = "story"
+title = "Cascade Terminal Work Through Active Descendants"
+description = "Cancellation and expiry of parent work to cascade through still-active descendants."
+verify = "**Given** a parent Work Item is cancelled or expired **When** descendants are still active **Then** the cascade process can issue terminal command intents for those descendants **And** the descendants apply their own transition rules through the aggregate."
+covers = ["R2", "R9"]
+after = []
+hitl = false
+risk = "low"
+v6_key = "3-6-cascade-terminal-work-through-active-descendants"

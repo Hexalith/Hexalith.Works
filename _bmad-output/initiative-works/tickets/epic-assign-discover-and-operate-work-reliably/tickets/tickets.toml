@@ -1,0 +1,191 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Bind Work to a Uniform Party Executor"
+description = "Every executor to be represented by one `ExecutorBinding`."
+verify = "**Given** the executor binding contract is inspected **When** it is used by Work Item commands, events, state, and read models **Then** it contains `PartyId`, `Channel`, and `AuthorityLevel` **And** it does not contain an executor-kind-specific subtype or branch discriminator."
+covers = ["R1", "R3"]
+after = []
+hitl = false
+risk = "low"
+v6_key = "4-1-bind-work-to-a-uniform-party-executor"
+
+[[entry]]
+id = 2
+type = "story"
+title = "Assign, Reassign, and Hand Off Work"
+description = "Assign and hand off work through one operation."
+verify = "**Given** a Work Item can accept assignment **When** `AssignWorkItem` is handled with an `ExecutorBinding` **Then** `WorkItemAssigned` is emitted **And** replayed state contains the supplied binding."
+covers = ["R1", "R2", "R3"]
+after = []
+hitl = false
+risk = "low"
+v6_key = "4-2-assign-reassign-and-hand-off-work"
+
+[[entry]]
+id = 3
+type = "story"
+title = "Claim Queued Work with Single-Claim-Wins"
+description = "Claim work from a shared queue."
+verify = "**Given** a Work Item is `Queued` **When** an executor claims it with an `ExecutorBinding` **Then** `WorkItemClaimed` is emitted **And** the item transitions to `InProgress` bound to the claimant."
+covers = ["R2", "R3"]
+after = []
+hitl = false
+risk = "low"
+v6_key = "4-3-claim-queued-work-with-single-claim-wins"
+
+[[entry]]
+id = 4
+type = "story"
+title = "Resolve the Tenant's What's Next Queue"
+description = "Ask what work is next for a tenant."
+verify = "**Given** a tenant has `Queued` and `Assigned` Work Items **When** the what's-next query is executed **Then** the query returns only that tenant's eligible queued and assigned items **And** query-side authorization and result filtering are applied in addition to tenant scoping."
+covers = ["R2", "R3", "R4"]
+after = []
+hitl = false
+risk = "low"
+v6_key = "4-4-resolve-the-tenant-s-what-s-next-queue"
+
+[[entry]]
+id = 5
+type = "story"
+title = "Prove the Command/Event Pipeline Under Aspire"
+description = "An Aspire-hosted proof of the Works command and event pipeline."
+verify = "**Given** the historical Works AppHost is started for local testing **When** topology is inspected **Then** it wires Works, ServiceDefaults, EventStore dependencies, projection infrastructure, and Dapr components needed for command and event tests **And** it does not expose production UI, MCP, chatbot, email, routing, cost, or security-hardening adapters."
+covers = ["R5", "R6"]
+after = []
+hitl = false
+risk = "low"
+v6_key = "4-5-prove-the-command-event-pipeline-under-aspire"
+
+[[entry]]
+id = 6
+type = "story"
+title = "Prove Reminder and Reactor Recovery"
+description = "Reminder and Reactor recovery proved separately from the core pipeline."
+verify = "**Given** a date-based Await-Condition exists **When** the Dapr actor reminder fires **Then** the adapter issues a `ResumeWorkItem` command with the deterministic Await-Condition key **And** the aggregate remains clock-free."
+covers = ["R5", "R6"]
+after = ["3.6"]
+hitl = false
+risk = "low"
+v6_key = "4-6-prove-reminder-and-reactor-recovery"
+
+[[entry]]
+id = 7
+type = "story"
+title = "Trigger Reactor Translators from the Live Event Stream"
+description = "The running Works host to consume the domain event stream and drive the Reactor translators."
+verify = "**Given** the historical Works host runs under the Aspire topology **When** a parent Work Item reaches `Cancelled` or `Expired` **Then** an at-least-once event-consumption path invokes the cascade dispatcher and active descendants receive idempotent terminal commands discovered from a re-readable projection **And** already-terminal descendants are identified from the persisted Roll-Up read model, not hardcoded as active."
+covers = ["R5", "R6"]
+after = []
+hitl = false
+risk = "low"
+v6_key = "4-7-trigger-reactor-translators-from-the-live-event-stream"
+
+[[entry]]
+id = 8
+type = "story"
+title = "Register and Reconcile Date Reminders Durably"
+description = "Date reminders registered when an item suspends and reconciled from a working pending-await source."
+verify = "**Given** an item suspends with a `DateReached` Await-Condition in the running topology **When** the event path observes the suspension **Then** a self-targeted durable Dapr reminder is registered with the deterministic name and duplicate registration remains idempotent **And** the item resumes when the date fires without requiring a host restart."
+covers = ["R5", "R6"]
+after = []
+hitl = false
+risk = "low"
+v6_key = "4-8-register-and-reconcile-date-reminders-durably"
+
+[[entry]]
+id = 9
+type = "story"
+title = "Migrate Works Hosting to the Platform Boundary"
+description = "Works hosted through the shared EventStore domain-service SDK and a platform-owned Aspire topology."
+verify = "**Given** the Works repository is inspected after migration **When** its solution and published artifacts are enumerated **Then** no `Hexalith.Works.AppHost`, `Hexalith.Works.ServiceDefaults`, or other Works-owned `*.AppHost`, `*.Aspire`, or `*.ServiceDefaults` project remains."
+covers = ["R5", "R6"]
+after = [10, 11, 12, 13, 14, 15, 16]
+hitl = false
+risk = "high"
+v6_key = "4-9-migrate-works-hosting-to-the-platform-boundary"
+
+[[entry]]
+id = 10
+type = "story"
+title = "Publish EventStore Projection Delivery and Rebuild Fence"
+description = "Generic event delivery and a bounded shared-projection epoch."
+verify = "Given concurrent delivery through capture and Commit, when a rebuild promotes, then readers select one committed generation and catch-up converges. Given a crash, conflict, or 10,000-item capture/stage, when recovery runs, then no acknowledged envelope is lost and the published contract tests pass."
+covers = ["R5", "R6"]
+after = []
+hitl = false
+risk = "low"
+v6_key = "4-10-publish-eventstore-projection-delivery-and-rebuild-fence"
+
+[[entry]]
+id = 11
+type = "story"
+title = "Publish EventStore Typed Reminder Reconciliation"
+description = "Generic typed reminder registration and reconciliation."
+verify = "Given duplicate, stale, lost, or restarted reminder delivery, when the SDK reconciles, then one logical effect or audited no-op remains and pending intents stay discoverable."
+covers = ["R5", "R6"]
+after = []
+hitl = false
+risk = "low"
+v6_key = "4-11-publish-eventstore-typed-reminder-reconciliation"
+
+[[entry]]
+id = 12
+type = "story"
+title = "Publish EventStore Checkpointed Process and Recovery Runtime"
+description = "A checkpointed process runner with strict paging, quarantine, and readiness."
+verify = "Given a page boundary, crash, or invalid evidence, when the runner resumes, then no source envelope is skipped, unresolved work remains durable, and readiness degrades until authorized disposition."
+covers = ["R5", "R6"]
+after = []
+hitl = false
+risk = "low"
+v6_key = "4-12-publish-eventstore-checkpointed-process-and-recovery-runtime"
+
+[[entry]]
+id = 13
+type = "story"
+title = "Publish EventStore Trusted Effect Submission"
+description = "Deterministic effect IDs and target-partition receipts."
+verify = "Given identical or conflicting replay, when the target actor receives an effect, then it returns the durable prior outcome or quarantines the conflict without a second mutation; wrong origin, tenant, or purpose is denied."
+covers = ["R5", "R6"]
+after = []
+hitl = false
+risk = "low"
+v6_key = "4-13-publish-eventstore-trusted-effect-submission"
+
+[[entry]]
+id = 14
+type = "story"
+title = "Adopt SDK Projection and Query Seams in Works"
+description = "Domain folds and tenant query policy behind the published SDK seams."
+verify = "Given live delivery, rebuild, restart, and authorized or denied queries, when SDK consumers run, then persisted projections converge and only permitted tenant results are disclosed."
+covers = ["R4", "R5", "R6"]
+after = [10]
+hitl = false
+risk = "low"
+v6_key = "4-14-adopt-sdk-projection-and-query-seams-in-works"
+
+[[entry]]
+id = 15
+type = "story"
+title = "Adopt SDK Reminder, Process, and Command Seams in Works"
+description = "Pure reminder and Reactor translations driven by published SDK runtime APIs."
+verify = "Given callback replay, lost firing, cascade, child resume, crash, or unauthorized submission, when SDK consumers run, then persisted end states converge once logically and failures remain quarantined/readiness-affecting."
+covers = ["R5", "R6"]
+after = [11, 12, 13]
+hitl = false
+risk = "low"
+v6_key = "4-15-adopt-sdk-reminder-process-and-command-seams-in-works"
+
+[[entry]]
+id = 16
+type = "story"
+title = "Prove Platform Works Parity and Rollback"
+description = "One executable R1–R11 verifier and rollback drill."
+verify = "Given named producer versions and Works consumers, when `eng/verify-works-host.sh` runs from Platform, then every required row passes with a persisted end state, negative security case, and rollback evidence; the Agents clean-checkout gate still passes. No Works host is removed in this story."
+covers = ["R5", "R6"]
+after = [10, 11, 12, 13, 14, 15]
+hitl = false
+risk = "low"
+v6_key = "4-16-prove-platform-works-parity-and-rollback"

@@ -1,4 +1,8 @@
 ---
+ticket: 5
+status: done
+type: feature
+baseline_revision: 18143015200e573c17e7b572d12beeb2a7a0ce94
 baseline_commit: 18143015200e573c17e7b572d12beeb2a7a0ce94
 ---
 
@@ -414,3 +418,40 @@ GPT-5 Codex
   Task 4 claim "`RejectWorkItem(Requeue: true)` against already-`Rejected` is rejected and never
   reopens" unverified. Added `Default_reject_from_any_non_assigned_status_is_a_transition_rejection_and_never_reopens`
   (8 cases). New total: 332 passing tests (UnitTests 260). No production code changed.
+
+## Original epic acceptance criteria
+
+**Given** an estimated Work Item reaches Remaining zero through progress
+**When** state is replayed
+**Then** `WorkItemCompleted` makes the item terminal and later progress, schedule, assignment, or suspend commands emit an `IRejectionEvent`
+**And** exact duplicate completion or terminal commands return `DomainResult.NoOp` only where `docs/lifecycle-transition-matrix.md` explicitly lists them as idempotent.
+
+**Given** an unestimated Work Item is explicitly completed
+**When** the complete act is handled
+**Then** `WorkItemCompleted` is emitted
+**And** completion does not rely on the Remaining-equals-zero rule.
+
+**Given** a non-terminal Work Item is cancelled
+**When** `CancelWorkItem` is handled
+**Then** `WorkItemCancelled` is emitted
+**And** the item becomes terminal with no further progress accepted.
+
+**Given** a bound executor rejects an assignment
+**When** `RejectWorkItem` is handled with the default requeue behavior
+**Then** `WorkItemRejected` is emitted
+**And** the item returns to `Queued` for reassignment.
+
+**Given** a bound executor rejects an assignment as non-requeuable
+**When** `RejectWorkItem` is handled
+**Then** `WorkItemRejected` is emitted
+**And** the item becomes terminal.
+
+**Given** expiry is Due-Date or TTL driven
+**When** an expiry command is handled
+**Then** `WorkItemExpired` is emitted
+**And** the item becomes terminal without the aggregate reading a clock.
+
+**Given** cancel and expire may later cascade through a Work Tree
+**When** the nine-status cancel/expire transition table is reviewed
+**Then** every source status has an explicit decision
+**And** already-terminal descendants are defined as unaffected for downstream cascade execution.
