@@ -1,7 +1,7 @@
 ---
 type: migration
 title: Migrate Hexalith.Works planning and tickets from Method v6 to v7
-status: draft
+status: done
 created: 2026-12-04
 ---
 
@@ -10,9 +10,9 @@ created: 2026-12-04
 ## Decision and scope
 
 - Confirmed by the user on 2026-12-04: carry stories 4.9 and 5.5 into v7 as `in-progress`, with their acceptance criteria, build history, review findings, and baseline evidence. Do not finish them in v6 or change their status as part of this migration.
-- Proposed for approval: use the configured `planning-artifacts/` and `implementation-artifacts/` under `_bmad-output/`. No other source was identified. Keep `_bmad-output/` in this repository and create one `initiative-works` for the one Works PRD. Do not create a repository or workspace or change a submodule.
-- Proposed for approval: retain every architecture version and planning run. Keep unnumbered standalone specs as direct build input at their current paths. There are no unstarted numbered stories to fold and no separate prerelease spec folder to convert.
-- Proposed exception for approval: keep `implementation-artifacts/evidence/` as a read-only historical path, and link to it from the initiative and Epic 4. Its verification manifests and engineering documentation cite the existing paths. Moving those packets would break citations and could invalidate checks over the retained artifacts. This keeps 10,102 evidence files (9,129 tracked) byte-for-byte at their original paths. Ordinary test summaries and loose story-specific evidence are still placed with their owners.
+- Approved on 2026-12-04: use the configured `planning-artifacts/` and `implementation-artifacts/` under `_bmad-output/`. No other source was identified. Keep `_bmad-output/` in this repository and create one `initiative-works` for the one Works PRD. Do not create a repository or workspace or change a submodule.
+- Approved: retain every architecture version and planning run. Keep unnumbered standalone specs as direct build input at their current paths. There are no unstarted numbered stories to fold and no separate prerelease spec folder to convert.
+- Approved exception: keep `implementation-artifacts/evidence/` as a read-only historical path, and link to it from the initiative and Epic 4. Its verification manifests and engineering documentation cite the existing paths. Moving those packets would break citations and could invalidate checks over the retained artifacts. This keeps 10,102 evidence files (9,129 tracked) byte-for-byte at their original paths. Ordinary test summaries and loose story-specific evidence are still placed with their owners.
 - The BMad Method installation is already 7.2.0. The v6 → v7 artifact migration applies because there is an `epics.md` and a `sprint-status.yaml` and no v7 initiative. The separate v7 preview migration does not match. The new ticket tree already uses `tickets/` at both levels.
 - Verified backup: `.v6-v7-migration-backup-20261204-1950/`. Recursive content comparisons of `_bmad/` and `_bmad-output/` both passed, and the backup ignores itself in Git. The backup will not be staged or committed.
 
@@ -278,3 +278,37 @@ The entries below match a legacy source path outside the migration scope. On exe
 - `docs/sdk-boundary-verification.md` — lines 3.
 - `docs/sdk-projection-query-adoption.md` — lines 25, 134, 136.
 - `docs/sdk-reminder-process-adoption.md` — lines 53, 57, 75, 79, 89, 159.
+
+## Migration result and checklist
+
+The approved migration is complete in the local repository. `initiative-works` is active in the personal BMad configuration. BMad reports five epics and 37 stories, with 35 `done` and only 4.9 and 5.5 `in-progress`. The backlog is empty. The two open stories retain their recorded baseline revisions and review histories.
+
+| Check | Result |
+| --- | --- |
+| 1. Source reconciliation | Passed. All 10,431 original output files or links have an approved destination or retained path. There were 185 moves. All 10,102 files in the retained proof tree compare byte-for-byte with the backup. |
+| 2. Document and folder shape | Passed. The initiative, backlog, and archive roots exist. The adopted document folders have matching entry points or routers. Five historical spine symlinks resolve to the migrated spine. |
+| 3. Versions | Passed. Original planning versions and run companions are accounted for. Twenty superseded numbered records are verbatim in `archive-v6/`, with their histories joined into the corresponding plans. |
+| 4. Board status | Passed. `tickets.py status` resolved the same five-epic tree via both its explicit path and the active initiative. Its 35 done and two in-progress stories match the archived sprint tracker. It found no undeclared or unpinned dependencies or ordering conflicts. |
+| 5. Story joins | Passed. `tickets.py find <initiative> <epic.story>` resolved all 37 expected plans and no pulled story files. |
+| 6. Status, revision, and retrospectives | Passed with the baseline exceptions below. All 37 plans have a build type and preserved status. Thirty-one primary baselines resolve to Git commits. Four retrospectives sit beside their epic. Epic 1 kept `accepted-with-open-items`, Epic 2 kept `rejected`, and Epics 3 and 4 retain reports with no invented verdict. |
+| 7. Requirement trace | Passed. `tickets.py trace` returned `clean: true` for the initiative and each epic, with no uncovered or dangling requirements, mismatched coverage, or missing plan citations. The v6 forward candidates remain non-executable. |
+| 8. Prerelease spec folders | No eligible prerelease specs or `CAP-*` migrations were found. Neither v7 preview-layout detection rule matches the migrated tree. |
+| 9. Live paths | Passed within scope. The audit checked 1,451 local link and structured path references. It found no migration-caused failures. The 122 unresolved references already existed across eight historical reports or review records, principally links to retired Works hosts or older sibling source layout. Changed-target references outside the store are listed below. Links inside archived or retained files were excluded as agreed. |
+| 10. Active initiative | Passed. Merged config resolves `_bmad-output` and `initiative-works`, and the default ticket command opens this initiative. |
+| 11. Module output paths | Passed. The design system points to the migrated UX `DESIGN.md`. TEA still uses `_bmad-output/test-artifacts`. The installer-managed configuration did not change. |
+| 12. Git store | Passed. The store is still in the same repository with no nested Git store or submodule changes. Nothing was pushed. |
+| 13. Backup and history | Passed. The full backup was checked before the moves and remains ignored and uncommitted. Git follows 182 moves to their old histories directly. Three paths were identical symlinks, so Git's heuristic could not identify the original filename uniquely. For each of those, the named original was verified in the prior tree and its symlink blob matched the destination in the 100%-rename checkpoint. |
+| 14. Decisions and reporting | Passed. The approved scope, source inventory, exceptions, and results are recorded here. |
+
+The selected primary records for 4.8, 4.16, 5.1, 5.2, 5.3, and 5.4 did not record a trustworthy baseline for that build. Any baseline recorded by a prior build is still in its archived original and the plan's Prior builds section. It was not substituted for the primary baseline.
+
+| Outside-store file left unchanged | Reference to update separately |
+| --- | --- |
+| `.github/copilot-instructions.md`, `AGENTS.md`, `CLAUDE.md` | Line 123 in each still describes the former planning and implementation artifact folders. |
+| `docs/sdk-projection-query-adoption.md` | Line 25 names the former deferred-work ledger path. The current ledger is `_bmad-output/initiative-works/deferred-work.md`. |
+
+Local checkpoints are `6019bece` (baseline), `d2a35904` (byte-identical moves), `09bd1098` (ticket tree), `3c2e2732` (live links and entry points), `df3ddc22` (configuration), and `29b74b0c` (verified plan traces and context references). The final report is recorded separately. All migration commit messages used the repository's shared validator. No product build or runtime qualification was rerun for this artifact-only migration.
+
+The backup `.v6-v7-migration-backup-20261204-1950/` is yours to keep or delete once you are satisfied with the migrated artifacts. The former sprint tracker and epic breakdown remain verbatim in `initiative-works/archive-v6/`.
+
+Sofia (`bmad-agent-po`) now owns the v7 ticket tree workflow in place of `bmad-sprint-planning`, `bmad-create-epics-and-stories`, `bmad-ticket`, `bmad-spec`, and `bmad-correct-course`. Use `bmad-build` to resume an entry without pulling a standalone story file first. Use `bmad-project-context` separately to refresh the root instructions for the new layout.
