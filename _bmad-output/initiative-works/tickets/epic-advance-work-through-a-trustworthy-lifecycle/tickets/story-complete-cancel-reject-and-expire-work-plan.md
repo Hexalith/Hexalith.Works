@@ -419,6 +419,14 @@ GPT-5 Codex
   reopens" unverified. Added `Default_reject_from_any_non_assigned_status_is_a_transition_rejection_and_never_reopens`
   (8 cases). New total: 332 passing tests (UnitTests 260). No production code changed.
 
+## Migrated requirement trace
+
+This maps the original acceptance record to the v7 tree. It does not change delivery status or add acceptance evidence.
+
+- R3 in this epic → R6 (FR-6) in the initiative.
+- R5 in this epic → R8 (FR-8) in the initiative.
+- R7 in this epic → R10 (FR-10) in the initiative.
+
 ## Original epic acceptance criteria
 
 **Given** an estimated Work Item reaches Remaining zero through progress

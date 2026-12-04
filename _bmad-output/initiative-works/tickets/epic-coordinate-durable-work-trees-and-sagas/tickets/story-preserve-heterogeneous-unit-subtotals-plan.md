@@ -466,6 +466,13 @@ retain-last-valid + degraded + metadata-only diagnostic, idempotent/order-tolera
   current bounded-tree, in-memory scale and consistent with the explicitly deferred runtime/perf scope;
   memoization would add regression risk for no present benefit.
 
+## Migrated requirement trace
+
+This maps the original acceptance record to the v7 tree. It does not change delivery status or add acceptance evidence.
+
+- R3 in this epic → R11 (FR-11) in the initiative.
+- R4 in this epic → R12 (FR-12) in the initiative.
+
 ## Original epic acceptance criteria
 
 **Given** a Work Tree contains only one Unit

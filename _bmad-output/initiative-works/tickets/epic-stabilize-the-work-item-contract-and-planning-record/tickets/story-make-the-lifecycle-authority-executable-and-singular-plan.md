@@ -75,6 +75,12 @@ The present documentation fitness test checks names. Extend it to compare outcom
 
 [Product requirements](../../../prd-works-2026-06-14/prd-works-2026-06-14.md) · [Architecture decisions](../../../architecture-works/architecture-works.md) · [Epic 5 acceptance criteria](../../../archive-v6/epics.md#story-52-make-the-lifecycle-authority-executable-and-singular) · [September handoff and retrospective gates](../../../sprint-change-proposal-2026-09-14/sprint-change-proposal-2026-09-14.md)
 
+## Migrated requirement trace
+
+This maps the original acceptance record to the v7 tree. It does not change delivery status or add acceptance evidence.
+
+- R2 in this epic → R6 (FR-6) in the initiative.
+
 ## Original epic acceptance criteria
 
 **Given** progress, re-estimation, rescheduling, or any lifecycle command is handled
@@ -126,7 +132,7 @@ baseline_commit: 352c23395f2d669b56d8fbcc19e383ef6af0cedc
 route: dispatch
 review_loop_iteration: 0
 context:
-- '{project-root}/_bmad-output/implementation-artifacts/epic-5-context.md'
+- '{project-root}/_bmad-output/initiative-works/archive-v6/epic-5-context.md'
 ```
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">

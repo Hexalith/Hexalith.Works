@@ -423,6 +423,12 @@ Approved after auto-fix. No critical issues remain.
 - `DOTNET_CLI_HOME=/tmp tests/Hexalith.Works.ArchitectureTests/bin/Release/net10.0/Hexalith.Works.ArchitectureTests` — 26/26 passed.
 - `DOTNET_CLI_HOME=/tmp tests/Hexalith.Works.PropertyTests/bin/Release/net10.0/Hexalith.Works.PropertyTests` — 1/1 passed; FsCheck executed 100 generated cases.
 
+## Migrated requirement trace
+
+This maps the original acceptance record to the v7 tree. It does not change delivery status or add acceptance evidence.
+
+- R3 in this epic → R11 (FR-11) in the initiative.
+
 ## Original epic acceptance criteria
 
 **Given** a Work Tree has parent and child Work Items

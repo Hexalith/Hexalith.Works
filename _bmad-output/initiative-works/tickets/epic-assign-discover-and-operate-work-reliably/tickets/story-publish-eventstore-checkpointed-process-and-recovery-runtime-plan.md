@@ -791,6 +791,13 @@ Previous implementation only, withdrawn after review cycle 3: Debug solution bui
 
 Record package-consumer commands, persisted end state, and SDK version. Run test projects separately.
 
+## Migrated requirement trace
+
+This maps the original acceptance record to the v7 tree. It does not change delivery status or add acceptance evidence.
+
+- R5 in this epic → R24 (FR-24) in the initiative.
+- R6 in this epic → R25 (FR-25) in the initiative.
+
 ## Original epic acceptance criteria
 
 Given a page boundary, crash, or invalid evidence, when the runner resumes, then no source envelope is skipped, unresolved work remains durable, and readiness degrades until authorized disposition.

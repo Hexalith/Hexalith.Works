@@ -367,6 +367,13 @@ GPT-5 Codex
 - Highest implementation risks, in order: (1) the tenant-composed topic-name trap and (2) the non-Web payload-decode trap — both make a naive SDK-seam wiring silently dead; Task 2 sequences the proofs before the build-out. (3) The Tier-3 gateway-timeout blocker predates this story and may persist at the current submodule; Task 1/Task 7 re-baseline it and record honestly rather than gating the story on infrastructure outside this repo's control.
 - The EventStore submodule has moved (`c6b72caa` observed) since the correct-course recorded the blocker at `fbc78e58` — Task 1 re-verifies every submodule-dependent claim before code changes.
 
+## Migrated requirement trace
+
+This maps the original acceptance record to the v7 tree. It does not change delivery status or add acceptance evidence.
+
+- R5 in this epic → R24 (FR-24) in the initiative.
+- R6 in this epic → R25 (FR-25) in the initiative.
+
 ## Original epic acceptance criteria
 
 **Given** the historical Works host runs under the Aspire topology

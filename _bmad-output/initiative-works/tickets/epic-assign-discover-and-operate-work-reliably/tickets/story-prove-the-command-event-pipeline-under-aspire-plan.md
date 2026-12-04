@@ -311,6 +311,13 @@ No CRITICAL findings: every `[x]` task is genuinely implemented, ACs #1–#3 are
 | 2026-06-17 | 1.0 | Implemented all 8 tasks: runnable Works domain-service host + adapter aggregate, runtime projection/query adapter, AppHost topology + Dapr components, Aspire model-inspection + adapter-convergence tests (command smoke test prerequisite-gated/skipped), 5 governance guards, docs/test-summary. Aspire pins reconciled to 13.4.5 (submodule drift). 608 green + 1 skipped; catalog 36; golden corpus unchanged. Status → review. |
 | 2026-06-17 | 1.1 | Adversarial code review (auto-fix). Verified build (0/0) and all 608+1 test counts independently. Applied 3 fixes in the runtime adapter: (1) propagate correlation id into the read-model write context + dispatcher logs for AC #4; (2) replace the unbounded hand-built `EventTypes` log field with the bounded platform `WithEventDiagnostics`; (3) source `WhatsNextProjectionType` from the pinned pure constant. Re-verified 0/0 build and 608 green + 1 skipped. No CRITICAL findings. Status → done. |
 
+## Migrated requirement trace
+
+This maps the original acceptance record to the v7 tree. It does not change delivery status or add acceptance evidence.
+
+- R5 in this epic → R24 (FR-24) in the initiative.
+- R6 in this epic → R25 (FR-25) in the initiative.
+
 ## Original epic acceptance criteria
 
 **Given** the historical Works AppHost is started for local testing

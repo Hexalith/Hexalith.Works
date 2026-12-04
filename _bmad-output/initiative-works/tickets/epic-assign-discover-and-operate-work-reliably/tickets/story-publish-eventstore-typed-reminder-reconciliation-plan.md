@@ -3013,6 +3013,13 @@ Delta review C30 (2026-10-10) is a fresh-context review of the C28 record and sy
 - `false` — C30-AA11: Both records state the same terminal-row rule.
 - `false` — C30-AA13: The `done`/`review` pair is the bmad-build handoff, and this review's status step sets both.
 
+## Migrated requirement trace
+
+This maps the original acceptance record to the v7 tree. It does not change delivery status or add acceptance evidence.
+
+- R5 in this epic → R24 (FR-24) in the initiative.
+- R6 in this epic → R25 (FR-25) in the initiative.
+
 ## Original epic acceptance criteria
 
 Given duplicate, stale, lost, or restarted reminder delivery, when the SDK reconciles, then one logical effect or audited no-op remains and pending intents stay discoverable.

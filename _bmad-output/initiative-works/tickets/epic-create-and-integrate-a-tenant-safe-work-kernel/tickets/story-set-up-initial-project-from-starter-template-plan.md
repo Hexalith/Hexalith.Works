@@ -320,6 +320,13 @@ GPT-5 Codex
 
 - 2026-06-15: Implemented Story 1.1 scaffold, adopted architecture fitness tests, recorded EventStore constraints, and validated Release build/test baseline.
 
+## Migrated requirement trace
+
+This maps the original acceptance record to the v7 tree. It does not change delivery status or add acceptance evidence.
+
+- R3 in this epic → R21 (FR-21) in the initiative.
+- R5 in this epic → R23 (FR-23) in the initiative.
+
 ## Original epic acceptance criteria
 
 **Given** the Hexalith.Works umbrella repository with only root-declared submodules available

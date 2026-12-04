@@ -94,6 +94,13 @@ The ten follow-up review patches passed the Debug source solution build and all 
 
 [Product requirements](../../../prd-works-2026-06-14/prd-works-2026-06-14.md) · [Architecture decisions](../../../architecture-works/architecture-works.md) · [Epic 5 acceptance criteria](../../../archive-v6/epics.md#story-53-preserve-re-estimate-overrun-and-enforce-bounded-act-notes) · [September handoff and retrospective gates](../../../sprint-change-proposal-2026-09-14/sprint-change-proposal-2026-09-14.md)
 
+## Migrated requirement trace
+
+This maps the original acceptance record to the v7 tree. It does not change delivery status or add acceptance evidence.
+
+- R3 in this epic → R7 (FR-7) in the initiative.
+- R5 in this epic → R9 (FR-9) in the initiative.
+
 ## Original epic acceptance criteria
 
 **Given** a Work Item whose cumulative Done exceeds a proposed non-negative replacement estimate in the established Unit
@@ -141,7 +148,7 @@ baseline_commit: f70a521b3e7220c9d984951316f067e0333dedef
 route: dispatch
 review_loop_iteration: 0
 context:
-- '{project-root}/_bmad-output/implementation-artifacts/epic-5-context.md'
+- '{project-root}/_bmad-output/initiative-works/archive-v6/epic-5-context.md'
 ```
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">

@@ -556,6 +556,13 @@ guard + boundary-record note). Every `[x]` task verified done.
 No Critical or High findings. DC1 (`WorkItemTransitionRejected`, no new `ClaimRejected`/`ConcurrencyRejected`)
 and DC3/DC4 (no production change, claim unconditional, `AuthorityLevel` carried-not-enforced) all hold.
 
+## Migrated requirement trace
+
+This maps the original acceptance record to the v7 tree. It does not change delivery status or add acceptance evidence.
+
+- R2 in this epic → R18 (FR-18) in the initiative.
+- R3 in this epic → R19 (FR-19) in the initiative.
+
 ## Original epic acceptance criteria
 
 **Given** a Work Item is `Queued`

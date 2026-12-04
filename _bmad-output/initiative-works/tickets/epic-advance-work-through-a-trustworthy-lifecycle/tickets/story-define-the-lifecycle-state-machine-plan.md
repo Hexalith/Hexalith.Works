@@ -403,6 +403,13 @@ story.
   churning a green, exhaustively-tested kernel; flagged so a future refactor can decide whether the
   table or the event should be the single authority for the target status.
 
+## Migrated requirement trace
+
+This maps the original acceptance record to the v7 tree. It does not change delivery status or add acceptance evidence.
+
+- R3 in this epic → R6 (FR-6) in the initiative.
+- R7 in this epic → R10 (FR-10) in the initiative.
+
 ## Original epic acceptance criteria
 
 **Given** a Work Item in Status `Created`

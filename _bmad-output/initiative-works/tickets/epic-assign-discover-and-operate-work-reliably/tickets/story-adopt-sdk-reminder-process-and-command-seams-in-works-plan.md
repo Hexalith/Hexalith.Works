@@ -731,6 +731,13 @@ RP-B5 is the only surviving new root and receives a direct patch with no public 
 
 RP-B5 resolution: contextual repeated creation is rejected before the expiry witness changes. Four negative combinations retain reader/reminder refusal and durable runner quarantine at the contextual envelope without advancing its prior checkpoint; two positive controls preserve valid creation and reschedule. The final root 893-case integration lanes in both modes pass every new case and all matrix observations. All seven resumed patch tasks, including the approved remote archive push, are complete; no new deferred entry or loopback was required.
 
+## Migrated requirement trace
+
+This maps the original acceptance record to the v7 tree. It does not change delivery status or add acceptance evidence.
+
+- R5 in this epic → R24 (FR-24) in the initiative.
+- R6 in this epic → R25 (FR-25) in the initiative.
+
 ## Original epic acceptance criteria
 
 Given callback replay, lost firing, cascade, child resume, crash, or unauthorized submission, when SDK consumers run, then persisted end states converge once logically and failures remain quarantined/readiness-affecting.

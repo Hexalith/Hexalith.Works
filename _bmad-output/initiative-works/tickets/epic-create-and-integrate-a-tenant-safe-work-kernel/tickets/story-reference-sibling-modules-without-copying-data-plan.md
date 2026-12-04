@@ -253,6 +253,12 @@ _All 11 patches applied and verified 2026-06-16: Release build 0 warnings / 0 er
 - Vacuous/fragile `ShouldNotContain("Guid"/"metadata"/...)` negatives — harmless belt-and-suspenders; the structural shape of `WorkItemCreated` is the real guarantee.
 - PackageReference guard lacks a positive `ProjectReference` assertion — already covered by the existing allowlist direction test.
 
+## Migrated requirement trace
+
+This maps the original acceptance record to the v7 tree. It does not change delivery status or add acceptance evidence.
+
+- R3 in this epic → R21 (FR-21) in the initiative.
+
 ## Original epic acceptance criteria
 
 **Given** the Works contracts define references to sibling concepts

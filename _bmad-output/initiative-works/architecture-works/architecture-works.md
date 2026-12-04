@@ -26,7 +26,7 @@ sources:
   - docs/eventstore-api-surface-constraints.md
   - references/Hexalith.AI.Tools/hexalith-llm-instructions.md
 companions:
-  - architecture/architecture-works-2026-09-08/.memlog.md
+  - _bmad-output/initiative-works/architecture-works-2026-09-08/.memlog.md
 title: "Architecture Spine — Hexalith.Works"
 ---
 

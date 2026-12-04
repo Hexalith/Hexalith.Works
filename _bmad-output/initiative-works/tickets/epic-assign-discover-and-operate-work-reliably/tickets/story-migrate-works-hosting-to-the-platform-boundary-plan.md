@@ -984,6 +984,13 @@ The live disposition proof separately requires resource-bound issuance by
 EventStore Admin. Both identity requirements must be addressed before the
 current topology can qualify. Final full and CI qualification remain open.
 
+## Migrated requirement trace
+
+This maps the original acceptance record to the v7 tree. It does not change delivery status or add acceptance evidence.
+
+- R5 in this epic → R24 (FR-24) in the initiative.
+- R6 in this epic → R25 (FR-25) in the initiative.
+
 ## Original epic acceptance criteria
 
 **Given** the Works repository is inspected after migration

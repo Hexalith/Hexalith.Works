@@ -279,6 +279,13 @@ No CRITICAL or HIGH findings. Tasks marked `[x]` were all verified against the i
 | 2026-06-16 | Implemented Story 1.4: added `IExpectationResolver`/`IExecutorRouter` ports + `Expectation`/`ExpectationReference` seam types, the no-LLM `LiteralExpectationResolver`, the optional reference-only `Obligation.Reference`, `docs/boundary-decision-record.md`, and boundary fitness/unit/integration tests. Build clean (0 warnings); UnitTests 60/60, IntegrationTests 13/13, ArchitectureTests 25/25, PropertyTests 1/1. Status → review. |
 | 2026-06-16 | Adversarial code review (story-automator): all 5 ACs verified implemented; build re-run clean (0 warnings, 0 errors); UnitTests 60/60, IntegrationTests 13/13, ArchitectureTests 25/25, PropertyTests 1/1 all green. Corrected under-reported test counts (52→60, 24→25). 0 CRITICAL / 0 HIGH findings. Status → done. |
 
+## Migrated requirement trace
+
+This maps the original acceptance record to the v7 tree. It does not change delivery status or add acceptance evidence.
+
+- R4 in this epic → R22 (FR-22) in the initiative.
+- R5 in this epic → R23 (FR-23) in the initiative.
+
 ## Original epic acceptance criteria
 
 **Given** the Works contract surface

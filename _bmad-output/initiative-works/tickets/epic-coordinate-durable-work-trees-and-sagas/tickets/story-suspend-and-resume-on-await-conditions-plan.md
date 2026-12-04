@@ -473,6 +473,15 @@ Contracts only (`DependencyDirectionTests`).
    (`Apply` reads only `AwaitConditions`) and the legacy property is required by the backward-compat
    deserialization contract/tests, so it is intentionally left in place.
 
+## Migrated requirement trace
+
+This maps the original acceptance record to the v7 tree. It does not change delivery status or add acceptance evidence.
+
+- R1 in this epic → R5 (FR-5) in the initiative.
+- R6 in this epic → R14 (FR-14) in the initiative.
+- R7 in this epic → R15 (FR-15) in the initiative.
+- R9 in this epic → R26 (FR-26) in the initiative.
+
 ## Original epic acceptance criteria
 
 **Given** an `InProgress` Work Item

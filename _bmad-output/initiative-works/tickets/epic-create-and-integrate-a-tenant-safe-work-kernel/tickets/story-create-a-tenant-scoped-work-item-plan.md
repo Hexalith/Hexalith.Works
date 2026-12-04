@@ -280,6 +280,13 @@ Validation:
 - 2026-06-16: Updated architecture fitness tests from scaffold-only checks to ongoing Work Item governance and kernel purity assertions.
 - 2026-06-16: Senior review auto-fixed identity validation, create-time effort normalization, documented enum catalogs, file-list completeness, and value-object null validation; story moved to done.
 
+## Migrated requirement trace
+
+This maps the original acceptance record to the v7 tree. It does not change delivery status or add acceptance evidence.
+
+- R1 in this epic → R1 (FR-1) in the initiative.
+- R2 in this epic → R2 (FR-2) in the initiative.
+
 ## Original epic acceptance criteria
 
 **Given** a caller supplies a `TenantId`, an edge-assigned `WorkItemId`, and a non-empty Obligation description

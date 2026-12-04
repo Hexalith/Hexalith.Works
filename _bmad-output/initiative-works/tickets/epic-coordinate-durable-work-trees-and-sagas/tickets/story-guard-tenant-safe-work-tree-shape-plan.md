@@ -435,6 +435,13 @@ GPT-5 Codex
 - [ ] [AI-Review][Low] Spawn-time attachment must supply the parent's real depth and full ancestor chain to the guard so AC#2/AC#4 are enforced on the live tree, not only in unit tests. [src/Hexalith.Works.Server/Aggregates/WorkItemAggregate.cs:26]
 - [ ] [AI-Review][Low] Decide whether a cross-tenant *ancestor* deserves a distinct rejection vs. reusing `WorkItemCannotReferenceParentFromAnotherTenant`. [src/Hexalith.Works.Server/Aggregates/WorkTreeAttachmentGuard.cs:30]
 
+## Migrated requirement trace
+
+This maps the original acceptance record to the v7 tree. It does not change delivery status or add acceptance evidence.
+
+- R1 in this epic → R5 (FR-5) in the initiative.
+- R5 in this epic → R13 (FR-13) in the initiative.
+
 ## Original epic acceptance criteria
 
 **Given** a Work Item is attached to a parent

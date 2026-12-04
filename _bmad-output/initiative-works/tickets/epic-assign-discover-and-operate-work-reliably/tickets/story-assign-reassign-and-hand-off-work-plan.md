@@ -495,6 +495,14 @@ only checks name/string presence, by design (Story 2.1 ownership; reaffirmed in 
 review verified parity manually and found it exact. A strict cell-by-cell parity test would be a sensible
 future hardening but is out of scope for 4.2 and intentionally not added here.
 
+## Migrated requirement trace
+
+This maps the original acceptance record to the v7 tree. It does not change delivery status or add acceptance evidence.
+
+- R1 in this epic → R17 (FR-17) in the initiative.
+- R2 in this epic → R18 (FR-18) in the initiative.
+- R3 in this epic → R19 (FR-19) in the initiative.
+
 ## Original epic acceptance criteria
 
 **Given** a Work Item can accept assignment

@@ -9,7 +9,7 @@ route: dispatch
 review_loop_iteration: 0
 baseline_commit: 33a27e287862a53ee1b8e837d185a8945b321a11
 context:
-- '{project-root}/_bmad-output/implementation-artifacts/epic-1-context.md'
+- '{project-root}/_bmad-output/initiative-works/archive-v6/epic-1-context.md'
 - '{project-root}/docs/lifecycle-transition-matrix.md'
 - '{project-root}/references/Hexalith.AI.Tools/hexalith-state-instructions.md'
 ---
@@ -141,6 +141,12 @@ Use `ExistingConversationCorrelationId` and `ProposedConversationCorrelationId` 
 - `dotnet build Hexalith.Works.slnx -c Release --no-restore -m:1` -- zero warnings and errors.
 - Run UnitTests, IntegrationTests, ArchitectureTests, and PropertyTests individually (or built xUnit v3 executables if MTP is blocked) -- all tests pass.
 - `git diff --check` -- no whitespace errors; existing golden fixtures are unchanged.
+
+## Migrated requirement trace
+
+This maps the original acceptance record to the v7 tree. It does not change delivery status or add acceptance evidence.
+
+- R3 in this epic → R21 (FR-21) in the initiative.
 
 ## Original epic acceptance criteria
 

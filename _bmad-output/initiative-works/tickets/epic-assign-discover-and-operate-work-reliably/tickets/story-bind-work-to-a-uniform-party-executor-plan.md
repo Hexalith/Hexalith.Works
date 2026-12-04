@@ -378,6 +378,13 @@ gitlink change (`51b5b42` → `2cfbe0f`) unrelated to Story 4.1, which touches n
 untouched rather than reverted, since it may be an intentional dependency bump and is outside this
 story's changeset; flagged here for visibility.
 
+## Migrated requirement trace
+
+This maps the original acceptance record to the v7 tree. It does not change delivery status or add acceptance evidence.
+
+- R1 in this epic → R17 (FR-17) in the initiative.
+- R3 in this epic → R19 (FR-19) in the initiative.
+
 ## Original epic acceptance criteria
 
 **Given** the executor binding contract is inspected

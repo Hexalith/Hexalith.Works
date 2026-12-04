@@ -538,6 +538,14 @@ the aggregate's local `IsLive` predicate rather than derived from the lifecycle 
 acts. This intentionally mirrors the existing `ReportProgress` treatment; flagged for a future doc-sync
 hardening rather than changed here.
 
+## Migrated requirement trace
+
+This maps the original acceptance record to the v7 tree. It does not change delivery status or add acceptance evidence.
+
+- R1 in this epic → R3 (FR-3) in the initiative.
+- R2 in this epic → R4 (FR-4) in the initiative.
+- R6 in this epic → R9 (FR-9) in the initiative.
+
 ## Original epic acceptance criteria
 
 **Given** a Work Item has an established Effort Unit

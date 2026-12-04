@@ -123,6 +123,13 @@ All **14/14 version `3.108.1` packages** were downloaded from NuGet's public fla
 - Download the 14 `3.108.1` archives from `https://api.nuget.org/v3-flatcontainer/{lowercase-id}/3.108.1/{lowercase-id}.3.108.1.nupkg` into `/tmp/eventstore-public-packages-3.108.1` using the canonical manifest ID in each filename; `python3 scripts/validate-nuget-packages.py /tmp/eventstore-public-packages-3.108.1` — 14/14 public packages pass.
 - `EVENTSTORE_PACKAGE_CONTRACT_DIR=/tmp/eventstore-public-packages-3.108.1 tests/Hexalith.EventStore.Contracts.Tests/bin/Release/net10.0/Hexalith.EventStore.Contracts.Tests -method '*PackagedProjectionApisCompileAndRunWithoutProjectReferences'` — 1/1 passes against the named public packages, including 13 library and one CLI isolated consumers; log SHA-256 `c28cc2ac186ef34390396ca8b6a9a4369a10063bfa92585e881d2e1c714ed2a7`.
 
+## Migrated requirement trace
+
+This maps the original acceptance record to the v7 tree. It does not change delivery status or add acceptance evidence.
+
+- R5 in this epic → R24 (FR-24) in the initiative.
+- R6 in this epic → R25 (FR-25) in the initiative.
+
 ## Original epic acceptance criteria
 
 Given concurrent delivery through capture and Commit, when a rebuild promotes, then readers select one committed generation and catch-up converges. Given a crash, conflict, or 10,000-item capture/stage, when recovery runs, then no acknowledged envelope is lost and the published contract tests pass.

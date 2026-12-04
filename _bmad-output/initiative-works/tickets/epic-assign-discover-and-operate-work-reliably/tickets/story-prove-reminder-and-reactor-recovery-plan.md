@@ -342,6 +342,13 @@ GPT-5 Codex
 
 The build is clean and every test lane is green at exactly the claimed counts. All nine tasks are genuinely complete and all six ACs are implemented (with the live Tier-3 auto-discovery limitation honestly documented and the decision logic proven deterministically). No Critical/High/Medium issue exists, and the only Low observation is an already-accepted, well-documented scope decision; making speculative edits to a clean 0/0 build with green tests would risk regression without fixing a confirmed defect. **No code changes applied. Approved.**
 
+## Migrated requirement trace
+
+This maps the original acceptance record to the v7 tree. It does not change delivery status or add acceptance evidence.
+
+- R5 in this epic → R24 (FR-24) in the initiative.
+- R6 in this epic → R25 (FR-25) in the initiative.
+
 ## Original epic acceptance criteria
 
 **Given** a date-based Await-Condition exists

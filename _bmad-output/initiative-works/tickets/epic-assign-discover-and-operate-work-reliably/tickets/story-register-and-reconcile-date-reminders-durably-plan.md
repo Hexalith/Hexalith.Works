@@ -56,6 +56,13 @@ _Scope: `origin/main...HEAD` (HEAD `0639a69`). Layers: blind-hunter, verificatio
 - `false` — the five deferred-work rows still need `#story-4-8-canonical-*` fragment ids: they are distinct spec-10 concerns, not re-observations of the existing canonical items.
 - `false` — the wrapper non-zero regression is incomplete without `using var probe` and `ShouldNotContain("process observation failed")`: the wrapper already disposes, `InnerException.ShouldBeNull()` already rejects a typical wrap, and identity/stack pins were left out of spec-11 defect scope.
 
+## Migrated requirement trace
+
+This maps the original acceptance record to the v7 tree. It does not change delivery status or add acceptance evidence.
+
+- R5 in this epic → R24 (FR-24) in the initiative.
+- R6 in this epic → R25 (FR-25) in the initiative.
+
 ## Original epic acceptance criteria
 
 **Given** an item suspends with a `DateReached` Await-Condition in the running topology
@@ -2468,8 +2475,8 @@ route: dispatch
 review_loop_iteration: 0
 baseline_commit: 42c4318
 context:
-- '{project-root}/_bmad-output/implementation-artifacts/epic-4-context.md'
-- '{project-root}/_bmad-output/implementation-artifacts/4-8-register-and-reconcile-date-reminders-durably.md'
+- '{project-root}/_bmad-output/initiative-works/archive-v6/epic-4-context.md'
+- '{project-root}/_bmad-output/initiative-works/archive-v6/4-8-register-and-reconcile-date-reminders-durably.md'
 ```
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">
@@ -2578,8 +2585,8 @@ route: dispatch
 review_loop_iteration: 0
 baseline_commit: 6e2fb4da8be3a3c4e90e0620d074ec9402129397
 context:
-- '{project-root}/_bmad-output/implementation-artifacts/epic-4-context.md'
-- '{project-root}/_bmad-output/implementation-artifacts/4-8-register-and-reconcile-date-reminders-durably.md'
+- '{project-root}/_bmad-output/initiative-works/archive-v6/epic-4-context.md'
+- '{project-root}/_bmad-output/initiative-works/archive-v6/4-8-register-and-reconcile-date-reminders-durably.md'
 ```
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">
@@ -2715,8 +2722,8 @@ route: dispatch
 review_loop_iteration: 1
 baseline_commit: bbfacbbf65ca2747258d7118c99fdee0fd7be0d2
 context:
-- '{project-root}/_bmad-output/implementation-artifacts/epic-4-context.md'
-- '{project-root}/_bmad-output/implementation-artifacts/4-8-register-and-reconcile-date-reminders-durably.md'
+- '{project-root}/_bmad-output/initiative-works/archive-v6/epic-4-context.md'
+- '{project-root}/_bmad-output/initiative-works/archive-v6/4-8-register-and-reconcile-date-reminders-durably.md'
 ```
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">
@@ -2896,8 +2903,8 @@ route: dispatch
 review_loop_iteration: 0
 baseline_commit: 1100405c5492bf54a2b43ef4206c0706333a8d2c
 context:
-- '{project-root}/_bmad-output/implementation-artifacts/epic-4-context.md'
-- '{project-root}/_bmad-output/implementation-artifacts/4-8-register-and-reconcile-date-reminders-durably.md'
+- '{project-root}/_bmad-output/initiative-works/archive-v6/epic-4-context.md'
+- '{project-root}/_bmad-output/initiative-works/archive-v6/4-8-register-and-reconcile-date-reminders-durably.md'
 ```
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">
@@ -3033,8 +3040,8 @@ route: dispatch
 review_loop_iteration: 0
 baseline_commit: 06d64b007b01f01c34b7796a49a83c96bf243263
 context:
-- '{project-root}/_bmad-output/implementation-artifacts/epic-4-context.md'
-- '{project-root}/_bmad-output/implementation-artifacts/4-8-register-and-reconcile-date-reminders-durably.md'
+- '{project-root}/_bmad-output/initiative-works/archive-v6/epic-4-context.md'
+- '{project-root}/_bmad-output/initiative-works/archive-v6/4-8-register-and-reconcile-date-reminders-durably.md'
 ```
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">
@@ -3176,8 +3183,8 @@ route: dispatch
 review_loop_iteration: 0
 baseline_commit: 3c042f94c1c7cc01cae18a4d015271e5318e609a
 context:
-- '{project-root}/_bmad-output/implementation-artifacts/epic-4-context.md'
-- '{project-root}/_bmad-output/implementation-artifacts/4-8-register-and-reconcile-date-reminders-durably.md'
+- '{project-root}/_bmad-output/initiative-works/archive-v6/epic-4-context.md'
+- '{project-root}/_bmad-output/initiative-works/archive-v6/4-8-register-and-reconcile-date-reminders-durably.md'
 ```
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">
@@ -3306,8 +3313,8 @@ route: dispatch
 review_loop_iteration: 0
 baseline_commit: ea0590a1d75787e9440b9afdccdd5656df1a6af4
 context:
-- '{project-root}/_bmad-output/implementation-artifacts/4-8-register-and-reconcile-date-reminders-durably.md'
-- '{project-root}/_bmad-output/implementation-artifacts/spec-4-8-register-and-reconcile-date-reminders-durably-7.md'
+- '{project-root}/_bmad-output/initiative-works/archive-v6/4-8-register-and-reconcile-date-reminders-durably.md'
+- '{project-root}/_bmad-output/initiative-works/archive-v6/spec-4-8-register-and-reconcile-date-reminders-durably-7.md'
 ```
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">
@@ -3474,8 +3481,8 @@ route: dispatch
 review_loop_iteration: 0
 baseline_commit: a292e3b2ad3ee57a8ee180adf360972297e57bb1
 context:
-- '{project-root}/_bmad-output/implementation-artifacts/4-8-register-and-reconcile-date-reminders-durably.md'
-- '{project-root}/_bmad-output/implementation-artifacts/spec-4-8-register-and-reconcile-date-reminders-durably-8.md'
+- '{project-root}/_bmad-output/initiative-works/archive-v6/4-8-register-and-reconcile-date-reminders-durably.md'
+- '{project-root}/_bmad-output/initiative-works/archive-v6/spec-4-8-register-and-reconcile-date-reminders-durably-8.md'
 ```
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">
@@ -3686,7 +3693,7 @@ route: dispatch
 review_loop_iteration: 0
 baseline_commit: 062426c97ed7e8be24b51094234cd70f8c79169b
 context:
-- '{project-root}/_bmad-output/implementation-artifacts/epic-4-context.md'
+- '{project-root}/_bmad-output/initiative-works/archive-v6/epic-4-context.md'
 ```
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">
@@ -3863,9 +3870,9 @@ route: dispatch
 review_loop_iteration: 0
 baseline_commit: 25dd4ca932819f8f424fd7870051f42154034787
 context:
-- '{project-root}/_bmad-output/implementation-artifacts/epic-4-context.md'
-- '{project-root}/_bmad-output/implementation-artifacts/4-8-register-and-reconcile-date-reminders-durably.md'
-- '{project-root}/_bmad-output/implementation-artifacts/spec-4-8-register-and-reconcile-date-reminders-durably-4.md'
+- '{project-root}/_bmad-output/initiative-works/archive-v6/epic-4-context.md'
+- '{project-root}/_bmad-output/initiative-works/archive-v6/4-8-register-and-reconcile-date-reminders-durably.md'
+- '{project-root}/_bmad-output/initiative-works/archive-v6/spec-4-8-register-and-reconcile-date-reminders-durably-4.md'
 ```
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">

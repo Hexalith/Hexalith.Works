@@ -391,6 +391,12 @@ after the follow-on QA-automation pass extended the working tree. The implementa
 and green — no production-code or test changes were required by this review. Root cause matches the Story 2.1
 review pattern (stale File List + stale counts after a later pass); same discipline applied here.
 
+## Migrated requirement trace
+
+This maps the original acceptance record to the v7 tree. It does not change delivery status or add acceptance evidence.
+
+- R4 in this epic → R7 (FR-7) in the initiative.
+
 ## Original epic acceptance criteria
 
 **Given** a Work Item state change or progress fact is accepted

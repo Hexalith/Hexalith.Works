@@ -226,6 +226,14 @@ Code review 2026-10-15 (chunk 2 of 2: `tests/Hexalith.Works.IntegrationTests`, `
 - `PartiesClient` helper bypasses `WorksHost` wiring (Acceptance, Edge) — low: test plumbing, and the production handler behaviour is what the patch above covers.
 - `IHostEnvironment` stub members null; fixed `MessageId`; stale spec provenance fields; duplicate assertion move in `DependencyDirectionTests` (Blind, Edge, Acceptance) — low or non-behavioral, no named harm. NSubstitute is referenced by the test project.
 
+## Migrated requirement trace
+
+This maps the original acceptance record to the v7 tree. It does not change delivery status or add acceptance evidence.
+
+- R4 in this epic → R20 (FR-20) in the initiative.
+- R5 in this epic → R24 (FR-24) in the initiative.
+- R6 in this epic → R25 (FR-25) in the initiative.
+
 ## Original epic acceptance criteria
 
 Given live delivery, rebuild, restart, and authorized or denied queries, when SDK consumers run, then persisted projections converge and only permitted tenant results are disclosed.

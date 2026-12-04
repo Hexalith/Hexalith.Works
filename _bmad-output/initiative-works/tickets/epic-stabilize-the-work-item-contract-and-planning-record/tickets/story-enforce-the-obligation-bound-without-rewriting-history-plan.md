@@ -9,7 +9,7 @@ baseline_commit: dfedf27cec95650fee0b981d32e1ac896868b069
 route: dispatch
 review_loop_iteration: 0
 context:
-- '{project-root}/_bmad-output/implementation-artifacts/epic-5-context.md'
+- '{project-root}/_bmad-output/initiative-works/archive-v6/epic-5-context.md'
 ---
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">
@@ -466,6 +466,12 @@ Four independent layers (`blind-hunter`, `edge-case-hunter`, `verification-gap`,
 
 - The protected command invoker passes a near-writer-limit Obligation to EventPersister. EventStreamReader returns the same serialized bytes and description. Regression tests also prove that configuration reload and mixed blank/explicit overrides preserve the applicable limits, and that a corrected Spawn retry commits consecutive events and the child-completion await.
 - The full source Debug verifier passed with 0 errors and the same 18 existing warnings. Unit (894), architecture (511), property (3), and ten targeted integration classes (368) passed with zero failures or skips. The 40-type catalog and all frozen v1 golden bytes are unchanged. Live Platform parity was not run.
+
+## Migrated requirement trace
+
+This maps the original acceptance record to the v7 tree. It does not change delivery status or add acceptance evidence.
+
+- R1 in this epic → R2 (FR-2) in the initiative.
 
 ## Original epic acceptance criteria
 

@@ -39,6 +39,12 @@ context: []
 - Medium, patched. Recovery tests require a creation-specific diagnostic, then replay each sample after valid creation to prove that the sample itself was admissible.
 - Medium, addressed in the story and sprint records. The review findings and evidence are recorded against this follow-up rather than the earlier implementation run.
 
+## Migrated requirement trace
+
+This maps the original acceptance record to the v7 tree. It does not change delivery status or add acceptance evidence.
+
+- R3 in this epic → R7 (FR-7) in the initiative.
+
 ## Original epic acceptance criteria
 
 **Given** the built Works Contracts assembly

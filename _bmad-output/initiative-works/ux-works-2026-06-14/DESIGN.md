@@ -4,12 +4,12 @@ description: Calm operational visual contract for Work Item coordination through
 status: final
 updated: 2026-11-21
 sources:
-  - "{planning_artifacts}/prds/prd-works-2026-06-14/prd.md"
-  - "{planning_artifacts}/prds/prd-works-2026-06-14/.memlog.md"
-  - "{planning_artifacts}/prds/prd-works-2026-06-14/addendum.md"
-  - "{planning_artifacts}/briefs/brief-works-2026-06-14/brief.md"
-  - "{planning_artifacts}/briefs/brief-works-2026-06-14/addendum.md"
-  - "{planning_artifacts}/architecture.md"
+  - "{project-root}/_bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md"
+  - "{project-root}/_bmad-output/initiative-works/prd-works-2026-06-14/.memlog.md"
+  - "{project-root}/_bmad-output/initiative-works/prd-works-2026-06-14/addendum.md"
+  - "{project-root}/_bmad-output/initiative-works/brief-works-2026-06-14/brief-works-2026-06-14.md"
+  - "{project-root}/_bmad-output/initiative-works/brief-works-2026-06-14/addendum.md"
+  - "{project-root}/_bmad-output/initiative-works/architecture-works/architecture-works.md"
   - "{project-root}/references/Hexalith.FrontComposer/_bmad-output/project-context.md"
   - "{project-root}/references/Hexalith.FrontComposer/_bmad-output/planning-artifacts/ux-designs/ux-frontcomposer-2026-09-09/DESIGN.md"
   - "{project-root}/references/Hexalith.FrontComposer/_bmad-output/planning-artifacts/ux-designs/ux-frontcomposer-2026-09-09/EXPERIENCE.md"

@@ -294,6 +294,13 @@ This evidence is synthetic, as the owner's 2026-09-29 scope decision permits. It
 
 **Review iteration 1 verification 2026-09-29:** All 16 patch findings above are applied in the EventStore working tree, on top of HEAD `771269ae`. They are not yet committed. The durable record needs an EventStore commit and a Works submodule pointer advance. Ordinary commands now close only while `TrustedEffectErasureProgress` exists; a deletion fence alone leaves them open. Actor-side rejections of fence and erasure capabilities are audited against the partition's own tenant. Nine tests were added, and the fence-closure test was inverted to the new behavior. The guides now cover ACA's injected `APP_API_TOKEN`, background key refresh, the `aud` and digest contract, and the Compose and Kubernetes token snippets. From `references/Hexalith.EventStore`, `dotnet build tests/Hexalith.EventStore.Server.Tests/Hexalith.EventStore.Server.Tests.csproj --configuration Debug --no-restore -m:1 -p:NuGetAudit=false -p:MinVerVersionOverride=1.0.0` passed with zero warnings and errors. The built Server test DLL passed 189/189 across 17 focused trusted-effect classes, including the new `AppChannelTokenReadinessHostTests`. The full Server DLL passed 3,483, with the same 25 DW1 skips. `JwtTrustedEffectDelegationVerifierTests` passed 7/7 on six consecutive runs. `git diff --check` passed.
 
+## Migrated requirement trace
+
+This maps the original acceptance record to the v7 tree. It does not change delivery status or add acceptance evidence.
+
+- R5 in this epic → R24 (FR-24) in the initiative.
+- R6 in this epic → R25 (FR-25) in the initiative.
+
 ## Original epic acceptance criteria
 
 Given identical or conflicting replay, when the target actor receives an effect, then it returns the durable prior outcome or quarantines the conflict without a second mutation; wrong origin, tenant, or purpose is denied.

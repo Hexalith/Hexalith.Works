@@ -453,6 +453,13 @@ Clean, well-scoped pure slice that correctly leans on existing target-aggregate 
 out-of-band dedup store; tests are real assertions (state, sequence, event shape, order) rather than
 placeholders. No production-code change was required or made by the review beyond the documentation fix.
 
+## Migrated requirement trace
+
+This maps the original acceptance record to the v7 tree. It does not change delivery status or add acceptance evidence.
+
+- R2 in this epic → R10 (FR-10) in the initiative.
+- R9 in this epic → R26 (FR-26) in the initiative.
+
 ## Original epic acceptance criteria
 
 **Given** a parent Work Item is cancelled or expired

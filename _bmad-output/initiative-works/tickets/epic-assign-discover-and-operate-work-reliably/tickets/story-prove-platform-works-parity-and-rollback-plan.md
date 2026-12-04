@@ -37,6 +37,13 @@ Reproduce with `python3 _bmad-output/implementation-artifacts/evidence/story-4-1
 - C2 — low, patch: bare workflow filenames made the tracking decision difficult to audit. Added absolute snapshot links and quoted the exact completion and no-regression rules; the JSON records these references too.
 - C3 — medium, patch: the initial summary omitted explicit verification of required supporting gates. The checker now verifies hashed logs for Full Agents refusal, LocalScaffold and all 52 evidence-gate tests, plus the isolated composition XML with three passes and zero failures/skips. Nothing is deferred.
 
+## Migrated requirement trace
+
+This maps the original acceptance record to the v7 tree. It does not change delivery status or add acceptance evidence.
+
+- R5 in this epic → R24 (FR-24) in the initiative.
+- R6 in this epic → R25 (FR-25) in the initiative.
+
 ## Original epic acceptance criteria
 
 Given named producer versions and Works consumers, when `eng/verify-works-host.sh` runs from Platform, then every required row passes with a persisted end state, negative security case, and rollback evidence; the Agents clean-checkout gate still passes. No Works host is removed in this story.

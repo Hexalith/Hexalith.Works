@@ -73,6 +73,12 @@ Use the existing maximum-decimal, re-estimation and completion-order cases as re
 
 [Product requirements](../../../prd-works-2026-06-14/prd-works-2026-06-14.md) · [Architecture decisions](../../../architecture-works/architecture-works.md) · [Epic 5 acceptance criteria](../../../archive-v6/epics.md#story-51-make-progress-and-event-ordinals-overflow-safe) · [September handoff and retrospective gates](../../../sprint-change-proposal-2026-09-14/sprint-change-proposal-2026-09-14.md)
 
+## Migrated requirement trace
+
+This maps the original acceptance record to the v7 tree. It does not change delivery status or add acceptance evidence.
+
+- R4 in this epic → R8 (FR-8) in the initiative.
+
 ## Original epic acceptance criteria
 
 **Given** an estimated `InProgress` Work Item with positive Remaining
@@ -125,7 +131,7 @@ baseline_commit: 58f8ae78757bd709d804981c6d73590da400a350
 route: dispatch
 review_loop_iteration: 0
 context:
-- '{project-root}/_bmad-output/implementation-artifacts/epic-5-context.md'
+- '{project-root}/_bmad-output/initiative-works/archive-v6/epic-5-context.md'
 ```
 
 <frozen-after-approval reason="human-owned intent — do not modify unless human renegotiates">

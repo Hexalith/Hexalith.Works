@@ -2,7 +2,8 @@
 ticket: 2
 status: done
 type: feature
-baseline_commit: 5792291
+baseline_commit: '5792291'
+baseline_revision: 579229172e4f5cb3514ee7c76175dc3b6620455d
 ---
 
 # Story 3.2: Spawn Child Work from a Parent
@@ -436,6 +437,15 @@ convention (`ParentWorkItemReference`/`Obligation`).
 
 **Security/quality:** pure `Contracts` + `Server` slice — no injection/auth/IO surface; cross-tenant
 attachment is fail-closed via the tree guard. No performance concerns (in-memory, monotonic sequence).
+
+## Migrated requirement trace
+
+This maps the original acceptance record to the v7 tree. It does not change delivery status or add acceptance evidence.
+
+- R1 in this epic → R5 (FR-5) in the initiative.
+- R5 in this epic → R13 (FR-13) in the initiative.
+- R8 in this epic → R16 (FR-16) in the initiative.
+- R9 in this epic → R26 (FR-26) in the initiative.
 
 ## Original epic acceptance criteria
 

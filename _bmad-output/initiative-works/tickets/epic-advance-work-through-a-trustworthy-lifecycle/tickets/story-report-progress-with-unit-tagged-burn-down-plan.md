@@ -279,6 +279,13 @@ its value on progress. The lifecycle doc lists `ReportProgress` in the command/e
 dedicated "Progress act" section correctly states it is not a lifecycle reclassification act — internally
 consistent.
 
+## Migrated requirement trace
+
+This maps the original acceptance record to the v7 tree. It does not change delivery status or add acceptance evidence.
+
+- R1 in this epic → R3 (FR-3) in the initiative.
+- R5 in this epic → R8 (FR-8) in the initiative.
+
 ## Original epic acceptance criteria
 
 **Given** a Work Item has an Effort `Meter(Unit, Estimated, Done)`
