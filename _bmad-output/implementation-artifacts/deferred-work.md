@@ -2619,7 +2619,7 @@ location: src/Hexalith.Works.Contracts/ValueObjects/WorkItemObligationPolicy.cs:
 severity: medium
 reason: The domain checks trimmed length and persists accepted text verbatim. Check the host and Platform request-size limits alongside DW-90 to determine whether very large padding can reach persistence.
 status: open
-seen-again: 2026-12-03 (code review of spec-5-5-enforce-the-obligation-bound-without-rewriting-history.md)
+seen-again: 2026-12-03 (code review of spec-5-5-enforce-the-obligation-bound-without-rewriting-history.md); 2026-12-04 (Story 5.5 Group 1 code review)
 
 ### DW-95: Story 5.5 source verification blocked by the PolymorphicSerializations producer mismatch
 
@@ -2636,7 +2636,7 @@ location: src/Hexalith.Works.Contracts/State/WorkItemState.cs; references/Hexali
 severity: medium
 reason: The SDK snapshot rehydrator skips getter-only properties. Story 5.5 restores child IDs, but the separate getter-only AwaitConditions list still has the same pre-existing risk. A suspended parent recovered from a full snapshot can therefore present an empty condition list to the resume guard. Qualify an actual snapshot-only resume and restore the existing array without changing the state wire shape.
 status: open
-seen-again: 2026-12-03 (code review of spec-5-5-enforce-the-obligation-bound-without-rewriting-history.md)
+seen-again: 2026-12-03 (code review of spec-5-5-enforce-the-obligation-bound-without-rewriting-history.md); 2026-12-04 (Story 5.5 Group 1 code review)
 
 ### DW-97: Projection omitted-scalar test does not require per-type scalar coverage for new durable events
 

@@ -2,7 +2,7 @@
 title: 'Story 5.5: Enforce the Obligation Bound Without Rewriting History'
 type: 'feature'
 created: '2026-12-01'
-status: 'done'
+status: 'in-progress'
 baseline_commit: 'dfedf27cec95650fee0b981d32e1ac896868b069'
 route: 'dispatch'
 review_loop_iteration: 0
@@ -223,6 +223,25 @@ Four independent layers (`blind-hunter`, `edge-case-hunter`, `verification-gap`,
 - (`blind-hunter`, `low`) Redundant double zero-allocation `AsSpan().Trim()` scan across `IsBlank`/`ExceedsMaxLength` (`WorkItemObligationPolicy.cs:25-45`, `WorkItemAggregate.cs:34-45,101-112`) — rejected as `low`: negligible cost unlikely to matter in everyday use, and adding a single-pass classification helper expands public `Contracts` surface.
 - (`blind-hunter`, `low`) Conflicting spec frontmatter status (`done` vs `review`), incomplete Code Map, and accumulated review logs (`spec-5-5-enforce-the-obligation-bound-without-rewriting-history.md`, `sprint-status.yaml:110`) — rejected per triage rule prohibiting edits to the spec under review as a finding fix (`sprint-status.yaml` synchronization belongs to Step 4).
 - (`blind-hunter`, `false`) Missing `tests/` files in the Group 1 diff (`/tmp/bmad-code-review-5-5-d0060d15.diff`) — refuted: the 12 Story 5.5 test files (`+2,952 / -198`) exist in the repository and were intentionally deferred to Group 2 per user-selected review chunking.
+
+#### Full code review, 2026-12-04 (Story 5.5 Group 1: `src/`, `docs/`, `tools/`; `dfedf27c..e185babb`)
+
+Four independent layers (`blind-hunter`, `edge-case-hunter`, `verification-gap`, `acceptance-auditor`) reviewed the 12-file Group 1 Story 5.5 diff (`+303 / -24`, 518 unified diff lines; Groups 2–4 scheduled for follow-up runs). `acceptance-auditor` and `verification-gap` reported zero findings.
+
+- [ ] [Review][Patch] Preserve non-default prior programmatic `Configure<EventStoreProcessOptions>` values when matching config keys are absent or blank in `BindProcessOptions`, register `_processOptionsBinder` as `Singleton` instead of `Transient`, and avoid the unchecked `(ConfigurationRoot)` cast (`blind-hunter+edge-case-hunter`, `medium`) [src/Hexalith.Works/Runtime/WorksRecoveryExtensions.cs:19-22,111,126-129]
+- [ ] [Review][Patch] Eliminate the TOCTOU reload race in `BindProcessOptions` by snapshotting `section.AsEnumerable(makePathsRelative: true)` once before checking blank overrides and binding (`edge-case-hunter`, `low`) [src/Hexalith.Works/Runtime/WorksRecoveryExtensions.cs:100-129]
+- [ ] [Review][Patch] Add `.gitattributes` `whitespace=cr-at-eol` entries for newly authored/modified CRLF C# files (`WorkItemObligationPolicy.cs`, `WorksRecoveryExtensions.cs`) so `git diff --check` passes cleanly (`blind-hunter`, `low`) [.gitattributes; src/Hexalith.Works.Contracts/ValueObjects/WorkItemObligationPolicy.cs; src/Hexalith.Works/Runtime/WorksRecoveryExtensions.cs]
+- [ ] [Review][Patch] Note in `docs/sdk-reminder-process-adoption.md` that raising `EventStore:Processes:MaxEventBytes` to 1.5 MiB halves `CheckpointedProcessRunner`'s effective default page size from 4 to 2 envelopes per pass across all streams (`blind-hunter`, `low`) [docs/sdk-reminder-process-adoption.md:109-115]
+- [ ] [Review][Patch] Tighten doc cross-links (`#obligation-snapshot-recovery-on-re-upgrade` and an anchored cutover subsection), add over-limit obligation refusal notes to `CreateWorkItem`/`SpawnChild` in the commands table, and replace private `SnapshotManager.MaximumFoldedStateBytes` with `FoldedSnapshotCaptureLimits.MaximumCanonicalStateMeasurementBytes` (`blind-hunter`, `low`) [docs/lifecycle-transition-matrix.md:50,75-76; docs/sdk-reminder-process-adoption.md:99,117-118]
+- [ ] [Review][Patch] Clarify whitespace-sensitive record value equality in `Obligation` XML documentation (`blind-hunter`, `low`) [src/Hexalith.Works.Contracts/ValueObjects/Obligation.cs:5-16]
+- [x] [Review][Defer] Non-blank obligations with unbounded surrounding whitespace pass trimmed-length admission and persist verbatim (`blind-hunter+edge-case-hunter`, `medium`) [src/Hexalith.Works.Contracts/ValueObjects/WorkItemObligationPolicy.cs:25-35; src/Hexalith.Works.Contracts/ValueObjects/Obligation.cs:14] — deferred: domain policy intentionally ignores surrounding whitespace per frozen Story 5.5 spec; host/Platform ingress raw-payload cap boundary is already tracked as `DW-94` in `deferred-work.md`.
+- [x] [Review][Defer] Pre-existing getter-only `WorkItemState.AwaitConditions` omits pending await conditions on snapshot-only replay and `SpawnedChildWorkItemIds` returns its mutable backing list (`blind-hunter`, `medium`) [src/Hexalith.Works.Contracts/State/WorkItemState.cs:49-67] — deferred: pre-existing getter-only collection debt already tracked as `DW-96` in `deferred-work.md` (`[JsonInclude]` sub-claim disproved: all 12 other persisted `WorkItemState` properties use `private set` without `[JsonInclude]`, and EventStore rehydrates via reflection in `DomainProcessorStateRehydrator.cs:245`).
+
+#### Rejected (2026-12-04 Story 5.5 Group 1 review)
+
+- (`blind-hunter`, `low`) Premature `_processOptionsBinder` idempotency marker in `WorksRecoveryExtensions.AddWorksReminderAndCascadeRecovery` (`src/Hexalith.Works/Runtime/WorksRecoveryExtensions.cs:32-92`) — rejected as `low`: DI registration exceptions abort startup in everyday use rather than retrying on a mutated `IServiceCollection`, and fixing cleanly requires adding sentinel/rollback complexity.
+- (`blind-hunter`, `low`) Duplicate `AsSpan().Trim()` scan across `IsBlank` and `ExceedsMaxLength` (`src/Hexalith.Works.Server/Aggregates/WorkItemAggregate.cs:34-44,101-111`) — rejected as `low`: `ReadOnlySpan<char>.Trim()` only scans leading/trailing whitespace (negligible cost in everyday use), and eliminating it cleanly without duplicating policy logic expands public `Contracts` API surface.
+- (`blind-hunter`, `false`) Claimed missing `references/Hexalith.PolymorphicSerializations` gitlink update and ambiguous wording in `docs/development-assurance.md:12-18` — refuted: the gitlink is updated to `c200a6fe` at `HEAD` (excluded only because Group 1 chunked to `src/`, `docs/`, `tools/`), and `docs/development-assurance.md:12-18` unambiguously scopes "unchanged" to the two commits after `v2.0.5` (`dd42b8d0...`).
 
 ## Implementation Notes
 
