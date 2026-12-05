@@ -4,7 +4,7 @@
     "references/Hexalith.EventStore": {
       "sourceRevision": "148b89c79789e6139735edefef39b72a5dd9518e",
       "releaseProperty": "HexalithEventStoreVersion",
-      "releaseVersion": "5.8.0"
+      "releaseVersion": "6.0.0"
     },
     "references/Hexalith.PolymorphicSerializations": {
       "sourceRevision": "ee4051d03097219ea60a8861a71731b7b33464fe",

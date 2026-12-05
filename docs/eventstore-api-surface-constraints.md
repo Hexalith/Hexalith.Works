@@ -5,19 +5,22 @@
 Current source characterization follows the EventStore revision in the marker above and its consumed checkout.
 The architecture lane verifies this binding. Published package producers and historical proof revisions below retain their separate scope.
 
-Current Release selects EventStore `5.8.0`. Its NuGet metadata names producer
-`b100b81c756c257dd3b58fe21a465890323d1680`. The reviewed Debug source
+Current Release selects EventStore `6.0.0`. Its NuGet metadata names producer
+`c1faa0bf14cf189b24453d50611c8613e58be545`. The reviewed Debug source
 is the committed checkout in the marker above. The source verifier and the Release build exercise these inputs separately.
 This source/package pairing records supported build inputs and does not claim
 producer equivalence or extend historical archive/signature verification.
 Current runtime/parity acceptance requires the separate full CI gate.
 
-The published 5.8.0 process SDK caps each serialized recovery envelope at 1 MiB.
-Story 5.5 needs a 1.5 MiB Works default so the encoded recovery envelope can carry a
-1 MiB producer payload. EventStore source commit
-`ab0d3df5320ec7b83b883e8688dc30c75c359dbd` raises the SDK limit to 2 MiB.
-The source qualification does not qualify 5.8.0 for that recovery profile. Release
-requires a published SDK containing that fix and a fresh package-mode verification.
+EventStore 5.8.0 capped serialized recovery envelopes at 1 MiB. Published
+EventStore 6.0.0 includes commit `ab0d3df5320ec7b83b883e8688dc30c75c359dbd`,
+which raises the SDK limit to 2 MiB. This allows the Story 5.5 Works default of
+1.5 MiB to accommodate an encoded 1 MiB producer payload. Fresh package-mode
+verification is required for the new selection.
+
+EventStore 6.0.0 requires the accepted message ID for command status lookup.
+The Works smoke harness preserves the tenant scope and uses the message ID
+from the accepted response, including when it differs from the correlation ID.
 
 The projection writer still implements `IProjectionWriteActor.UpdateProjectionAsync(ProjectionState)`.
 The actor cache stamp and the representation-bound HTTP ETag are distinct. EventStore retired
