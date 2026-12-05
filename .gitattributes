@@ -145,6 +145,7 @@ tests/Hexalith.Works.IntegrationTests/WorksProcessSweepSerializationTests.cs whi
 tests/Hexalith.Works.IntegrationTests/WorksSdkPartitionedRebuildTests.cs whitespace=cr-at-eol
 
 # Recognize authored CRLF in the contract-derived compatibility gate.
+tests/Hexalith.Works.ArchitectureTests/FitnessTests/EventStoreApiSurfaceCharacterizationTests.cs whitespace=cr-at-eol
 tests/Hexalith.Works.ArchitectureTests/FitnessTests/RuntimeAdapterGovernanceTests.cs whitespace=cr-at-eol
 tests/Hexalith.Works.ArchitectureTests/FitnessTests/ScaffoldGovernanceTests.cs whitespace=cr-at-eol
 tests/Hexalith.Works.IntegrationTests/SchemaEvolution/CommandGoldenCorpusTests.cs whitespace=cr-at-eol
@@ -162,3 +163,8 @@ tests/Hexalith.Works.ArchitectureTests/FitnessTests/DependencyDirectionTests.cs 
 tests/Hexalith.Works.IntegrationTests/EnvelopeCanonicalSequencingTests.cs whitespace=cr-at-eol
 tests/Hexalith.Works.IntegrationTests/WorkItemProjectionEventAdmissionTests.cs whitespace=cr-at-eol
 tests/Hexalith.Works.IntegrationTests/WorksSourceStreamReaderTests.cs whitespace=cr-at-eol
+
+# Preserve authored CRLF for the obligation admission and recovery files.
+src/Hexalith.Works.Contracts/ValueObjects/Obligation.cs text eol=crlf whitespace=cr-at-eol
+src/Hexalith.Works.Contracts/ValueObjects/WorkItemObligationPolicy.cs whitespace=cr-at-eol
+src/Hexalith.Works/Runtime/WorksRecoveryExtensions.cs whitespace=cr-at-eol

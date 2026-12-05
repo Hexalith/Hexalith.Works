@@ -1,6 +1,6 @@
 ---
 ticket: 5
-status: in-progress
+status: in-review
 type: bugfix
 baseline_revision: dfedf27cec95650fee0b981d32e1ac896868b069
 title: 'Story 5.5: Enforce the Obligation Bound Without Rewriting History'
@@ -8,6 +8,10 @@ created: '2026-12-01'
 baseline_commit: dfedf27cec95650fee0b981d32e1ac896868b069
 route: dispatch
 review_loop_iteration: 0
+review: quick
+review_source: pinned
+lenses_ran:
+- quick
 context:
 - '{project-root}/_bmad-output/initiative-works/archive-v6/epic-5-context.md'
 ---
@@ -230,12 +234,12 @@ Four independent layers (`blind-hunter`, `edge-case-hunter`, `verification-gap`,
 
 Four independent layers (`blind-hunter`, `edge-case-hunter`, `verification-gap`, `acceptance-auditor`) reviewed the 12-file Group 1 Story 5.5 diff (`+303 / -24`, 518 unified diff lines; Groups 2–4 scheduled for follow-up runs). `acceptance-auditor` and `verification-gap` reported zero findings.
 
-- [ ] [Review][Patch] Preserve non-default prior programmatic `Configure<EventStoreProcessOptions>` values when matching config keys are absent or blank in `BindProcessOptions`, register `_processOptionsBinder` as `Singleton` instead of `Transient`, and avoid the unchecked `(ConfigurationRoot)` cast (`blind-hunter+edge-case-hunter`, `medium`) [src/Hexalith.Works/Runtime/WorksRecoveryExtensions.cs:19-22,111,126-129]
-- [ ] [Review][Patch] Eliminate the TOCTOU reload race in `BindProcessOptions` by snapshotting `section.AsEnumerable(makePathsRelative: true)` once before checking blank overrides and binding (`edge-case-hunter`, `low`) [src/Hexalith.Works/Runtime/WorksRecoveryExtensions.cs:100-129]
-- [ ] [Review][Patch] Add `.gitattributes` `whitespace=cr-at-eol` entries for newly authored/modified CRLF C# files (`WorkItemObligationPolicy.cs`, `WorksRecoveryExtensions.cs`) so `git diff --check` passes cleanly (`blind-hunter`, `low`) [.gitattributes; src/Hexalith.Works.Contracts/ValueObjects/WorkItemObligationPolicy.cs; src/Hexalith.Works/Runtime/WorksRecoveryExtensions.cs]
-- [ ] [Review][Patch] Note in `docs/sdk-reminder-process-adoption.md` that raising `EventStore:Processes:MaxEventBytes` to 1.5 MiB halves `CheckpointedProcessRunner`'s effective default page size from 4 to 2 envelopes per pass across all streams (`blind-hunter`, `low`) [docs/sdk-reminder-process-adoption.md:109-115]
-- [ ] [Review][Patch] Tighten doc cross-links (`#obligation-snapshot-recovery-on-re-upgrade` and an anchored cutover subsection), add over-limit obligation refusal notes to `CreateWorkItem`/`SpawnChild` in the commands table, and replace private `SnapshotManager.MaximumFoldedStateBytes` with `FoldedSnapshotCaptureLimits.MaximumCanonicalStateMeasurementBytes` (`blind-hunter`, `low`) [docs/lifecycle-transition-matrix.md:50,75-76; docs/sdk-reminder-process-adoption.md:99,117-118]
-- [ ] [Review][Patch] Clarify whitespace-sensitive record value equality in `Obligation` XML documentation (`blind-hunter`, `low`) [src/Hexalith.Works.Contracts/ValueObjects/Obligation.cs:5-16]
+- [x] [Review][Patch] Preserve non-default prior programmatic `Configure<EventStoreProcessOptions>` values when matching config keys are absent or blank in `BindProcessOptions`, register `_processOptionsBinder` as `Singleton` instead of `Transient`, and avoid the unchecked `(ConfigurationRoot)` cast (`blind-hunter+edge-case-hunter`, `medium`) [src/Hexalith.Works/Runtime/WorksRecoveryExtensions.cs:19-22,111,126-129]
+- [x] [Review][Patch] Eliminate the TOCTOU reload race in `BindProcessOptions` by snapshotting `section.AsEnumerable(makePathsRelative: true)` once before checking blank overrides and binding (`edge-case-hunter`, `low`) [src/Hexalith.Works/Runtime/WorksRecoveryExtensions.cs:100-129]
+- [x] [Review][Patch] Add `.gitattributes` `whitespace=cr-at-eol` entries for newly authored/modified CRLF C# files (`WorkItemObligationPolicy.cs`, `WorksRecoveryExtensions.cs`) so `git diff --check` passes cleanly (`blind-hunter`, `low`) [.gitattributes; src/Hexalith.Works.Contracts/ValueObjects/WorkItemObligationPolicy.cs; src/Hexalith.Works/Runtime/WorksRecoveryExtensions.cs]
+- [x] [Review][Patch] Note in `docs/sdk-reminder-process-adoption.md` that raising `EventStore:Processes:MaxEventBytes` to 1.5 MiB halves `CheckpointedProcessRunner`'s effective default page size from 4 to 2 envelopes per pass across all streams (`blind-hunter`, `low`) [docs/sdk-reminder-process-adoption.md:109-115]
+- [x] [Review][Patch] Tighten doc cross-links (`#obligation-snapshot-recovery-on-re-upgrade` and an anchored cutover subsection), add over-limit obligation refusal notes to `CreateWorkItem`/`SpawnChild` in the commands table, and replace private `SnapshotManager.MaximumFoldedStateBytes` with `FoldedSnapshotCaptureLimits.MaximumCanonicalStateMeasurementBytes` (`blind-hunter`, `low`) [docs/lifecycle-transition-matrix.md:50,75-76; docs/sdk-reminder-process-adoption.md:99,117-118]
+- [x] [Review][Patch] Clarify whitespace-sensitive record value equality in `Obligation` XML documentation (`blind-hunter`, `low`) [src/Hexalith.Works.Contracts/ValueObjects/Obligation.cs:5-16]
 - [x] [Review][Defer] Non-blank obligations with unbounded surrounding whitespace pass trimmed-length admission and persist verbatim (`blind-hunter+edge-case-hunter`, `medium`) [src/Hexalith.Works.Contracts/ValueObjects/WorkItemObligationPolicy.cs:25-35; src/Hexalith.Works.Contracts/ValueObjects/Obligation.cs:14] — deferred: domain policy intentionally ignores surrounding whitespace per frozen Story 5.5 spec; host/Platform ingress raw-payload cap boundary is already tracked as `DW-94` in `../../../deferred-work.md`.
 - [x] [Review][Defer] Pre-existing getter-only `WorkItemState.AwaitConditions` omits pending await conditions on snapshot-only replay and `SpawnedChildWorkItemIds` returns its mutable backing list (`blind-hunter`, `medium`) [src/Hexalith.Works.Contracts/State/WorkItemState.cs:49-67] — deferred: pre-existing getter-only collection debt already tracked as `DW-96` in `../../../deferred-work.md` (`[JsonInclude]` sub-claim disproved: all 12 other persisted `WorkItemState` properties use `private set` without `[JsonInclude]`, and EventStore rehydrates via reflection in `DomainProcessorStateRehydrator.cs:245`).
 
@@ -405,6 +409,15 @@ Four independent layers (`blind-hunter`, `edge-case-hunter`, `verification-gap`,
 | verification-gap | `EnvelopeCanonicalSequencingTests.ProcessRecoveryTreatsBlankEffectsAndQuantumOverridesAsWorksDefaults` | medium | patch | Mixed settings now exercise the filtered configuration branch for each blank key and assert both the Works default and the explicitly configured sibling limits. |
 | verification-gap | `EnvelopeCanonicalSequencingTests.PaddedObligationNearWriterLimitRemainsRecoverable` | medium | patch | The original test does not run the protected response through the actual command invoker. The companion HTTP test covers that writer boundary and the durable payload bytes, alongside the existing recovery checkpoint proof. |
 
+### Dependency reconciliation quick review (2026-12-04)
+
+| Layer | Location | Verdict | Route | Evidence |
+| --- | --- | --- | --- | --- |
+| `quick` | `references/Hexalith.Builds`, `.github/hexalith-ci.json` | false | reject | The historical baseline snapshot includes both intervening CiCd commits and the pre-existing local Builds checkout divergence. No protected files or gitlinks were changed by this build. The Debug verifier attests the observed workspace and does not qualify the committed Builds input. The focused package check below separately checked the Release SDK limit. |
+| `quick` | `WorkItemEventStoreAggregate.cs`, `WorkItemObligationPolicy.cs` | false | reject | Carried from the earlier command-admission review. The SDK adapter validates command identity, then delegates to the kernel where the shared pure policy validates the obligation before any success output. The approved plan does not require independent pre-dispatch validation. Such a gate would bypass the lifecycle and expiry precedence and typed rejection path. |
+| `quick` | `WorkItemAggregate.cs`, `WorkItemState.cs` | low | defer | Carried under the repository line-ending debt, `epic-1-retro-item-11`. Both files were already LF at the current HEAD and were not edited in the resumed build. Newly changed C# files retain their required checkout line endings. |
+| `quick` | `WorkItemObligationPolicy.cs`, `WorksRecoveryExtensions.cs` | medium | defer | Carried under DW-94. Several near-writer-limit accepted padded events can exceed the existing 4 MiB cumulative ceilings independently of the per-envelope limit. The trim-only rule and verbatim persistence are frozen intent. |
+
 ## Verification
 
 **Commands:**
@@ -466,6 +479,25 @@ Four independent layers (`blind-hunter`, `edge-case-hunter`, `verification-gap`,
 
 - The protected command invoker passes a near-writer-limit Obligation to EventPersister. EventStreamReader returns the same serialized bytes and description. Regression tests also prove that configuration reload and mixed blank/explicit overrides preserve the applicable limits, and that a corrected Spawn retry commits consecutive events and the child-completion await.
 - The full source Debug verifier passed with 0 errors and the same 18 existing warnings. Unit (894), architecture (511), property (3), and ten targeted integration classes (368) passed with zero failures or skips. The 40-type catalog and all frozen v1 golden bytes are unchanged. Live Platform parity was not run.
+
+### Group 1 build resume verification (2026-12-04)
+
+- Closed the six remaining Group 1 patches. Works recovery defaults apply before host options, blank settings leave programmatic values intact, and explicit settings bind from the same captured configuration view used to filter blanks. Tests prove singleton options binding, repeat registration, precedence, and reload behavior.
+- The source-selected Debug solution restore and serialized build succeeded with zero errors and 18 existing Aspire deprecation warnings. Unit (894), property (3), story-focused architecture (151), and six targeted integration classes (276) passed with zero skips. Integration exercised the complete obligation matrix, historical replay, and HTTP refusal redaction. The durable catalog remains at 40 and frozen v1 golden payload bytes are unchanged.
+- `python3 scripts/verify-source-debug.py --artifacts-path "$TMPDIR/source-debug"` exited 1 before compilation: `references/Hexalith.EventStore: source revision drift; review the manifest, gitlink and checkout together`. The current indexed EventStore and PolymorphicSerializations revisions differ from the previously reviewed pair following the upstream submodule refresh. Full architecture passed 509/511, with the current-source marker and ETag-backed projection characterization checks failing against the refreshed EventStore source. Neither the dependency inputs nor the guards were changed. The plan remains in progress pending dependency qualification and full verification.
+
+### Dependency reconciliation verification (2026-12-04)
+
+- Reconciled the manifest and both EventStore source markers with the existing root gitlinks, EventStore `42b26f35bb92078f1f404ee731b2e0c2605cb83e` and PolymorphicSerializations `33f9251a0620f8fc79510b483b2e23f8694b3e77`. Release remains on EventStore 5.8.0 and PolymorphicSerializations 2.0.5. The actor-cache characterization now verifies the projection writer signature and the live notifier call, not the upstream XML wording.
+- The identity preflight and full `scripts/verify-source-debug.py` gate passed. The build had zero errors and the same 18 existing Aspire deprecation warnings. Full unit (894), architecture (511), property (3), and selected Debug integration (1,697) tests passed with zero failures or skips. The 24 explicit integration cases were not selected. Every obligation matrix row was checked against a passing test result.
+- Updated the model-only Aspire isolation fixture to invoke the selected SDK's real owner guard with its expected application map. Both the accepted listener and changed-listener rejection passed on current Debug source and the pinned Release package. The Release integration project compiled with no errors. No live Platform topology was qualified.
+- The durable catalog remains at 40, all frozen v1 golden payload bytes are unchanged, and `git diff --check` passed.
+
+### Published SDK Release gate (2026-12-04)
+
+- Release compiled against published EventStore 5.8.0. The direct xUnit run of `WorksAppHostDiscoveryIsolationTests` and `EnvelopeCanonicalSequencingTests` returned exit 1 with 13 failures out of 61. All 13 failures report `MaxEventBytes must be 1..1048576.` EventStore 5.8.0 caps the encoded process envelope at 1 MiB, which cannot carry a 1 MiB producer payload after Base64 encoding. Works needs its 1.5 MiB recovery default for that contract.
+- EventStore source already raises the encoded cap to 2 MiB in `ab0d3df5320ec7b83b883e8688dc30c75c359dbd`, included in the reviewed Debug checkout. The public NuGet version index still ends at 5.8.0. A published SDK containing that fix must be pinned and reverified before Release can pass. No package version was changed and no admission, recovery, or test guard was weakened.
+- The Release check used an archived copy of the committed Builds revision for the build imports, but the package graph still resolved Aspire.Hosting 17.0.1 from the existing package catalog path. This is Release-package evidence for the EventStore failure, not full CI-pinned qualification. The build remains in review pending the compatible published package.
 
 ## Migrated requirement trace
 

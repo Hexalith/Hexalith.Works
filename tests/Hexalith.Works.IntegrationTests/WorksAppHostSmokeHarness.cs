@@ -928,7 +928,7 @@ internal static class WorksAppHostSmokeHarness
         TCommand command,
         CancellationToken cancellationToken)
     {
-        string correlationId = await SubmitCommandAsync(
+        string acceptedMessageId = await SubmitCommandAsync(
             client,
             tenantId,
             workItemId,
@@ -938,7 +938,7 @@ internal static class WorksAppHostSmokeHarness
             correlationId: null,
             cancellationToken).ConfigureAwait(false);
 
-        string status = await PollToTerminalAsync(client, tenantId, correlationId, cancellationToken).ConfigureAwait(false);
+        string status = await PollToTerminalAsync(client, tenantId, acceptedMessageId, cancellationToken).ConfigureAwait(false);
         status.ShouldBe("Completed", $"{commandType} must persist and publish to a Completed terminal status while parking the item.");
     }
 
@@ -1092,13 +1092,14 @@ internal static class WorksAppHostSmokeHarness
             $"[submission] {commandType} must return 202 Accepted. Body={diagnosticBody}");
 
         JsonElement result = JsonSerializer.Deserialize<JsonElement>(responseBody);
-        return result.GetProperty("correlationId").GetString()!;
+        return result.GetProperty("messageId").GetString()
+            ?? throw new InvalidOperationException("[submission] Accepted command did not return a message ID.");
     }
 
     private static async Task<string> PollToTerminalAsync(
         HttpClient client,
         string tenantId,
-        string correlationId,
+        string messageId,
         CancellationToken cancellationToken)
     {
         string status = "unknown";
@@ -1106,7 +1107,7 @@ internal static class WorksAppHostSmokeHarness
 
         while (DateTime.UtcNow < deadline)
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/commands/status/{correlationId}");
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/commands/status/{Uri.EscapeDataString(messageId)}");
             request.Headers.Add("X-Hexalith-Tenant", tenantId);
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", MintToken(tenantId));
 

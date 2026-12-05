@@ -45,10 +45,14 @@ state — "not created") is **rejected** except `CreateWorkItem`, which transiti
 > Obligation → over-limit Obligation → `InitialEffort` → `WorkTreeAttachmentGuard`.
 > Rejected Obligations are never echoed in rejections, logs, diagnostics, or `ProblemDetails`.
 > Historical `WorkItemCreated` and `ChildSpawned` events carrying Obligations whose trimmed length
-> exceeds 4,000 UTF-16 code units remain deserializable and replayable verbatim without rewriting streams. Previous readers
-> can deserialize newly written padded Obligations and trim the surrounding whitespace when
-> reconstructing `Obligation.Description`. Use the [fleet rollback and snapshot recovery procedure](sdk-reminder-process-adoption.md#verification-and-rollback)
-> if retained streams with verbatim Obligations might have been snapshotted by an older reader.
+> exceeds 4,000 UTF-16 code units remain deserializable and replayable verbatim without rewriting
+> streams. Previous readers can deserialize newly written padded Obligations and trim the surrounding
+> whitespace when reconstructing `Obligation.Description`. For a fleet downgrade, follow the
+> [rollback procedure](sdk-reminder-process-adoption.md#verification-and-rollback). If an older reader
+> may already have snapshotted affected streams, follow the
+> [snapshot recovery procedure](sdk-reminder-process-adoption.md#obligation-snapshot-recovery-on-re-upgrade).
+>
+> ### Verbatim Obligation writer cutover
 >
 > Before mixed-writer cutover, fence legacy spawning and record an authoritative stream high-water
 > mark after in-flight spawns settle. Inspect every committed legacy `ChildSpawned` up to that mark
@@ -72,8 +76,8 @@ state — "not created") is **rejected** except `CreateWorkItem`, which transiti
 
 | Command | Trigger (act) | Success event | Rejection AttemptedAct | Notes |
 |---|---|---|---|---|
-| `CreateWorkItem` | CreateWorkItem | `WorkItemCreated` | `CreateWorkItem` | Pre-creation (`Unknown`) entry point only; rejects any established status. |
-| `SpawnChild` | SpawnChild | `ChildSpawned` / `WorkItemSuspended` | `SpawnChild` | Live statuses preserve `Status`; `SuspendParentUntilChildCompletes=true` requires `InProgress` → `Suspended`. |
+| `CreateWorkItem` | CreateWorkItem | `WorkItemCreated` | `CreateWorkItem` | Pre-creation (`Unknown`) entry point only; rejects any established status. Over-limit Obligations return `WorkItemTransitionRejected` with `FromStatus = Unknown`. |
+| `SpawnChild` | SpawnChild | `ChildSpawned` / `WorkItemSuspended` | `SpawnChild` | Live statuses preserve `Status`; `SuspendParentUntilChildCompletes=true` requires `InProgress` → `Suspended`. Over-limit Obligations return `WorkItemTransitionRejected` with the parent's current status. |
 | `AssignWorkItem` | Assign | `WorkItemAssigned` | `Assign` | Binds/rebinds an executor. |
 | `QueueWorkItem` | Queue | `WorkItemQueued` | `Queue` | Places into the shared pool. |
 | `ClaimWorkItem` | Claim | `WorkItemClaimed` | `Claim` | The only `InProgress`-entry event in the v1 catalog. |

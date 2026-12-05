@@ -19,9 +19,9 @@ The [EventStore API surface constraints](eventstore-api-surface-constraints.md) 
 the selected EventStore source and the published package producer. The signed
 PolymorphicSerializations `2.0.5` NuGet packages (runtime and code generator) still come
 from the `v2.0.5` tag at `dd42b8d09685ad1cc39845e97404a472546d655e`.
-The reviewed Debug checkout is `c200a6fe9d5b93aec927977959c05c59fd621661`, two
-commits later. Only upstream CI/CD configuration and the upstream Builds gitlink changed.
-The Works source build uses the root-declared Builds checkout, so that nested gitlink is not
+The reviewed Debug checkout is `ee4051d03097219ea60a8861a71731b7b33464fe`. Compared with
+the package producer, only upstream CI/CD configuration, BMAD tooling/docs, and its AI.Tools and Builds gitlinks
+changed. Works uses its own root-declared Builds checkout, so the nested Builds gitlink is not
 consumed here. The runtime and generator sources and the Release package pin are unchanged.
 
 The full local source gate and canonical Platform

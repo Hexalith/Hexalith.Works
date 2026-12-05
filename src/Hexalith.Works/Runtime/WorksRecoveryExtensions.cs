@@ -16,8 +16,19 @@ namespace Hexalith.Works.Runtime;
 /// <summary>Registers Works intent, translation, authority and source adapters for SDK-owned mechanics.</summary>
 public static class WorksRecoveryExtensions
 {
+    private static readonly ServiceDescriptor _processOptionsDefaults =
+        ServiceDescriptor.Singleton<IConfigureOptions<EventStoreProcessOptions>>(
+            new ConfigureNamedOptions<EventStoreProcessOptions>(Options.DefaultName, static options =>
+            {
+                // Works supports five direct children. The SDK validates the coupled limits.
+                options.MaxEffectsPerEnvelope = 5;
+                options.SourceServiceQuantum = TimeSpan.FromSeconds(15);
+                // Allow a 1 MiB writer payload after Base64 expansion and stream envelope metadata.
+                options.MaxEventBytes = 1536 * 1024;
+            }));
+
     private static readonly ServiceDescriptor _processOptionsBinder =
-        ServiceDescriptor.Transient<IConfigureOptions<EventStoreProcessOptions>>(provider =>
+        ServiceDescriptor.Singleton<IConfigureOptions<EventStoreProcessOptions>>(provider =>
             new ConfigureNamedOptions<EventStoreProcessOptions, IConfiguration>(
                 Options.DefaultName, provider.GetRequiredService<IConfiguration>(), BindProcessOptions));
 
@@ -57,6 +68,8 @@ public static class WorksRecoveryExtensions
         if (!binderReplaced)
             throw new InvalidOperationException("Register Works recovery before EventStore processes so Works can install its recovery options.");
 
+        // Supply defaults before host configurators, without changing their order relative to binding.
+        services.Insert(0, _processOptionsDefaults);
         _ = services.AddOptions<WorksRecoveryOptions>()
             .Bind(configuration.GetSection(WorksRecoveryOptions.SectionName))
             .Validate(static options => options.UseSdkRuntime, "Works requires SDK recovery.")
@@ -97,35 +110,18 @@ public static class WorksRecoveryExtensions
         const string envelopeLimit = nameof(EventStoreProcessOptions.MaxEventBytes);
         const string effectsLimit = nameof(EventStoreProcessOptions.MaxEffectsPerEnvelope);
         const string quantumLimit = nameof(EventStoreProcessOptions.SourceServiceQuantum);
-        IConfigurationSection section = configuration.GetSection(EventStoreProcessOptions.SectionName);
-        string? configuredEnvelopeLimit = section[envelopeLimit];
-        string? configuredEffectsLimit = section[effectsLimit];
-        string? configuredQuantumLimit = section[quantumLimit];
-        bool filterEnvelopeLimit = configuredEnvelopeLimit is not null && string.IsNullOrWhiteSpace(configuredEnvelopeLimit);
-        bool filterEffectsLimit = configuredEffectsLimit is not null && string.IsNullOrWhiteSpace(configuredEffectsLimit);
-        bool filterQuantumLimit = configuredQuantumLimit is not null && string.IsNullOrWhiteSpace(configuredQuantumLimit);
-        if (filterEnvelopeLimit || filterEffectsLimit || filterQuantumLimit)
-        {
-            // Bind a local view of the effective section when necessary. Do not write to the
-            // original configuration, its providers, or unrelated consumers of this setting.
-            using var filtered = (ConfigurationRoot)new ConfigurationBuilder().AddInMemoryCollection(
-                section.AsEnumerable(makePathsRelative: true)
-                    .Where(entry =>
-                        !(filterEnvelopeLimit && entry.Key.Equals(envelopeLimit, StringComparison.OrdinalIgnoreCase))
-                        && !(filterEffectsLimit && entry.Key.Equals(effectsLimit, StringComparison.OrdinalIgnoreCase))
-                        && !(filterQuantumLimit && entry.Key.Equals(quantumLimit, StringComparison.OrdinalIgnoreCase))))
-                .Build();
-            filtered.Bind(options);
-        }
-        else
-        {
-            section.Bind(options);
-        }
 
-        // Works supports five direct children. The SDK validates the coupled limits.
-        if (string.IsNullOrWhiteSpace(configuredEffectsLimit)) options.MaxEffectsPerEnvelope = 5;
-        if (string.IsNullOrWhiteSpace(configuredQuantumLimit)) options.SourceServiceQuantum = TimeSpan.FromSeconds(15);
-        // Allow a 1 MiB writer payload after Base64 expansion and stream envelope metadata.
-        if (string.IsNullOrWhiteSpace(configuredEnvelopeLimit)) options.MaxEventBytes = 1536 * 1024;
+        // Filter and bind the same view so a configuration reload cannot change a key between
+        // checking for blank overrides and binding. Never mutate the host configuration.
+        KeyValuePair<string, string?>[] snapshot = configuration.GetSection(EventStoreProcessOptions.SectionName)
+            .AsEnumerable(makePathsRelative: true)
+            .ToArray();
+        using var filtered = new ConfigurationManager();
+        _ = filtered.AddInMemoryCollection(snapshot.Where(static entry =>
+            !string.IsNullOrWhiteSpace(entry.Value)
+            || !(entry.Key.Equals(envelopeLimit, StringComparison.OrdinalIgnoreCase)
+                || entry.Key.Equals(effectsLimit, StringComparison.OrdinalIgnoreCase)
+                || entry.Key.Equals(quantumLimit, StringComparison.OrdinalIgnoreCase))));
+        filtered.Bind(options);
     }
 }

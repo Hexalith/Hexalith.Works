@@ -1,6 +1,6 @@
 # EventStore API Surface Constraints
 
-<!-- EventStore-current-source: bec7277e0e44e061acdbe5c4ede8cec77d666c08 -->
+<!-- EventStore-current-source: 148b89c79789e6139735edefef39b72a5dd9518e -->
 
 Current source characterization follows the EventStore revision in the marker above and its consumed checkout.
 The architecture lane verifies this binding. Published package producers and historical proof revisions below retain their separate scope.
@@ -11,6 +11,20 @@ is the committed checkout in the marker above. The source verifier and the Relea
 This source/package pairing records supported build inputs and does not claim
 producer equivalence or extend historical archive/signature verification.
 Current runtime/parity acceptance requires the separate full CI gate.
+
+The published 5.8.0 process SDK caps each serialized recovery envelope at 1 MiB.
+Story 5.5 needs a 1.5 MiB Works default so the encoded recovery envelope can carry a
+1 MiB producer payload. EventStore source commit
+`ab0d3df5320ec7b83b883e8688dc30c75c359dbd` raises the SDK limit to 2 MiB.
+The source qualification does not qualify 5.8.0 for that recovery profile. Release
+requires a published SDK containing that fix and a fresh package-mode verification.
+
+The projection writer still implements `IProjectionWriteActor.UpdateProjectionAsync(ProjectionState)`.
+The actor cache stamp and the representation-bound HTTP ETag are distinct. EventStore retired
+Dapr projection notification pub/sub (`ProjectionChangedNotification` transport) in favor of
+Direct notification broadcasting (`IProjectionChangedBroadcaster.BroadcastChangedAsync`), while
+retaining `IETagActor.RegenerateAsync` for the local actor-cache path. The projection invalidation
+guard checks the writer signature, the `IETagActor.RegenerateAsync` call, and `BroadcastChangedAsync`.
 
 An earlier Release selected EventStore `4.0.4` (tag `v4.0.4`, producer
 `326bfef884543cdbcaf96de7f4c4ad378dbad6d7`). The current source marker has separate scope.

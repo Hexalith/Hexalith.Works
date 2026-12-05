@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Reflection;
 
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
@@ -260,14 +261,26 @@ public sealed class WorksAppHostDiscoveryIsolationTests
                 { AppId = "eventstore-admin", Config = policy }));
             DevelopmentRouteCatalogReceiver<ProjectResource>[] receivers = [new(gateway, []) { TechnicalHttp = true },
                 new(admin, []) { TechnicalHttp = true, ActorStateOwners = [gateway] }];
-            var applications = new Dictionary<IDotnetProgramResource, string> { [gateway.Resource] = "eventstore", [admin.Resource] = "eventstore-admin" };
-            // Use the published SDK's own observer; reflection exposes no replacement implementation or weakened check.
+            // Use the selected SDK's own observer. The source graph widened the application key
+            // from IDotnetProgramResource in the published SDK to IResource.
             Type observerType = typeof(DevelopmentRouteCatalogReceiver).Assembly.GetType(
                 "Hexalith.EventStore.Aspire.DevelopmentRouteCatalogOwnerReadObserver`1", throwOnError: true)!
                 .MakeGenericType(typeof(ProjectResource));
-            var observer = (IDistributedApplicationEventingSubscriber)Activator.CreateInstance(observerType,
-                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic, binder: null,
-                args: [builder, receivers, applications, fixture], culture: null)!;
+            ConstructorInfo constructor = observerType.GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic)
+                .ShouldHaveSingleItem();
+            ParameterInfo[] parameters = constructor.GetParameters();
+            parameters.Length.ShouldBe(4);
+            ProjectResource[] projects = [gateway.Resource, admin.Resource];
+            Type applicationMapType = parameters[2].ParameterType;
+            object applications = applicationMapType switch
+            {
+                _ when applicationMapType == typeof(IReadOnlyDictionary<IResource, string>) =>
+                    projects.ToDictionary(static resource => (IResource)resource, static resource => resource.Name),
+                _ when applicationMapType == typeof(IReadOnlyDictionary<IDotnetProgramResource, string>) =>
+                    projects.ToDictionary(static resource => (IDotnetProgramResource)resource, static resource => resource.Name),
+                _ => throw new InvalidOperationException($"Unexpected SDK observer application map type: {applicationMapType}."),
+            };
+            var observer = (IDistributedApplicationEventingSubscriber)constructor.Invoke([builder, receivers, applications, fixture]);
             IDaprSidecarResource sidecar = gateway.Resource.Annotations.OfType<DaprSidecarAnnotation>().Single().Sidecar;
             var captured = sidecar.Annotations.OfType<DaprSidecarOptionsAnnotation>().Single().Options;
             WorksAppHostSmokeHarness.IsolateApplicationPorts(builder, discovery, true, (61001, 61005, 61006), null);

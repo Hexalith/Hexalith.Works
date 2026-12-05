@@ -315,7 +315,9 @@ public sealed class EnvelopeCanonicalSequencingTests
         services.AddWorksReminderAndCascadeRecovery(configuration);
         services.AddWorksReminderAndCascadeRecovery(configuration);
         using ServiceProvider provider = services.BuildServiceProvider();
-        provider.GetServices<IConfigureOptions<EventStoreProcessOptions>>().ShouldHaveSingleItem();
+        var configurators = provider.GetServices<IConfigureOptions<EventStoreProcessOptions>>().ToArray();
+        configurators.Length.ShouldBe(2);
+        provider.GetServices<IConfigureOptions<EventStoreProcessOptions>>().ShouldBe(configurators);
         provider.GetRequiredService<IOptions<EventStoreProcessOptions>>().Value.MaxEventBytes.ShouldBe(1536 * 1024);
     }
 
@@ -342,6 +344,65 @@ public sealed class EnvelopeCanonicalSequencingTests
         options.MaxEffectsPerEnvelope.ShouldBe(5);
         options.SourceServiceQuantum.ShouldBe(TimeSpan.FromSeconds(15));
         options.MaxEventBytes.ShouldBe(1536 * 1024);
+    }
+
+    /// <summary>Preceding host options survive missing or blank settings, while explicit settings still override them.</summary>
+    [Theory]
+    [InlineData(null, null, null, 327680, 3, 10)]
+    [InlineData(" ", "", "  ", 327680, 3, 10)]
+    [InlineData("524288", "4", "00:00:14", 524288, 4, 14)]
+    public void ProcessRecoveryKeepsProgrammaticOptionsUnlessConfigurationExplicitlyOverridesThem(
+        string? configuredBytes, string? configuredEffects, string? configuredQuantum,
+        int expectedBytes, int expectedEffects, int expectedQuantumSeconds)
+    {
+        using var configuration = new ConfigurationManager();
+        if (configuredBytes is not null)
+            configuration["EventStore:Processes:MaxEventBytes"] = configuredBytes;
+        if (configuredEffects is not null)
+            configuration["EventStore:Processes:MaxEffectsPerEnvelope"] = configuredEffects;
+        if (configuredQuantum is not null)
+            configuration["EventStore:Processes:SourceServiceQuantum"] = configuredQuantum;
+
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(configuration);
+        services.Configure<EventStoreProcessOptions>(options =>
+        {
+            options.MaxEventBytes = 327680;
+            options.MaxEffectsPerEnvelope = 3;
+            options.SourceServiceQuantum = TimeSpan.FromSeconds(10);
+        });
+        services.AddWorksReminderAndCascadeRecovery(configuration);
+        using ServiceProvider provider = services.BuildServiceProvider();
+
+        EventStoreProcessOptions options = provider.GetRequiredService<IOptions<EventStoreProcessOptions>>().Value;
+        options.MaxEventBytes.ShouldBe(expectedBytes);
+        options.MaxEffectsPerEnvelope.ShouldBe(expectedEffects);
+        options.SourceServiceQuantum.ShouldBe(TimeSpan.FromSeconds(expectedQuantumSeconds));
+    }
+
+    /// <summary>Filtering uses the enumerated values rather than a key read from a previous configuration version.</summary>
+    [Fact]
+    public void ProcessRecoveryFiltersAndBindsTheSameEffectiveConfigurationView()
+    {
+        const string sectionName = EventStoreProcessOptions.SectionName;
+        const string limitName = nameof(EventStoreProcessOptions.MaxEventBytes);
+        using var configuration = new ConfigurationManager();
+        configuration[$"{sectionName}:{limitName}"] = "524288";
+        IConfigurationSection effectiveSection = configuration.GetSection(sectionName);
+        IConfigurationSection section = Substitute.For<IConfigurationSection>();
+        section.Path.Returns(effectiveSection.Path);
+        // Model a reload between a direct key read and enumerating the effective children.
+        section[limitName].Returns(" ");
+        section.GetChildren().Returns(effectiveSection.GetChildren());
+        IConfiguration hostConfiguration = Substitute.For<IConfiguration>();
+        hostConfiguration.GetSection(sectionName).Returns(section);
+        var services = new ServiceCollection();
+        services.AddSingleton(hostConfiguration);
+        services.AddWorksReminderAndCascadeRecovery(configuration);
+        using ServiceProvider provider = services.BuildServiceProvider();
+
+        provider.GetRequiredService<IOptionsFactory<EventStoreProcessOptions>>().Create(Options.DefaultName)
+            .MaxEventBytes.ShouldBe(524288);
     }
 
     /// <summary>A blank setting receives its Works default without discarding explicit sibling limits.</summary>

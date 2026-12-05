@@ -33,8 +33,10 @@ public sealed class WorksCommandStatusScopeTests
     public async Task PollingSelectsItsAuthorizedTenantWhileMissingAndForeignScopesRemainForbiddenAsync()
     {
         const string tenant = "status-tenant";
+        const string acceptedMessageId = "status-accepted-message";
         var store = Substitute.For<ICommandStatusStore>();
-        store.ReadStatusAsync(tenant, Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(call =>
+        store.ReadStatusAsync(tenant, Arg.Is<string>(id => id == acceptedMessageId || id == "status-message"),
+            Arg.Any<CancellationToken>()).Returns(call =>
             Task.FromResult<CommandStatusRecord?>(new(CommandStatus.Completed, DateTimeOffset.UtcNow, "item", 1, null, null, null,
                 MessageId: call.ArgAt<string>(1), CorrelationId: call.ArgAt<string>(1))));
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = [] });
@@ -61,7 +63,7 @@ public sealed class WorksCommandStatusScopeTests
         app.UseAuthorization();
         app.MapControllers();
         app.MapPost("/api/v1/commands", (SubmitCommandRequest command) => Results.Accepted(value: new
-            { messageId = command.MessageId, correlationId = command.MessageId }))
+            { messageId = acceptedMessageId, correlationId = command.MessageId }))
             .RequireAuthorization(EventStoreHttpHostSecurityExtensions.HumanPolicy);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(5));
@@ -79,6 +81,7 @@ public sealed class WorksCommandStatusScopeTests
                 (await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(deadline.Token).ConfigureAwait(true))
                     .GetProperty("status").GetString().ShouldBe("Completed");
         }
+        await store.Received(1).ReadStatusAsync(tenant, acceptedMessageId, Arg.Any<CancellationToken>()).ConfigureAwait(true);
         store.ReceivedCalls().Count(call => call.GetMethodInfo().Name == nameof(ICommandStatusStore.ReadStatusAsync)).ShouldBe(2);
     }
 

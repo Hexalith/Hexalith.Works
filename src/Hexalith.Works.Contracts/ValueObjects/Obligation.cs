@@ -6,6 +6,7 @@ namespace Hexalith.Works.Contracts.ValueObjects;
 /// Represents the verbatim Raw Act obligation carried by a work item. Replay trusts persisted events
 /// without enforcing command-admission length bounds so historical oversized obligations remain replayable.
 /// </summary>
+/// <remarks>Record equality includes the verbatim description. Differences in leading or trailing whitespace make descriptions unequal.</remarks>
 public sealed record Obligation
 {
     /// <summary>Initializes an <see cref="Obligation"/> preserving <paramref name="description"/> verbatim.</summary>

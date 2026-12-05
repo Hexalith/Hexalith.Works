@@ -31,24 +31,25 @@ public sealed class EventStoreApiSurfaceCharacterizationTests
         }
     }
 
+    /// <summary>Characterizes the projection writer and the local actor-cache invalidation path.</summary>
     [Fact]
-    public void P1_EventStoreExposesETagBackedProjectionInvalidationSurfaces()
+    public void P1_EventStoreExposesActorCacheProjectionInvalidationSurfaces()
     {
         foreach (string eventStoreRoot in EffectiveEventStoreSourceRoots())
         {
             Directory.Exists(eventStoreRoot).ShouldBeTrue("The root Hexalith.EventStore submodule must be initialized non-recursively before Works implementation depends on it.");
 
             string projectionWriteActor = ReadEventStoreSource(eventStoreRoot, "Hexalith.EventStore.Server", "Actors", "IProjectionWriteActor.cs");
-            projectionWriteActor.ShouldContain("UpdateProjectionAsync");
-            projectionWriteActor.ShouldContain("ETag", Case.Insensitive);
+            projectionWriteActor.ShouldContain("Task UpdateProjectionAsync(ProjectionState state);");
 
             string etagActor = ReadEventStoreSource(eventStoreRoot, "Hexalith.EventStore.Server", "Actors", "IETagActor.cs");
             etagActor.ShouldContain("GetCurrentETagAsync");
             etagActor.ShouldContain("RegenerateAsync");
 
             string notifier = ReadEventStoreSource(eventStoreRoot, "Hexalith.EventStore.Server", "Projections", "DaprProjectionChangeNotifier.cs");
-            notifier.ShouldContain("ProjectionChangedNotification");
-            notifier.ShouldContain("RegenerateAsync");
+            notifier.ShouldContain("BroadcastChangedAsync");
+            notifier.ShouldContain("CreateActorProxy<IETagActor>(");
+            notifier.ShouldContain("proxy.RegenerateAsync()");
         }
     }
 

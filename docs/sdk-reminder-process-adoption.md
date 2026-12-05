@@ -108,10 +108,13 @@ SDK defaults for the other coupled settings remain finite: six supported retaine
 
 Works defaults `EventStore:Processes:MaxEventBytes` to **1.5 MiB** per serialized recovery envelope.
 This covers the default 1 MiB EventStore writer payload after Base64 encoding and stream metadata, including
-Obligations accepted with verbatim padding. An absent, empty, or whitespace-only override uses this
-default (matching `MaxEffectsPerEnvelope` and `SourceServiceQuantum`). Nonblank overrides still apply.
-The default profile can request two envelopes per process page: two near-writer-limit payloads occupy
-roughly 2.67 MiB after Base64 plus envelope metadata. They fit both the 4 MiB process page and the
+Obligations accepted with verbatim padding. An absent, empty, or whitespace-only configuration setting
+leaves any programmatic value in place, or uses the Works default if none was supplied. The same
+precedence applies to `MaxEffectsPerEnvelope` and `SourceServiceQuantum`.
+With the other defaults unchanged, raising `MaxEventBytes` to 1.5 MiB lowers
+`CheckpointedProcessRunner`'s effective page size from four to two envelopes across all streams,
+including those with small events. Two near-writer-limit payloads occupy roughly 2.67 MiB after
+Base64 plus envelope metadata. They fit both the 4 MiB process page and the
 independent 4 MiB `Works:Recovery:MaxContextBytes` contextual ceiling. The contextual ceiling applies
 cumulatively across pages. Choose an envelope and page profile together when changing writer limits. A
 smaller page budget must still fit the configured envelope limit. Revalidate already quarantined process
@@ -127,7 +130,7 @@ Every Works contextual stream read has a cumulative **4 MiB retained encoded-env
 
 ### Verbatim Obligation cutover preflight
 
-Before enabling new verbatim writes, complete the [legacy child-create drain and writer fences](lifecycle-transition-matrix.md).
+Before enabling new verbatim writes, complete the [legacy child-create drain and writer fences](lifecycle-transition-matrix.md#verbatim-obligation-writer-cutover).
 Read the effective writer payload limit and effective `MaxEventBytes` and `MaxPageBytes` on
 every recovery deployment, including environment overrides. Confirm startup rejects any page budget
 smaller than its selected envelope budget. An explicit but valid lower envelope cap can still
@@ -146,7 +149,7 @@ per-item projection history cap (4 MiB). Because `WorksSourceStreamReader` reque
 per contextual read page independently of the 2-envelope process page ratio, confirm the largest
 supported contextual read page also fits the 16 MiB SDK HTTP response buffer. Note also that EventStore's
 advisory folded-snapshot capture enforces a 1 MiB serialized state ceiling
-(`SnapshotManager.MaximumFoldedStateBytes`); streams whose folded `WorkItemState` exceeds 1 MiB skip
+(`FoldedSnapshotCaptureLimits.MaximumCanonicalStateMeasurementBytes`); streams whose folded `WorkItemState` exceeds 1 MiB skip
 advisory snapshots and replay from raw events on activation. Measure the total serialized retained
 histories in the tenant family against its separate 16 MiB cap. Verify projected rebuild and catch-up,
 verbatim replay, and recovery checkpoints reaching the committed heads. Passing a two-event page alone
