@@ -955,7 +955,8 @@ public sealed class WorksSdkRecoveryPipelineSmokeTests
                     // default, receives the captured compatible Platform caller set as part of the restored fleet.
                     if (retainedRollback)
                         target.WithEnvironment("Authentication__Workload__AllowedCallers__0", "eventstore")
-                            .WithEnvironment("Authentication__Workload__AllowedCallers__1", "eventstore-admin");
+                            .WithEnvironment("Authentication__Workload__AllowedCallers__1", "eventstore-admin")
+                            .WithEnvironment("EventStore__SubscriberDelivery__DevelopmentOperationsAppId", "eventstore-operations");
                     if (telemetryEndpoint is not null)
                         target.WithEnvironment("OTEL_EXPORTER_OTLP_ENDPOINT", telemetryEndpoint.AbsoluteUri.TrimEnd('/'))
                             .WithEnvironment("OTEL_EXPORTER_OTLP_PROTOCOL", "http/protobuf")
@@ -979,6 +980,10 @@ public sealed class WorksSdkRecoveryPipelineSmokeTests
                     target.WithEnvironment("EventStore__IdempotencyAdmission__Enabled", "true")
                         .WithEnvironment("EventStore__IdempotencyAdmission__ActiveDigestKeyVersion", "story415")
                         .WithEnvironment("EventStore__IdempotencyAdmission__DigestKeys__story415", digestKey);
+            }
+            else if (resource.Name == "eventstore-operations" && retainedRollback)
+            {
+                target.WithEnvironment("EventStoreOperations__IsolatedSubscriberRecovery", "true");
             }
         }
         if (retainedRollback)

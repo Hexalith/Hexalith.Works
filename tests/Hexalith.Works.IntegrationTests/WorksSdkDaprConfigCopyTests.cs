@@ -14,7 +14,7 @@ public sealed class WorksSdkDaprConfigCopyTests
     [InlineData("accesscontrol.yaml", "works,eventstore-admin")]
     [InlineData("accesscontrol.works.yaml", "eventstore,eventstore-operations,eventstore-admin")]
     [InlineData("accesscontrol.eventstore-admin.yaml", "")]
-    [InlineData("accesscontrol.eventstore-operations.yaml", "eventstore-admin")]
+    [InlineData("accesscontrol.eventstore-operations.yaml", "eventstore-admin,works")]
     public void PlatformAndFixturePoliciesPinEveryTrustDomain(string fileName, string callers)
     {
         ArgumentNullException.ThrowIfNull(callers);

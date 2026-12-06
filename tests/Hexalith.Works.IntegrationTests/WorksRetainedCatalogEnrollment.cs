@@ -79,7 +79,7 @@ internal sealed class WorksRetainedCatalogEnrollment(DevelopmentRouteCatalogComp
                 [gatewayReceiver,
                     works.CaptureEventStoreDevelopmentReceiver(gateway, operations, admin),
                     admin.CaptureEventStoreDevelopmentReceiver() with { TechnicalHttp = true, ActorStateOwners = [gateway] },
-                    operations.CaptureEventStoreDevelopmentReceiver(admin)], statePath, profile.Catalog);
+                    operations.CaptureEventStoreDevelopmentReceiver(admin, works)], statePath, profile.Catalog);
             proofRuntime?.Verify(); qualified?.Verify();
             qualified?.ObserveStarts(builder, works.Resource);
             proofRuntime?.ObserveStarts(builder, [works.Resource, gateway.Resource, admin.Resource]);
