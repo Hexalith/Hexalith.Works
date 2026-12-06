@@ -2678,3 +2678,12 @@ location: tests/Hexalith.Works.ArchitectureTests/FitnessTests/ScaffoldGovernance
 severity: low
 reason: Story 5.4's targeted assertion checks the wire attribute only, while `DurableContractDiscovery.IsDurableDeclaration` also checks the event interface, polymorphic base, and explicit mapper.
 status: open
+
+### DW-102: Qualify a Platform revision with a matching published Builds tuple
+
+origin: Story 5.5 quick review, 2026-12-05
+location: `references/Hexalith.Platform`; `scripts/prepare-platform-builds.py`
+severity: medium
+reason: The pinned Platform revision records Builds gitlink `222c9fbdc12a2380583b3bd62c12e55e05c4b2bd`, but the locked release tag `v6.13.1` resolves to `f484b4f1f0b0c614ceca920e11a34cc46b4f9a51`. The published-tool proof refuses the mismatch, and [Platform parity CI](https://github.com/Hexalith/Hexalith.Works/actions/runs/47547381616/job/145761210002) reproduces it. Qualify a corrected Platform pin before accepting the published parity proof. Keep the provenance check intact.
+status: open
+follow-up: Platform `c07b962dca92c3faa8413bbf484235d0e990b8ec` clears the published-tool provenance check and passes all 193 Platform Release tests. The canonical Works parity rerun then fails `platform-file-host-release` with `NU1605` because the AppHost's direct Aspire Kubernetes, Redis, and Keycloak pins are below the versions resolved from Works' Builds `v6.15.1`. Align the host pins with the selected catalog and rerun full parity.
