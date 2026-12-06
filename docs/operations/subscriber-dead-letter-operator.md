@@ -39,25 +39,49 @@ the capture endpoint does not acknowledge is redelivered under the sidecar's inb
 `maxRetries: 10`) and is then **dropped with nothing retained**. The retry budget is finite, so refusing a
 delivery only postpones the same loss unless the refusal is one a retry can actually clear.
 
-Capture therefore acknowledges the conditions redelivery can never change and records them on the bounded capture
-metric instead:
+The broker capture endpoint acknowledges successful capture and exact duplicates. The current SDK refuses
+these failures and records them on the bounded capture metric:
 
 | Condition | `status` dimension | Retained? | Acknowledged? |
 |-----------|--------------------|-----------|---------------|
-| Body larger than `EventStoreOperations__MaxBodyBytes` (default 1 MiB) | `oversize` | No | Yes |
-| Empty body | `empty-body` | No | Yes |
-| Same message id already retained with different bytes | `hash-conflict` | The first body only | Yes |
-| Identity, topic, size, or hash outside the retained bounds | `unretainable` | No | Yes |
-| State-store or actor fault | `capture-failed` | No | No -- redelivered until the budget runs out |
+| Body larger than `EventStoreOperations__MaxBodyBytes` (SDK default 1 MiB) | `oversize` | No | No |
+| Empty body | `empty-body` | No | No |
+| Same message id already retained with different bytes | `hash-conflict` | The first body only | No |
+| Identity, topic, size, or hash outside the retained bounds | `unretainable` | No | No |
+| State-store or actor fault | `capture-failed` | No | No |
 
-Only failures a retry can actually resolve -- a state-store fault, for example -- return a non-2xx and keep the
-delivery queued. A non-zero `oversize`, `empty-body`, or `unretainable` count means events are being dropped:
-treat it as an incident, raise `MaxBodyBytes` only after confirming the publisher's envelope size is legitimate,
-and note that the limit must stay at or below the broker's own message size.
+A non-zero `oversize`, `empty-body`, or `unretainable` count means events are at risk of being dropped when
+the retry budget runs out. Treat it as an incident. Raise `MaxBodyBytes` only after confirming the publisher's
+envelope size is legitimate and fits the broker's own message size.
 
 `capture-failed` is the most urgent of the five. The workload emits no log output by design, so this counter is
 the only signal that captures are failing; a fault that outlasts the inbound retry budget loses the dead letter
 permanently and silently. Treat any `capture-failed` as an active loss condition, not a warning.
+
+## Isolated Development recovery
+
+The Platform Works preview and the retained proof topology also use the SDK's isolated
+Development subscriber recovery. Before handling an ordinary delivery, Works sends an
+authenticated observation to Operations under the single allowed Works route,
+`POST /internal/dead-letters/subscriber-delivery`. The app and sidecar caller must both
+be available. A failed precheck leaves the ordinary delivery retryable even if its event
+is healthy. Check Operations readiness and the subscriber's bounded `delivery-unavailable`
+reason before diagnosing the event itself. This precheck is separate from Dapr's
+broker forwarding to `deadletter.work.events`.
+
+A 503 can also mean the committed route catalog rejected the caller before reading the
+observation. EventStore 6.0.0's isolated observation and replay clients do not carry the
+peer binding required by Platform's finite Development receivers. A larger body budget
+does not resolve that refusal. Keep the receiver checks in place and use an EventStore
+build that binds both calls before qualifying this recovery path.
+
+Operations retains an isolated failed delivery as a CloudEvent and replays it to Works.
+The preview uses a 1.5 MiB `EventStoreOperations__MaxBodyBytes` budget for the complete
+retained body. Its observation endpoint allows an additional 8 KiB for the outer wrapper.
+A valid 1 MiB raw event already needs about 1.33 MiB after Base64 encoding, before metadata.
+Keep the budget aligned with the largest serialized envelope the producer and broker
+accept. Retain the application-channel token and the narrow caller ACL when adjusting
+the size budget.
 
 ## Alerts and retention
 

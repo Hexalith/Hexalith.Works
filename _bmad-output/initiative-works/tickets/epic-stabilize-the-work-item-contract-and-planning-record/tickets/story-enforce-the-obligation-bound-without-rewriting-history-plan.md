@@ -636,3 +636,30 @@ The present Create handler rejects blanks and has no upper limit. EventStore may
 - [SchemaEvolution](../../../../../tests/Hexalith.Works.IntegrationTests/SchemaEvolution)
 
 [Product requirements](../../../prd-works-2026-06-14/prd-works-2026-06-14.md) · [Architecture decisions](../../../architecture-works/architecture-works.md) · [Epic 5 acceptance criteria](../../../archive-v6/epics.md#story-55-enforce-the-obligation-bound-without-rewriting-history) · [September handoff and retrospective gates](../../../sprint-change-proposal-2026-09-14/sprint-change-proposal-2026-09-14.md)
+
+## Code Review
+
+### 2026-12-06 — Platform alignment review (`800523d8`)
+
+**Code review complete.** 0 `decision-needed`, 4 `patch`, 0 `defer`, 0 rejected.
+
+The published Builds tuple blocker in DW-102 is cleared. [Works CI for `800523d8`](https://github.com/Hexalith/Hexalith.Works/actions/runs/47655384094) passed the Release build and test job. The [canonical Platform parity job](https://github.com/Hexalith/Hexalith.Works/actions/runs/47655384094/job/146102735875) qualified Platform `2673f5f0` and Builds `v6.15.3` (`2a7c8063`). Its ledger confirms the file-host Release lane, 193 Platform tests, all 11 rows and 44 proofs, and complete-fleet rollback. The source Debug verifier passed with zero errors and the same 18 existing warnings. The Debug unit (894), architecture (511), property (3), and selected integration (290 executed, 2 explicit not run) tests had zero failures or skips. The architecture suite ran beneath the pinned disposable checkout with its expected restored dependency artifacts present. All frozen command, reader, and persister v1 golden bytes are unchanged from the story baseline.
+
+Story 5.5 is not ready to close. The new isolated Development subscriber path in both Platform and the retained topology calls Operations before Works handles a delivery. With published EventStore 6.0.0, Operations allows 1,056,768 bytes for the observation request. The accepted near-writer-limit payload in `WorksSdkProtectedHttpTests.NearWriterLimitObligationPersistsVerbatimThroughProtectedInvokerAsync` needs at least 1,396,736 bytes after Base64 encoding, before JSON metadata. Operations refuses it and the SDK returns 503 before invoking the subscriber. The existing test proves admission and persistence, not delivery through the Operations hop. Align the transport limit with the encoded producer contract and verify the accepted boundary case through live delivery before closing.
+
+- [ ] [Review][Patch] Encoded subscriber-observation limit rejects valid Works events (high) [references/Hexalith.Platform/src/Hexalith.Platform.Composition/WorksPreviewModel.cs:204,273; tests/Hexalith.Works.IntegrationTests/WorksSdkRecoveryPipelineSmokeTests.cs:956-986; references/Hexalith.EventStore/src/Hexalith.EventStore.Operations/Endpoints/DeadLetterOperationsEndpointExtensions.cs:156-165]
+- [x] [Review][Patch] Operations policy test does not pin the new Works grant (medium) [tests/Hexalith.Works.IntegrationTests/WorksSdkDaprConfigCopyTests.cs:17-40]
+- [ ] [Review][Patch] Rollback tests do not verify subscriber redelivery through Operations (medium) [tests/Hexalith.Works.IntegrationTests/WorksSdkRecoveryPipelineSmokeTests.cs:711-731,956-986]
+- [x] [Review][Patch] Operator guide omits the Development precheck dependency (medium) [docs/operations/subscriber-dead-letter-operator.md]
+
+#### Rejected
+
+None.
+
+#### Patch verification and SDK handoff
+
+The Platform preview and retained Works configuration now size Operations at 1.5 MiB. The exact Works route and POST grant is pinned with both default denies. The operator guide distinguishes broker capture from the isolated Development precheck and records its body and route-catalog constraints. The last scoped Release verification passed the Platform budget model (1/1) and Works ACL tests (12/12) without skips. The full rerun with the live probe passed 193 Platform tests and 457 supporting Works tests before the live recovery lane.
+
+`bash scripts/verify-platform-parity-ci.sh --artifacts-path "$TMPDIR/parity"` ran inside `run-with-temp` and exited 1 in the live `platform-recovery` lane. The trial observation reached Operations but received HTTP 503 rather than 200. Its failure is preserved in the local parity artifacts. The finite Development receiver requires the committed peer binding before executing the Operations handler, and the published EventStore 6.0.0 subscriber sink and replay client use plain HTTP dispatch without attaching that binding. Raising the body budget cannot clear this refusal. The unqualified live probe was not kept in the canonical suite.
+
+Leave the end-to-end capacity and retained subscriber replay items open. The EventStore owner needs to send both calls through the SDK's committed peer-binding path, publish a compatible producer, and verify both directions without weakening receiver admission. Then align the selected producer and rerun a genuinely live near-limit delivery and an authorized subscriber retry after rollback, with durable completion and no duplicate effect. No EventStore source or dependency pin was changed. Story status remains `in-review`.

@@ -38,6 +38,19 @@ public sealed class WorksSdkDaprConfigCopyTests
             {
                 policy.Children[new YamlScalarNode("trustDomain")].ToString().ShouldBe("public",
                     fileName + ": " + policy.Children[new YamlScalarNode("appId")]);
+                if (fileName == "accesscontrol.eventstore-operations.yaml"
+                    && policy.Children[new YamlScalarNode("appId")].ToString() == "works")
+                {
+                    acl.Children[new YamlScalarNode("defaultAction")].ToString().ShouldBe("deny");
+                    policy.Children[new YamlScalarNode("defaultAction")].ToString().ShouldBe("deny");
+                    policy.Children[new YamlScalarNode("namespace")].ToString().ShouldBe("default");
+                    var operations = (YamlSequenceNode)policy.Children[new YamlScalarNode("operations")];
+                    var operation = (YamlMappingNode)operations.Children.ShouldHaveSingleItem();
+                    operation.Children[new YamlScalarNode("name")].ToString().ShouldBe("/internal/dead-letters/subscriber-delivery");
+                    operation.Children[new YamlScalarNode("action")].ToString().ShouldBe("allow");
+                    var verbs = (YamlSequenceNode)operation.Children[new YamlScalarNode("httpVerb")];
+                    verbs.Children.Select(verb => verb.ToString()).ShouldBe(["POST"]);
+                }
             }
         }
     }

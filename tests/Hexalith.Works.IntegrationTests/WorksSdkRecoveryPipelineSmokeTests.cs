@@ -983,7 +983,8 @@ public sealed class WorksSdkRecoveryPipelineSmokeTests
             }
             else if (resource.Name == "eventstore-operations" && retainedRollback)
             {
-                target.WithEnvironment("EventStoreOperations__IsolatedSubscriberRecovery", "true");
+                target.WithEnvironment("EventStoreOperations__IsolatedSubscriberRecovery", "true")
+                    .WithEnvironment("EventStoreOperations__MaxBodyBytes", "1572864");
             }
         }
         if (retainedRollback)
