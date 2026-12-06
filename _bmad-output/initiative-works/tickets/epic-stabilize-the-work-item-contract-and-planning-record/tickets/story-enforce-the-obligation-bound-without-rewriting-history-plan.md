@@ -1,6 +1,6 @@
 ---
 ticket: 5
-status: built
+status: done
 type: bugfix
 baseline_revision: dfedf27cec95650fee0b981d32e1ac896868b069
 title: 'Story 5.5: Enforce the Obligation Bound Without Rewriting History'
