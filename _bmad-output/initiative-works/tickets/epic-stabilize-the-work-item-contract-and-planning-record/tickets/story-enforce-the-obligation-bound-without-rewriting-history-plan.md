@@ -1,6 +1,6 @@
 ---
 ticket: 5
-status: in-review
+status: built
 type: bugfix
 baseline_revision: dfedf27cec95650fee0b981d32e1ac896868b069
 title: 'Story 5.5: Enforce the Obligation Bound Without Rewriting History'
@@ -427,6 +427,14 @@ Four independent layers (`blind-hunter`, `edge-case-hunter`, `verification-gap`,
 | `quick` | `WorksSdkProofPreparationTests.cs`, pinned Platform Builds tuple | medium | defer | The independent local preparation and current `custom-platform-parity` both fail on the same recorded Platform Builds gitlink mismatch. The failing check is outside the obligation implementation and still blocks qualification of the pinned tree. Tracked as DW-102. |
 | `quick` | `WorkItemAggregate.cs`, `WorkItemCreateTests.cs`, C# formatting and test XML docs | low | defer | Carried for LF files under the repository line-ending debt `epic-1-retro-item-11`. The inspected test fixture's xUnit entrypoints also follow its pre-existing undocumented pattern. The new policy and public contract documentation are present. |
 
+### Subscriber recovery quick review (2026-12-06)
+
+| Lens | Location | Verdict | Route | Evidence |
+| --- | --- | --- | --- | --- |
+| quick | `WorksSdkProtectedHttpTests`, near-writer-limit invoker; recovery smoke fixture | high | patch | The protected invoker test stops at persistence. The live fleet now submits the padded command, reads the actual broker event and waits for its persisted Works subscriber completion marker. The canonical Release gate verified the persisted completion. |
+| quick | `WorksSdkRecoveryPipelineSmokeTests`, retained restore | medium | patch | The fixture previously replayed only a trusted-effect receipt. It now captures the exact already-applied CloudEvent before the fleet snapshot, calls the real tenant-scoped Admin.Server retry after restore, and checks audit completion and the unchanged subscriber completion marker. The canonical Release gate verified the same operation completed and the subscriber marker stayed unchanged after the repeated retry. |
+| quick | `docs/sdk-reminder-process-adoption.md`, verbatim Obligation cutover preflight | medium | patch | Stream and projection budget checks cannot detect a subscriber observation refusal. The preflight now requires a live broker delivery and persisted completion on deployments that enable isolated subscriber recovery. |
+
 ## Verification
 
 **Commands:**
@@ -525,6 +533,17 @@ Four independent layers (`blind-hunter`, `edge-case-hunter`, `verification-gap`,
 
 - Updated the local Works gitlink diff to Platform `c07b962dca92c3faa8413bbf484235d0e990b8ec`. In an isolated checkout of Works `3b32947ef6a9f04a3651d62916fff7e7925c24ca` and its recorded Builds `2e144992d41844c50959b2de8ed8eb58ce390c00`, `python3 scripts/prepare-platform-builds.py` verified Platform's published Builds tuple. The old tag/gitlink mismatch did not recur.
 - `bash scripts/verify-platform-parity-ci.sh --artifacts-path "$TMPDIR/works-platform-proof"` passed all 193 Platform Release tests with no skips, then exited 1 in `platform-file-host-release`. Platform's file AppHost directly selects Aspire Kubernetes and Redis `17.0.0` and Keycloak `17.0.0-preview.1.26567.5`, below the Composition dependencies resolved from Works' Builds `v6.15.1`. NuGet reports `NU1605` for all three. No live parity or rollback lane started. DW-102 remains open pending Platform/Builds pin alignment. Story 5.5 remains `in-review`.
+
+### Subscriber recovery verification (2026-12-06)
+
+- Verified the working changes from disposable copies of Works `f8a6619e382928b4e28661e6daf29b0c4e2c8427` using its recorded direct dependencies. The source Debug verifier passed with 0 errors and the same 18 existing warnings. Unit (894), architecture (511), property (3), and selected obligation integration (232) cases passed with no failures or skips. The architecture rerun used a normal Release restore in the disposable repository to provide the evaluated `obj/project.assets.json` files this suite requires. No frozen v1 command, event, or persister JSON changed from the story baseline.
+- The unchanged baseline at `abd9e6e2a39bac905e938715a25a555c6f3734de` passed the pre-live Release lanes, then `bash scripts/verify-platform-parity-ci.sh --artifacts-path "$TMPDIR/parity"` exited 1 in `platform-recovery`. Docker Desktop refused to expose `127.0.0.1:65532` for the Scheduler container, before either Works or its sidecar began the test. An isolated Docker port probe reproduced the refusal, and port 65432 published successfully. No verifier check, catalog binding, or ACL was changed.
+
+- The patched Release run selected Scheduler port 65432 through the existing port selector and passed Platform (193) and supporting Works (457) cases without skips. The live fleet preserved the admitted obligation verbatim in a 1,047,906-byte event, exceeded the old observation limit after encoding, and persisted the completed subscriber marker through the actual broker and Operations precheck. This qualifies the 1.5 MiB observation budget for the exercised near-writer-limit payload. The remaining proof is operator retry on the restored retained fleet.
+
+- That run completed the fleet snapshot, brought back the retained host, and verified the restored delivery and subscriber marker. `platform-recovery` then exited 1. Admin.Server accepted the operator at its own boundary and relayed the request using the catalog transport, but Operations rejected the fixture issuer with HTTP 401 (`IDX10205`). Admin.Server surfaced it as HTTP 403. The fixture already selected the Operations proof hosting startup, but the Operations build did not declare the proof assembly. The test target now declares it just as it does for the other proof hosts, so the existing Development fixture can install the same issuer at both ends. No supported authority, ACL, binding, or product package was changed.
+
+- A rerun with the declared Operations fixture passed the Debug verifier and all 1,640 selected Debug tests. Its first Release parity attempt timed out at Dapr Sentry health before Works started. The single unchanged retry cleared that runner failure and `bash scripts/verify-platform-parity-ci.sh --artifacts-path "$TMPDIR/parity"` exited 0. The ledger reports all 11 rows and 44 proofs passed, including complete-fleet rollback, on Platform `2320407e9791e029edfca3c8fd72a168b22d46c1` and published EventStore 6.0.0. On the restored fleet the tenant-scoped retry completed durably, repeating it returned the same operation, the subscriber marker was unchanged, and the stream still held just one creation event. No new findings were deferred.
 
 ## Migrated requirement trace
 
@@ -647,9 +666,9 @@ The published Builds tuple blocker in DW-102 is cleared. [Works CI for `800523d8
 
 Story 5.5 is not ready to close. The new isolated Development subscriber path in both Platform and the retained topology calls Operations before Works handles a delivery. With published EventStore 6.0.0, Operations allows 1,056,768 bytes for the observation request. The accepted near-writer-limit payload in `WorksSdkProtectedHttpTests.NearWriterLimitObligationPersistsVerbatimThroughProtectedInvokerAsync` needs at least 1,396,736 bytes after Base64 encoding, before JSON metadata. Operations refuses it and the SDK returns 503 before invoking the subscriber. The existing test proves admission and persistence, not delivery through the Operations hop. Align the transport limit with the encoded producer contract and verify the accepted boundary case through live delivery before closing.
 
-- [ ] [Review][Patch] Encoded subscriber-observation limit rejects valid Works events (high) [references/Hexalith.Platform/src/Hexalith.Platform.Composition/WorksPreviewModel.cs:204,273; tests/Hexalith.Works.IntegrationTests/WorksSdkRecoveryPipelineSmokeTests.cs:956-986; references/Hexalith.EventStore/src/Hexalith.EventStore.Operations/Endpoints/DeadLetterOperationsEndpointExtensions.cs:156-165]
+- [x] [Review][Patch] Encoded subscriber-observation limit rejects valid Works events (high) [references/Hexalith.Platform/src/Hexalith.Platform.Composition/WorksPreviewModel.cs:204,273; tests/Hexalith.Works.IntegrationTests/WorksSdkRecoveryPipelineSmokeTests.cs:956-986; references/Hexalith.EventStore/src/Hexalith.EventStore.Operations/Endpoints/DeadLetterOperationsEndpointExtensions.cs:156-165]
 - [x] [Review][Patch] Operations policy test does not pin the new Works grant (medium) [tests/Hexalith.Works.IntegrationTests/WorksSdkDaprConfigCopyTests.cs:17-40]
-- [ ] [Review][Patch] Rollback tests do not verify subscriber redelivery through Operations (medium) [tests/Hexalith.Works.IntegrationTests/WorksSdkRecoveryPipelineSmokeTests.cs:711-731,956-986]
+- [x] [Review][Patch] Rollback tests do not verify subscriber redelivery through Operations (medium) [tests/Hexalith.Works.IntegrationTests/WorksSdkRecoveryPipelineSmokeTests.cs:711-731,956-986]
 - [x] [Review][Patch] Operator guide omits the Development precheck dependency (medium) [docs/operations/subscriber-dead-letter-operator.md]
 
 #### Rejected

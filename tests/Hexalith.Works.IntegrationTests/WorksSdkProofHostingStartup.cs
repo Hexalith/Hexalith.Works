@@ -120,8 +120,9 @@ public sealed class WorksSdkProofHostingStartup : IHostingStartup
 #endif
             services.AddSingleton<IReminderDelegationTokenProvider, WorksSdkProofDelegationProvider>();
             services.AddSingleton<Microsoft.Extensions.Http.IHttpMessageHandlerBuilderFilter, WorksSdkProofResponseFilter>();
-            if (Environment.GetEnvironmentVariable("WORKS_SDK_PROOF_CALLBACKS") != "1")
-                services.AddSingleton<IStartupFilter, WorksSdkProofWakeupFilter>();
+            string? allowedCallback = Environment.GetEnvironmentVariable("WORKS_SDK_PROOF_CALLBACKS");
+            if (allowedCallback != "1")
+                services.AddSingleton<IStartupFilter>(new WorksSdkProofWakeupFilter(allowedCallback));
         }
         else if (role == "eventstore")
         {

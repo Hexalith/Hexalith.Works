@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Http;
 namespace Hexalith.Works.IntegrationTests;
 
 /// <summary>Deliberately loses synthetic initial wakeups so SDK catalog recovery must discover committed work.</summary>
-internal sealed class WorksSdkProofWakeupFilter : IStartupFilter
+internal sealed class WorksSdkProofWakeupFilter(string? allowedCallback) : IStartupFilter
 {
     /// <inheritdoc/>
     public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next)
@@ -21,9 +21,11 @@ internal sealed class WorksSdkProofWakeupFilter : IStartupFilter
                     using JsonDocument body = await JsonDocument.ParseAsync(context.Request.Body, cancellationToken: context.RequestAborted).ConfigureAwait(false);
                     context.Request.Body.Position = 0;
                     JsonElement envelope = body.RootElement.TryGetProperty("data", out JsonElement data) ? data : body.RootElement;
-                    string? tenant = envelope.TryGetProperty("tenantId", out JsonElement tenantId) ? tenantId.GetString()
-                        : envelope.TryGetProperty("TenantId", out tenantId) ? tenantId.GetString() : null;
-                    if (tenant?.StartsWith("sdk415-", StringComparison.Ordinal) == true)
+                    string? tenant = ReadString(envelope, "tenantId", "TenantId");
+                    string? item = ReadString(envelope, "aggregateId", "AggregateId");
+                    // The recovery lane still deliberately drops every other synthetic wakeup.
+                    if (tenant?.StartsWith("sdk415-", StringComparison.Ordinal) == true
+                        && !string.Equals(allowedCallback, tenant + ":" + item, StringComparison.Ordinal))
                     {
                         await context.Response.WriteAsJsonAsync(new { status = "SUCCESS" }, context.RequestAborted).ConfigureAwait(false);
                         return;
@@ -33,4 +35,9 @@ internal sealed class WorksSdkProofWakeupFilter : IStartupFilter
             });
             next(app);
         };
+
+    private static string? ReadString(JsonElement envelope, string camelCase, string pascalCase)
+        => envelope.TryGetProperty(camelCase, out JsonElement value) || envelope.TryGetProperty(pascalCase, out value)
+            ? value.GetString()
+            : null;
 }

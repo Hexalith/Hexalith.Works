@@ -142,6 +142,14 @@ HTTP response page the profile will request, including Base64 expansion and enve
 Confirm raw event payloads fit the writer cap, encoded events and pages fit the recovery budgets,
 and full HTTP responses fit the SDK transport buffer.
 
+If the isolated Development subscriber recovery profile is enabled, verify that its
+catalog-bound Operations observation route is active and that the encoded CloudEvent
+and observation wrapper fit the effective body limits. Deliver the padded event through
+the broker and verify the subscriber's persisted completion marker. Use the retained
+fleet to verify an authorized retry does not execute an already-completed delivery twice.
+See the [subscriber dead-letter operator guide](operations/subscriber-dead-letter-operator.md)
+for the distinct capture and observation budgets.
+
 Repeat with the longest per-item stream the deployment plans to support and the largest supported
 tenant projection family. Confirm that complete item replay across all pages fits
 `Works:Recovery:MaxContextBytes`, the configured aggregate page budget and read deadline, and the

@@ -293,8 +293,17 @@ public sealed class WorksSdkRecoveryPipelineSmokeTests
         WorksPlatformIdentityFixture identity = await WorksPlatformIdentityFixture.StartAsync(tenant,
             WorksPlatformIdentityFixture.SyntheticExecutorParty, WorksPlatformIdentityFixture.SyntheticExecutorActor, ct).ConfigureAwait(true);
         await using var identityCleanup = identity.ConfigureAwait(false);
-        Action<IDistributedApplicationTestingBuilder> configure = builder => Configure(builder, key, digestKey, isolation.ComponentPath, isolation.RedisEndpoint,
-            recoveryGrants, WorksAppHostSelection.IsPlatform ? telemetry.Endpoint : null, identity);
+        Action<IDistributedApplicationTestingBuilder> configure = builder =>
+        {
+            Configure(builder, key, digestKey, isolation.ComponentPath, isolation.RedisEndpoint,
+                recoveryGrants, WorksAppHostSelection.IsPlatform ? telemetry.Endpoint : null, identity);
+            if (WorksAppHostSelection.IsPlatform)
+            {
+                builder.CreateResourceBuilder(builder.Resources.OfType<ProjectResource>().Single(resource => resource.Name == "works"))
+                    .WithEnvironment("WORKS_SDK_PROOF_CALLBACKS", tenant + ":" + executorItem);
+            }
+        };
+        WorksSubscriberRollbackProof? subscriberProof = null;
         string? expiryCascadeEffect = null;
         WorkItemExpirySchedule? childScheduledExpiry = null;
 
@@ -312,8 +321,17 @@ public sealed class WorksSdkRecoveryPipelineSmokeTests
                 cancellationToken: token).ConfigureAwait(false);
             var tenantId = new TenantId(tenant);
             var executorBinding = new ExecutorBinding(new PartyId(identity.Party), Channel.Cli, AuthorityLevel.Contribute);
+            string executorObligation = WorksAppHostSelection.IsPlatform
+                ? WorksSubscriberRollbackProof.NearWriterLimitObligation()
+                : "Executor-visible delegated query item";
             await WorksAppHostSmokeHarness.SubmitToTerminalAsync(client, tenant, executorItem, nameof(CreateWorkItem),
-                new CreateWorkItem(tenantId, new WorkItemId(executorItem), "Executor-visible delegated query item"), token).ConfigureAwait(false);
+                new CreateWorkItem(tenantId, new WorkItemId(executorItem), executorObligation), token).ConfigureAwait(false);
+            if (WorksAppHostSelection.IsPlatform)
+            {
+                subscriberProof = await WorksSubscriberRollbackProof.ObserveAsync(
+                    dapr, isolation.RedisEndpoint, tenant, executorItem, executorObligation, token).ConfigureAwait(false);
+                await EvidenceAsync("near-writer-limit-subscriber-delivered", subscriberProof, token).ConfigureAwait(false);
+            }
             await WorksAppHostSmokeHarness.SubmitToTerminalAsync(client, tenant, executorItem, nameof(AssignWorkItem),
                 new AssignWorkItem(tenantId, new WorkItemId(executorItem), executorBinding), token).ConfigureAwait(false);
             var expiryParent = new WorkItemId(rescheduled);
@@ -687,6 +705,8 @@ public sealed class WorksSdkRecoveryPipelineSmokeTests
             }
 
             await WaitForNamedProjectionLifecycleIdleAsync(app, tenant, recoveryGrants, token).ConfigureAwait(false);
+            if (subscriberProof is not null)
+                await subscriberProof.RetainAsync(app, isolation.RedisEndpoint, token).ConfigureAwait(false);
         }, configure, "WorksSdkReminderActor", schedulerVolumeName: isolation.SchedulerVolumeName, certificateDirectory: isolation.CertificateDirectory,
             developmentCatalogProfilePath: WorksAppHostSelection.IsPlatform ? isolation.DevelopmentCatalogProfilePath : null).ConfigureAwait(true);
 
@@ -721,9 +741,12 @@ public sealed class WorksSdkRecoveryPipelineSmokeTests
                 dateResumed.ShouldBe(1);
                 childCancelled.ShouldBe(1);
                 childExpired.ShouldBe(1);
+                object subscriberRetry = await subscriberProof.ShouldNotBeNull().RetryAsync(
+                    app, isolation.RedisEndpoint, tenant, rsa, token).ConfigureAwait(false);
+                (await CountAsync(client, tenant, executorItem, nameof(WorkItemCreated), token).ConfigureAwait(false)).ShouldBe(1);
                 await EvidenceAsync("complete-restore-retained-host-query-and-receipt-replay", new
                 {
-                    convergence, fleet = restoredFleet, runtimeHashes = restoredRuntimeHashes, dateResumed, childCancelled, childExpired,
+                    convergence, fleet = restoredFleet, runtimeHashes = restoredRuntimeHashes, dateResumed, childCancelled, childExpired, subscriberRetry,
                     restoredConfigurationVerified = verifiedConfiguration.Count > 0, verifiedConfigurationFiles = verifiedConfiguration,
                     restoredConfiguration = "captured compatible SDK configuration and receiver policy; retained Works AppHost binary",
                 }, token).ConfigureAwait(false);
