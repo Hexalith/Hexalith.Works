@@ -435,6 +435,15 @@ Four independent layers (`blind-hunter`, `edge-case-hunter`, `verification-gap`,
 | quick | `WorksSdkRecoveryPipelineSmokeTests`, retained restore | medium | patch | The fixture previously replayed only a trusted-effect receipt. It now captures the exact already-applied CloudEvent before the fleet snapshot, calls the real tenant-scoped Admin.Server retry after restore, and checks audit completion and the unchanged subscriber completion marker. The canonical Release gate verified the same operation completed and the subscriber marker stayed unchanged after the repeated retry. |
 | quick | `docs/sdk-reminder-process-adoption.md`, verbatim Obligation cutover preflight | medium | patch | Stream and projection budget checks cannot detect a subscriber observation refusal. The preflight now requires a live broker delivery and persisted completion on deployments that enable isolated subscriber recovery. |
 
+### Build closure quick review (2026-12-07)
+
+| Lens | Location | Verdict | Route | Evidence |
+| --- | --- | --- | --- | --- |
+| quick | `WorksSubscriberRollbackProof.cs`, retained subscriber retry | low | reject | The fleet test observes the acknowledged retry and unchanged durable state, not a Works handler invocation count. Published EventStore 6.0.0 returns `Duplicate` before dispatch on an exact completed marker, and its `ProcessAsync_ExactRedeliveryIsDuplicateAndConflictingContentRetries` test asserts the handler receives the duplicate identity only once. An extra Works proof hook would duplicate that SDK check. |
+| quick | `RuntimeAdapterGovernanceTests.cs`, log template guard | low | reject | Scanning individual string literals does not fold constant concatenations. No host logging template uses this form for Obligation data, and covering it would expand this guard into C# expression evaluation without correcting a current leak. |
+| quick | Platform parity ledger, subscriber delivery and retry | low | reject | The 44 matrix proofs do not independently require the two new subscriber measurements. The required `platform-recovery` lane runs the live test that asserts both, and the saved subscriber evidence records the exact same message identity at delivery and retry. The story does not add a Platform ledger schema requirement. |
+| quick | `deferred-work.md#dw-102`, published Builds tuple | medium | patch | The open entry still described a superseded file-host failure. Published Builds preparation exited 0 on the current recorded Platform pin, and the verified Release ledger includes the passing file-host and rollback lanes. Marked the entry done without changing any dependency pins. |
+
 ## Verification
 
 **Commands:**
@@ -696,3 +705,7 @@ The standalone Works host also compiled in Release against the local candidate w
 Main advanced during verification to `4aa0de0153824f1e9a34d02889c8bb2c17170609`. The observation and replay senders, invocation handler, and finite receiver were unchanged. The new human authorization contract refused the test setup's legacy administrator role. With the fixture updated locally to issue the signed Boolean `global_admin` claim, ordinary delivery and authorized replay passed, including the refusal and duplicate-effect checks. Three other cases received HTTP 500 from the sample command-processing hop before subscriber delivery. Keep the candidate on the earlier 6/6 revision. The test-only adjustments were not included in the candidate or applied to tracked SDK files.
 
 The exact producer source for the currently published `6.0.0` pin, `c1faa0bf14cf189b24453d50611c8613e58be545`, also passed all six live SDK cases with the same test-only runtime lookup adjustment. The peer-binding path does not require a new release. These remain EventStore transport proofs, not Works fleet qualification. Story 5.5 remains `in-review` until Works verifies live near-writer-limit delivery and authorized subscriber retry after rollback in the retained fleet, with persisted completion and no duplicate effect.
+
+#### Build closure (2026-12-07)
+
+The subscriber recovery verification above clears that condition. During closure, the canonical evidence checker revalidated the saved Release results and the ledger's Works product, test fixture, and consumed Builds input hashes against the current sources. The near-limit delivery and restored retry records identify the same message, with durable completion and an unchanged subscriber marker. Published Builds preparation also passed from disposable copies of the recorded dependencies. No frozen v1 golden bytes changed, and the independent review left no open patch or new deferral.
