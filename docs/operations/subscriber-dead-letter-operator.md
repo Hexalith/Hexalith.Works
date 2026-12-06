@@ -69,11 +69,11 @@ is healthy. Check Operations readiness and the subscriber's bounded `delivery-un
 reason before diagnosing the event itself. This precheck is separate from Dapr's
 broker forwarding to `deadletter.work.events`.
 
-A 503 can also mean the committed route catalog rejected the caller before reading the
-observation. EventStore 6.0.0's isolated observation and replay clients do not carry the
-peer binding required by Platform's finite Development receivers. A larger body budget
-does not resolve that refusal. Keep the receiver checks in place and use an EventStore
-build that binds both calls before qualifying this recovery path.
+A 503 can also mean the committed route catalog refused the request before reading the
+observation. A direct Dapr sidecar probe does not exercise the SDK's outbound catalog
+handler and does not carry its committed peer binding. A larger body budget does not
+resolve that refusal. Qualify observation and replay through the actual SDK clients in
+the selected topology, with the receiver checks in place.
 
 Operations retains an isolated failed delivery as a CloudEvent and replays it to Works.
 The preview uses a 1.5 MiB `EventStoreOperations__MaxBodyBytes` budget for the complete
