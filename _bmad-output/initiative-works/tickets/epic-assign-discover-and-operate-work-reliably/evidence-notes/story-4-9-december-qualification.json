@@ -1,0 +1,136 @@
+{
+  "story": "4.9",
+  "qualificationDate": "2026-12-07",
+  "scope": "Disposable Development hosting. Exact-input Release CI reuse, explicit producer-root Debug conformance and real-store coordinator Abort.",
+  "inputRevisions": {
+    "works": "46000faa47bb8efe58403df842dbf8c560b33e82",
+    "platform": "2320407e9791e029edfca3c8fd72a168b22d46c1",
+    "builds": "53afd9e9f88fc6c18533769b4c80dd6028d38feb",
+    "sdkVersion": "6.0.0",
+    "sdkProducer": "c1faa0bf14cf189b24453d50611c8613e58be545"
+  },
+  "releaseCi": {
+    "ledgerSha256": "15b421642a2be27650b9ce1ba2b7eaac58cd802da4c90e0201136859e82a5ed9",
+    "recordedWorksBaseWithOverlays": "f8a6619e382928b4e28661e6daf29b0c4e2c8427",
+    "worksCanonicalInputsSha256": "5032103da0a7f0b0ffa827e33b5c4a2c95f01f6fd9387b87aff516444a8223af",
+    "platformExportInputsSha256": "48cad9e94e86d975f0a72d3b13a4e36ddf81f63bf1bc79501c29833fc24e07aa",
+    "producerInputsSha256": "c8dbaf3666c2a6816449f57993b467fd4c73d749e930d1f66119d160650a7bf4",
+    "retainedHostArchiveSha256": "5ce3247ded7ab59ff70d5b25896fed1826b8d78b0728a2d1a4c1f2dceb7ae696",
+    "qualifiedDaprVersion": "1.19.3",
+    "qualifiedDaprdSha256": "eecfb131d22f815492a2e485bc07a2e90031d24dc73c99072d78686618c9ca85",
+    "rows": 11,
+    "proofsPassed": 44,
+    "fleetRollbackComplete": true,
+    "evidenceSha256": "19f5c475998e23c299fd1ded1af0ca596448e142b4226dd87009ea1301921aed",
+    "commandsPassed": 19,
+    "testLanes": {
+      "Release": {
+        "total": 193,
+        "passed": 193,
+        "skipped": 0,
+        "sha256": "37fa0067ec549778a2f7c2143f429988110eb950710e8226dc93888a5d96a4e4"
+      },
+      "supportingConsumer": {
+        "total": 457,
+        "passed": 457,
+        "skipped": 0,
+        "sha256": "cc9ad9c8216941d10d435054da97e493956aed04d76f2cdbe29b62e7752cc19e"
+      },
+      "selectedRuntimeBinaries": {
+        "total": 1,
+        "passed": 1,
+        "skipped": 0,
+        "sha256": "3c69cd1b1ed76fbabca751e83fb416d039ff39e42d49ec490f16609ff72b0160"
+      },
+      "platformTelemetry": {
+        "total": 1,
+        "passed": 1,
+        "skipped": 0,
+        "sha256": "abbfe8ffb8c55c5e152d0819e0fb9568ccc7de9aab0016f9351333612cbb1915"
+      },
+      "retainedStartupPreflight": {
+        "total": 1,
+        "passed": 1,
+        "skipped": 0,
+        "sha256": "9ce0eb2d296ff0e31342fe261179c354e3db508fe65c1b7e99264dd1a5ebc381"
+      },
+      "liveRecovery": {
+        "total": 10,
+        "passed": 10,
+        "skipped": 0,
+        "sha256": "821037fbb9b260b82e1096ba3e18512b5e7fa166e062c1f553a37ac28b4c3df7"
+      },
+      "liveHistorical": {
+        "total": 1,
+        "passed": 1,
+        "skipped": 0,
+        "sha256": "cdfc6d9117ff7706e0569607a4fd46d735a199e1bc0e2bf8cdec8d47149b636e"
+      },
+      "liveHa": {
+        "total": 1,
+        "passed": 1,
+        "skipped": 0,
+        "sha256": "145692427bd773268199fd260aac9e2e5cb53d813c8388ad0c0323af2b5308b1"
+      },
+      "liveMtls": {
+        "total": 1,
+        "passed": 1,
+        "skipped": 0,
+        "sha256": "d64bf4b06b3dbfc6044cd3a9449f6f7b354c165fd36575717fd75a4f0bc9cef2"
+      },
+      "liveProjection": {
+        "total": 1,
+        "passed": 1,
+        "skipped": 0,
+        "sha256": "b7382442ebf94434b6ca1cd944f388c70753e967ee9ff1aeaa5ce747af6ff254"
+      }
+    }
+  },
+  "sourceDebug": {
+    "sourceLayout": "Explicit published-producer SDK root for both consumer builds",
+    "platformTestBuildExitCode": 0,
+    "worksConsumerBuildExitCode": 0,
+    "platformTests": {
+      "total": 193,
+      "passed": 193,
+      "skipped": 0,
+      "sha256": "3b9b4539a5f97856cbcd990aaf07e24f89dba9ec44eb9042c3b8e72a1a77e323"
+    },
+    "platformSdkAssemblySha256": {
+      "Hexalith.EventStore.Aspire.dll": "344ed2c874cc3a3073eaf62a8485a510fcf7e69a321b273d21cade6064526bdf",
+      "Hexalith.EventStore.Client.dll": "dd82d0ed234df12c3618c894ac362c76eb6b4d3cd4e854bd04e45386d8a14b77",
+      "Hexalith.EventStore.Contracts.dll": "47f25f9d7aa1d2dd42720256ef0ac42536d10c5d40d6e1010806755104506ccd",
+      "Hexalith.EventStore.DomainService.dll": "cd4f81862f85955c19b1e83a222bb3eb456a5dbee8c3d604089f6773dee208b7",
+      "Hexalith.EventStore.ServiceDefaults.dll": "eb77294db79412c65c0a93bcb74bd81738dce6f9c8aa18518330fec08f3ad1c3"
+    },
+    "worksSdkAssemblySha256": {
+      "Hexalith.EventStore.Admin.Abstractions.dll": "60f294bddd16acb4f678cd9e7f5ee95d1856433ed1800f1b8f40b765db82bded",
+      "Hexalith.EventStore.Aspire.dll": "086faf26843a888084df714328d17d2b92b722eea11ad875cf0c21a5da783e38",
+      "Hexalith.EventStore.Client.dll": "48ff46fff46b9daed3272976df4134c98af027598b3b559e4b844205538a8b49",
+      "Hexalith.EventStore.Contracts.dll": "9dda7f2df2ea75f615d9ca0858f80b365303bde2f8804a54ef2bdc286c7f6d80",
+      "Hexalith.EventStore.DomainService.dll": "6c973950e78dfee6261f7fe59c70fe5e570b6a2f7e3d62512be0d7c594e1a81f",
+      "Hexalith.EventStore.Gateway.dll": "0b2614ae41afbaf620f3e9a7682d33119ec5f6c46b5b18a03da99fb231be5f0b",
+      "Hexalith.EventStore.Server.dll": "e2b6809a683b84b7fb61d5a69667b9360571e5ba00ea6fb7d5ea91b4d5f83c65",
+      "Hexalith.EventStore.ServiceDefaults.dll": "520cee5ea8556191efbba61872ed5cbc2b7447603e4a68c6025d92e32a3b2e7a",
+      "Hexalith.EventStore.Testing.dll": "3574942c535c9cdc9558e530c8e871aee3e4c8e6f3f72f8ed84603be2b72a19d"
+    }
+  },
+  "realStoreAbort": {
+    "command": "python3 scripts/measure-projection-delivery.py --scenario aborted-rebuild --results <output.xml>",
+    "test": "AbortedRebuildUnderConcurrentDeliveryKeepsTheServedGenerationOnTheRealStore",
+    "passed": 1,
+    "skipped": 0,
+    "xmlSha256": "f91a13331ee939b3615968f5b9836c2ef09716162e74fb8b48a19b8a6fa33dcb",
+    "servedGeneration": 1,
+    "rebuiltGeneration": 3,
+    "realDigest": "6ba3fbb4a4d8bea154309e6283d4f8f90c1023245e2ffc0914a182f9bde77a1f",
+    "referenceDigest": "6ba3fbb4a4d8bea154309e6283d4f8f90c1023245e2ffc0914a182f9bde77a1f",
+    "runtimeImage": "sha256:fdc1337c9e237cb5ff5a4fe394221b79d7456cee96de6440b35d7845f636a997",
+    "redisImage": "sha256:ff02b58f971e7d7d156a1267e283fcbbeee91773b6aa36c49dac28ecfe28eadf"
+  },
+  "notRequalified": [
+    "Gateway-mediated Abort remains a separate deferred follow-up.",
+    "Production admission and the no-override Debug SDK checkout layout are outside this run.",
+    "A new combined full invocation was unnecessary for the requested exact-input reuse."
+  ]
+}

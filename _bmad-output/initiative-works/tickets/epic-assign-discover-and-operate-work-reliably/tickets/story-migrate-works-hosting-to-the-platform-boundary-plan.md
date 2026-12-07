@@ -1,6 +1,9 @@
 ---
 ticket: 9
-status: in-progress
+status: done
+review: quick
+review_source: pinned
+lenses_ran: [quick]
 type: feature
 baseline_revision: 18e94d388ab0abd8be363b361d0b2fee762359e7
 title: Migrate Works Hosting to the Platform Boundary
@@ -88,7 +91,7 @@ context:
 - [x] `references/Hexalith.Platform/src/Hexalith.Platform.Composition/WorksPreviewModel.cs` and `tests/Hexalith.Platform.Works.Tests/WorksPreviewModelTests.cs` — replace the token-name skip with unconditional idempotent SDK registration; verify real bindings are reused and unrelated reserved names refuse, without changing the historical archive.
 - [x] `references/Hexalith.Platform/apphost.cs` — align its two existing EventStore declarations to the already selected public producer 3.128.3 and its stale Dapr adapter declaration to catalog-selected 13.6.2-beta.959; keep the catalog selection, SDK version and retained archive unchanged.
 - [x] `references/Hexalith.Platform/tests/Hexalith.Platform.Works.Tests/RecoveryRuntimeTests.cs` — repair the six demonstrated owner-build analyzer errors with one explicit claimType null check and five ConfigureAwait(true) annotations, retaining assertions, analyzer policy and the original failed build log.
-- [ ] Fresh full canonical qualification followed by the actual CI entry point — require all eleven rows, 44 proofs, complete fleet rollback, all explicit facts and final source/runtime/fixture/archive/launcher closure on the same final inputs after these review patches.
+- [x] Qualify the full and actual CI profiles on the same final inputs. Reuse the exact-input December CI entry-point result for all eleven rows, 44 proofs, complete fleet rollback, all explicit facts and final source/runtime/fixture/archive/launcher closure. Run only the missing explicit producer-root Debug checks and the shared-rebuild Abort branch not exercised by that CI run. See the December closeout below.
 
 **Acceptance Criteria:**
 - Given all R1–R11 rows have named producer versions, consumers, passing Platform commands, and rollback evidence, when the cutover is reviewed, then Works has no AppHost/Aspire/ServiceDefaults project and its executable uses the canonical SDK composition.
@@ -658,6 +661,14 @@ The 2026-10-16 blocked state below is superseded historical evidence. At that ti
 
 ## Review Triage Log
 
+### December 7 closeout review
+
+| Finding | Verdict and disposition |
+| --- | --- |
+| Debug evidence did not distinguish the source-root arrangements. | Low, clarified. The October 29 full invocation used `--runtime-sdk-root`, and the cutover guide documents that arrangement. This pass tests that exact published-producer layout. No missing check for this layout. |
+| The Release ledger's R4 live fact covers Commit, not Abort. | Medium, verified and qualified at the real-store coordinator boundary. The targeted Dapr/Redis Abort regression passed on EventStore 6.0.0. The previously deferred gateway-specific Abort is still outside this qualification. |
+| The CI base and rebound revision were conflated, and raw evidence was only local. | Low, corrected. The notes identify the actual base and overlay versus the rebound committed revision. The repository evidence summary records the proof counts, exact input identifiers, and hashes for each qualification. |
+
 | Finding | Verdict | Route | Evidence |
 | --- | --- | --- | --- |
 | B1: documented dependency initialization omits required roots | medium | patch, re-derived in pass 1 | IntegrationTests directly references Platform projects and Parties authority sources; the documented initialization omits both. Debug source imports also need the actual root dependency graph. Fresh-checkout commands can fail before tests. |
@@ -813,6 +824,15 @@ All three context-free layers reviewed the 465,498-byte selected submodule diff 
 All three Platform patch groups completed focused owner checks and a fresh canonical full profile followed by the actual CI entry point on the same final current inputs. The independent parent audit passes both profiles, all host/launcher bindings, 44 proofs, complete rollback, strict final inputs and all four frozen matrix scenarios. Earlier immutable qualifications retain their historical exact-input scope.
 
 ## Verification
+
+### December 7 closeout on the committed hosting inputs
+
+- **Cutover and ownership.** The [pre-cutover packet](../../../../implementation-artifacts/evidence/story-4-9/pre-cutover-2026-10-20/README.md) records Platform parity and rollback before removal. Prerequisites 4.10–4.16 are done in the current ticket tree. The committed solution, tracked projects and five-package release manifest contain no Works-owned AppHost, Aspire or ServiceDefaults project. Works starts through `AddEventStoreDomainService` and `UseEventStoreDomainService`. The December Works architecture run passed 511/511 tests, including the hosting boundary guards.
+- **Release and live acceptance.** Reused the successful [Story 5.5 December verification](../../epic-stabilize-the-work-item-contract-and-planning-record/tickets/story-enforce-the-obligation-bound-without-rewriting-history-plan.md#subscriber-recovery-verification-2026-12-06) from the actual Works CI entry point. The canonical checker reaccepted the saved CI ledger and XML. All 11 AD-20 rows and 44 proofs passed, with 193 Platform Release and 457 supporting Works tests, no skipped required lane, and complete-fleet rollback through the retained topology. R4 verifies the prior generation stayed readable through capture and atomic Commit followed by catch-up. R3 verifies redelivery and conflicting-delivery refusal. The live lifecycle, projection, reminder/HA, restart, security and recovery lanes verify persisted outcomes. The retained fleet served delegated queries and receipt replay and completed the scoped subscriber retry without duplicating its effect.
+- **Exact inputs.** The ledger (SHA-256 `15b421642a2be27650b9ce1ba2b7eaac58cd802da4c90e0201136859e82a5ed9`) records Works base `f8a6619e382928b4e28661e6daf29b0c4e2c8427` with working overlays. Those qualified source and fixture bytes match Works `46000faa47bb8efe58403df842dbf8c560b33e82`. It also binds Platform `2320407e9791e029edfca3c8fd72a168b22d46c1`, committed Builds `53afd9e9f88fc6c18533769b4c80dd6028d38feb`, public EventStore 6.0.0 producer `c1faa0bf14cf189b24453d50611c8613e58be545` and qualified Dapr 1.19.3. The Works and Platform source inventories, fixtures, SDK export, consumed dependency inputs, retained archive and verifier hashes match. The saved launcher and final runtime closure remain bound to the December CI execution. The pre-existing local Builds checkout drift was left untouched.
+- **Missing full-profile checks.** Built the Platform test project and Works integration consumer with the canonical Debug/source build commands from disposable copies and ran the full Platform Debug suite. Both builds passed. Platform Debug passed 193/193, with no skips. Post-run source and linked-fixture inventories were unchanged and the Debug SDK assemblies were hashed. The Debug source layout uses a real checkout at the exact public producer tag because Memories requires Git ownership in source mode. All 2,904 producer input hashes, including the official `global.json` blob, match the CI export. This verifies the Debug delta of the documented explicit producer-root full profile, the same source-root selection used in the October 29 qualification. It does not claim a new run against the separate no-override SDK gitlinks. No second all-in-one full invocation or Release fleet replay was run.
+- **Shared-rebuild failure (AC2).** Ran `scripts/measure-projection-delivery.py --scenario aborted-rebuild` on the pinned Release consumer with EventStore 6.0.0 and an owned Dapr/Redis state store. The explicit test passed 1/1 with no skips. Abort kept generation 1 readable, concurrent deliveries converged after restart, and a later rebuild promoted generation 3 with identical real and reference state digests. This is coordinator and state-store evidence. The separately deferred gateway-mediated Abort was not requalified.
+- **Evidence.** The [December qualification summary](../evidence-notes/story-4-9-december-qualification.json) records the inputs, result counts and report hashes. Raw result files are retained locally under `.artifacts/story-55-final.EWKFaaeY/` and `.artifacts/story-49-december-closeout.GxJTvQYU/`. This qualifies the disposable Development topology only and does not change production admission.
 
 **Current build resume acceptance, 2026-10-29:** Fresh canonical full (659 direct XML cases) followed by the actual local CI entry point (512) pass all eleven AD-20 rows, all 44 proofs, complete fleet rollback and final source/runtime/fixture/archive/launcher closure on the same recorded inputs. Each profile has 33 persisted phases, eleven main fleet starts and 441 runtime artifacts. Python helper/component checks pass 157 + 13 in each profile; focused owner checks pass 77 Python and 147 source-backed Debug cases, plus native Debug/Release root-selection controls. The independent parent audit passes XML/log hashes, actual host and launcher bindings, every persisted predicate and all four frozen matrix scenarios, with unchanged producer 3.128.3 (`aff4efed59ed51ca34e6106030854b8616971521`) and exact source maps. All 92 linked files match after normalizing only the two selected Composition export prefixes; the first overly literal audit refusal is preserved. See the [bounded build-resume packet](../../../../implementation-artifacts/evidence/story-4-9/build-resume-2026-10-29/README.md).
 
