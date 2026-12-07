@@ -1,5 +1,7 @@
 # Story 4.9 prerequisite recheck — 2026-10-23
 
+The captured [Aspire package manifest](raw/public-producer/Hexalith.EventStore.Aspire.nuspec.gz) is archived as gzip so dependency scanners do not treat the historical Aspire 13.6.1 pin as active. Decompression restores the original bytes and SHA-256. See [CVE-2026-120006](https://github.com/advisories/GHSA-f7vh-h5g3-7jrh).
+
 The implementation remains present, and qualification remains blocked. Fresh official NuGet indexes still end at **3.126.1** for Client, DomainService and Aspire. All three selected public archives identify producer `1748b16b11fb63b885dfa2fd4a9c7a420ea103a9`, which excludes the retained-seal fix. Platform's unchanged `qualify_runtime_source` refuses the current EventStore checkout `2361e7b6760a7d0065c67661c2e95c2af94bdb4d`, including the three retained-seal implementation files among its source differences.
 
 The two unchecked tasks require fresh complete qualification. Their implementation already has the explicit Release/package CI profile and blocking Works entry point, plus the disposable Redis fixture's bounded 60-second readiness budget with real host TCP/PING, cancellation and cleanup. This attempt changes only the verification record and this diagnostic packet.

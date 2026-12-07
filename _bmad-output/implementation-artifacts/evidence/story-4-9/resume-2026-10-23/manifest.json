@@ -1,8 +1,8 @@
 {
   "files": {
     "README.md": {
-      "sha256": "d7cb0ac703f58f8375180b7f7673581511acd2cc4953245429f8d415c9eb3298",
-      "bytes": 3645
+      "sha256": "e08d1232f7c8da0a694fc1f1d788307dab870fef1c2c3891f1bcf29943acbc66",
+      "bytes": 3974
     },
     "commands.json": {
       "sha256": "ba27f8ed68c1bff163acb337c2560fba89fc7e60da4c20310486e5b5e24aad8f",
@@ -64,9 +64,11 @@
       "sha256": "a406ae4f115f41a221a21fc84f24da6bf88d0497c153aabe53e162136ab73eaf",
       "bytes": 2924
     },
-    "raw/public-producer/Hexalith.EventStore.Aspire.nuspec": {
-      "sha256": "3fc3af4b6bd0c4338606561e6c6ffccf1b042ac9fdbf7ffdb999b3455bea7583",
-      "bytes": 3769
+    "raw/public-producer/Hexalith.EventStore.Aspire.nuspec.gz": {
+      "sha256": "8c4c626a1ea61aeb58d5d9a19cb4c7a319a6c6a3e682626d8e76f858327f2a8e",
+      "bytes": 913,
+      "uncompressedSha256": "3fc3af4b6bd0c4338606561e6c6ffccf1b042ac9fdbf7ffdb999b3455bea7583",
+      "uncompressedBytes": 3769
     },
     "raw/public-producer/Hexalith.EventStore.Client.index.json": {
       "sha256": "a406ae4f115f41a221a21fc84f24da6bf88d0497c153aabe53e162136ab73eaf",

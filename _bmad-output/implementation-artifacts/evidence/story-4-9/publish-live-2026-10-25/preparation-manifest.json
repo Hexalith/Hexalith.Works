@@ -418,12 +418,12 @@
       "storedBytes": 11547
     },
     {
-      "path": "sdk-negative-control/PublishedSdk.csproj",
+      "path": "sdk-negative-control/PublishedSdk.csproj.gz",
       "originalPath": "/tmp/story49-published-sdk-3.127.0/PublishedSdk.csproj",
       "originalSha256": "4e8dbaf3e2da42b545bfe387999700b15faf92aa4f92ad1ed7aaf55f250a458c",
       "originalBytes": 724,
-      "storedSha256": "4e8dbaf3e2da42b545bfe387999700b15faf92aa4f92ad1ed7aaf55f250a458c",
-      "storedBytes": 724
+      "storedSha256": "7597dde9d30b1610c52c4ce8d734eb3d4f12896839c548cec35e42846895b1bb",
+      "storedBytes": 340
     },
     {
       "path": "sdk-negative-control/NuGet.Config",

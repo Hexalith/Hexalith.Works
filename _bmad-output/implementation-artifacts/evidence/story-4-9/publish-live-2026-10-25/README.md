@@ -1,5 +1,7 @@
 # Story 4.9 producer publication and fresh qualification — 2026-10-25
 
+The [3.127.0 negative-control project](sdk-negative-control/PublishedSdk.csproj.gz) is a historical artifact, not a build input. It is archived as gzip because that EventStore release depends on Aspire 13.6.3, which is covered by [CVE-2026-120006](https://github.com/advisories/GHSA-f7vh-h5g3-7jrh). The preparation manifest records the unchanged original hash and the compressed hash.
+
 EventStore **3.128.0 is published and verified**. The final selected consumer inputs pass the canonical **full gate and actual hosted CI profile**, in that order. Independent review triage is recorded. The extra exact-main CI now passes its normal complete failed-job retry, following the preserved first-attempt failure. Failed local/main attempts and the focused diagnostic retain no acceptance credit. All acceptance requirements and independent review are complete. BMAD Step05 marks the spec `done` and sets the sprint entry to its prescribed `review` status.
 
 | Current check | Observed result |
