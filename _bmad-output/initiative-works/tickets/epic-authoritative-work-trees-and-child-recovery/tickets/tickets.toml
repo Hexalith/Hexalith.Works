@@ -1,0 +1,46 @@
+# Approved build order. Table order is the dependency lane.
+
+[[entry]]
+id = 1
+type = "story"
+title = "One Parent Wins the Child"
+description = "Two parents compete through the public Registry reserve path. Exactly one attaches through fenced creation, leaving a committed edge and parent bookkeeping for later cascade and recovery."
+verify = "Race both parent requests through the persisted SDK path, then read the Registry, the child and both parent streams. Repeat with exact retries and invalid authorization."
+covers = ["E06-REQ-01", "E06-REQ-02", "E06-REQ-03", "E06-REQ-04", "E06-REQ-12", "E06-REQ-14"]
+invariants = ["INV-1", "INV-2", "INV-3"]
+after = ["3.2", "4.15"]
+context = ["_bmad-output/initiative-works/architecture-works/architecture-works.md", "_bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md", "docs/sdk-reminder-process-adoption.md", "docs/work-tree-shape-guard.md", "docs/eventstore-api-surface-constraints.md"]
+references = ["architecture — _bmad-output/initiative-works/architecture-works/architecture-works.md (AD-21, AD-26, AD-27)", "product — _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md (FR-1, FR-5, FR-10, FR-12–FR-16, FR-26)"]
+hitl = false
+risk = "high"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Drain Admitted Children After Parent Termination"
+description = "Using the committed edges from 6.1, a cancelling or expiring parent settles prior child admissions even if they are still in transit. Later requests cannot start child work."
+verify = "Pause between parent admission and the Registry turn, commit Cancel or Expire, then restart. Repeat with termination first and inspect the persisted closure in both orders."
+covers = ["E06-REQ-05", "E06-REQ-06", "E06-REQ-07", "E06-REQ-13"]
+invariants = ["INV-1", "INV-2", "INV-3"]
+after = [1, "3.6"]
+context = ["_bmad-output/initiative-works/architecture-works/architecture-works.md", "_bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md", "docs/sdk-reminder-process-adoption.md", "docs/lifecycle-transition-matrix.md", "docs/work-tree-shape-guard.md"]
+references = ["architecture — _bmad-output/initiative-works/architecture-works/architecture-works.md (AD-21, AD-26, AD-27)", "product — _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md (FR-1, FR-5, FR-10, FR-12–FR-16, FR-26)"]
+hitl = false
+risk = "high"
+refine = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "Recover Attachment and the Exact Child Wait"
+description = "The attachment path from 6.1 and resolver from 6.2 recover across restart and replay, including when a child completes before its parent waits. A stale effect cannot clear a later wait for that child."
+verify = "Run completion and wait in both orders across restart. First deliver the stale Resume after same-key reinstall, then replay its receipt after restart. Verify tenant writers stay off without equivalence proof."
+covers = ["E06-REQ-08", "E06-REQ-09", "E06-REQ-10", "E06-REQ-11"]
+invariants = ["INV-1", "INV-2", "INV-3"]
+after = [2, "3.5"]
+context = ["_bmad-output/initiative-works/architecture-works/architecture-works.md", "_bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md", "docs/sdk-reminder-process-adoption.md", "docs/work-roll-up-projection.md", "docs/platform-hosting-cutover.md"]
+references = ["architecture — _bmad-output/initiative-works/architecture-works/architecture-works.md (AD-21, AD-26, AD-27)", "product — _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md (FR-1, FR-5, FR-10, FR-12–FR-16, FR-26)"]
+hitl = false
+risk = "high"
+refine = true
