@@ -136,21 +136,21 @@
     },
     "bmad-loop-resolve": {
       "source": "bmad-code-org/bmad-loop",
-      "commit": "bc2656f1d6b958dea772a8b74ab7278abaadcc11",
+      "commit": "5ea9daf593641ef9d061b9093fa290caa8824387",
       "sourceType": "github",
       "skillPath": "skills/bmad-loop-resolve/SKILL.md",
       "computedHash": "3920c2d752af5eade0800ca206ae04fadd3d58e84d21235a1654daef5f343d66"
     },
     "bmad-loop-setup": {
       "source": "bmad-code-org/bmad-loop",
-      "commit": "bc2656f1d6b958dea772a8b74ab7278abaadcc11",
+      "commit": "5ea9daf593641ef9d061b9093fa290caa8824387",
       "sourceType": "github",
       "skillPath": "skills/bmad-loop-setup/SKILL.md",
       "computedHash": "0540cad78fe704217e6c8c0dc5e1e6536470c5769761e3f4cf7297f8e37d9739"
     },
     "bmad-loop-sweep": {
       "source": "bmad-code-org/bmad-loop",
-      "commit": "bc2656f1d6b958dea772a8b74ab7278abaadcc11",
+      "commit": "5ea9daf593641ef9d061b9093fa290caa8824387",
       "sourceType": "github",
       "skillPath": "skills/bmad-loop-sweep/SKILL.md",
       "computedHash": "28c83e8707f0f97a008bb23c9447c034ee04a3dd3c7aa9cc937491d484737a9d"
@@ -276,7 +276,7 @@
     },
     "bmod-bmad-loop": {
       "source": "bmad-code-org/bmad-loop",
-      "commit": "bc2656f1d6b958dea772a8b74ab7278abaadcc11",
+      "commit": "5ea9daf593641ef9d061b9093fa290caa8824387",
       "sourceType": "github",
       "skillPath": "skills/bmod-bmad-loop/SKILL.md",
       "computedHash": "4d0db431cd3ceb92741ca1f0d8dcbf93302a3c4e3cfeef1ea4c1f1818831682e"
