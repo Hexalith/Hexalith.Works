@@ -1,6 +1,6 @@
 ---
 type: migration
-status: in-progress
+status: done
 created: 2026-12-08
 ---
 
@@ -12,7 +12,7 @@ The user approved the migration and local commits on 2026-12-08. The approved sc
 
 | Source | Destination | Disposition | State |
 | --- | --- | --- | --- |
-| `_bmad-output/test-artifacts/automation-summary.md` | `_bmad-output/test-artifacts/automate/automation-summary-story-works--e1-s1.md` | Adopt | `pending` |
+| `_bmad-output/test-artifacts/automation-summary.md` | `_bmad-output/test-artifacts/automate/automation-summary-story-works--e1-s1.md` | Adopt | `rewritten` |
 
 - Ticket ref: `1.1` in `_bmad-output/initiative-works/tickets/epic-create-and-integrate-a-tenant-safe-work-kernel` — Set Up Initial Project from Starter Template.
 - Evidence: the source names Story `1.1` in “Selected Automation Target” and in its generated-test handoff. The source addition, `0fe247f1`, explicitly names Story `1.1`. The [Method migration record](../migration-v6-v7/migration-v6-v7.md) maps `1.1` and `1-1-set-up-initial-project-from-starter-template` to the ticket. The [epic ticket registry](../initiative-works/tickets/epic-create-and-integrate-a-tenant-safe-work-kernel/tickets/tickets.toml) has that exact `v6_key` for entry `1`. `tickets.py find` on the explicit container returns `1.1`, done, with no separate story leaf. The TEA story-identity contract therefore yields `works--e1-s1`.
@@ -80,3 +80,19 @@ Original citation strings will stay verbatim. Current locations below identify t
 ## Apply and verify after approval
 
 Commit the approved plan, record a rename-only commit using `git mv`, then commit the metadata rewrite and verification results. Keep the backup and any unrelated working-tree changes out of those local commits. Do not push. Check the migrated path, history, unique key, identity and preserved content against the backup, resolution rows, and repeat-run and restart behavior from the migration checklist. Record inapplicable checks with the reason and mark the plan `done` after verification.
+
+## Verification results
+
+| Checklist item | Result |
+| --- | --- |
+| Planned path and no overwrite | Passed. The old path is absent, the new path exists, and all eight other original artifacts match the backup byte-for-byte. The rename commit contains the original summary bytes. |
+| Git history and backup exclusion | Passed. The move is a `100%` rename and `git log --follow` reaches the original commit `0fe247f1`. The backup is ignored and excluded from the scoped commit paths. |
+| Unique key and preservation paths | Passed. There is one Automate summary for `works--e1-s1`; no conflicts called for a preserved copy. |
+| Identity and historical content | Passed. The path, `runKey`, `storyKey` and `ticketRef` match `tickets.py find`. Original progress, outcome and evidence match the backup, except for the approved self-path update. |
+| Resume of in-progress Automate checkpoint | Not applicable. This checkpoint was already completed, as recorded by its unchanged final `lastStep`. No test workflow was rerun. |
+| Original citations | Passed. All 31 match the backup verbatim. Each has a resolution row; the 8 resolved locations exist and 23 remain explicitly unresolved. |
+| Conflict-preserved files | Not applicable. There were no collisions or conflicts. |
+| Re-entry and migration resume | Passed. A separate invocation resumed the existing journal after the rename-only commit and rewrote the one pending summary. Two read-only detection runs after completion found no remaining pre-v7 story-output sets and left the completed plan and artifacts byte-identical. |
+| Backup completeness | Passed. The ignored backup retains all nine original files with their verified SHA-256 digests. |
+
+One summary was adopted. No story-output sets were left unresolved. The 23 unlocated citations remain in the adopted summary with their original text.

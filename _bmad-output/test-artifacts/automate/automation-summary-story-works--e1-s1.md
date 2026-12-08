@@ -40,6 +40,117 @@ inputDocuments:
   - .agents/skills/bmad-testarch-automate/knowledge/playwright-utils/fixtures-composition.md
   - .agents/skills/bmad-testarch-automate/knowledge/contract-testing.md
   - .agents/skills/bmad-testarch-automate/knowledge/playwright-cli.md
+runScope: story
+storyId: '1.1'
+storyKey: works--e1-s1
+runKey: story-works--e1-s1
+ticketRef: 1.1 @ _bmad-output/initiative-works/tickets/epic-create-and-integrate-a-tenant-safe-work-kernel
+storyFile: ''
+migratedFrom:
+  path: _bmad-output/test-artifacts/automation-summary.md
+  legacyStoryId: '1.1'
+  legacyStoryKey: 1-1-set-up-initial-project-from-starter-template
+  absentIdentityFields:
+  - runScope
+  - storyId
+  - storyKey
+  - runKey
+  - ticketRef
+  - storyFile
+resolvedSources:
+- original: _bmad/tea/config.yaml
+  current: ''
+  status: unresolved
+- original: _bmad-output/planning-artifacts/prds/prd-works-2026-06-14/prd.md
+  current: _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md
+  status: resolved
+- original: _bmad-output/planning-artifacts/architecture.md
+  current: _bmad-output/initiative-works/architecture-works/architecture-works.md
+  status: resolved
+- original: _bmad-output/planning-artifacts/epics.md
+  current: _bmad-output/initiative-works/archive-v6/epics.md
+  status: resolved
+- original: _bmad-output/planning-artifacts/implementation-readiness-report-2026-06-15.md
+  current: _bmad-output/initiative-works/implementation-readiness-report-2026-06-15/implementation-readiness-report-2026-06-15.md
+  status: resolved
+- original: _bmad-output/implementation-artifacts/sprint-status.yaml
+  current: _bmad-output/initiative-works/archive-v6/sprint-status.yaml
+  status: resolved
+- original: Hexalith.Conversations/_bmad-output/project-context.md
+  current: references/Hexalith.Conversations/_bmad-output/project-context.md
+  status: resolved
+- original: Hexalith.EventStore/_bmad-output/project-context.md
+  current: references/Hexalith.EventStore/_bmad-output/project-context.md
+  status: resolved
+- original: Hexalith.FrontComposer/_bmad-output/project-context.md
+  current: references/Hexalith.FrontComposer/_bmad-output/project-context.md
+  status: resolved
+- original: Hexalith.Parties/_bmad-output/project-context.md
+  current: ''
+  status: unresolved
+- original: Hexalith.Projects/_bmad-output/project-context.md
+  current: ''
+  status: unresolved
+- original: Hexalith.Tenants/_bmad-output/project-context.md
+  current: ''
+  status: unresolved
+- original: .agents/skills/bmad-testarch-automate/knowledge/core/test-levels-framework.md
+  current: ''
+  status: unresolved
+- original: .agents/skills/bmad-testarch-automate/knowledge/core/test-priorities-matrix.md
+  current: ''
+  status: unresolved
+- original: .agents/skills/bmad-testarch-automate/knowledge/core/data-factories.md
+  current: ''
+  status: unresolved
+- original: .agents/skills/bmad-testarch-automate/knowledge/core/selective-testing.md
+  current: ''
+  status: unresolved
+- original: .agents/skills/bmad-testarch-automate/knowledge/core/ci-burn-in.md
+  current: ''
+  status: unresolved
+- original: .agents/skills/bmad-testarch-automate/knowledge/core/test-quality.md
+  current: ''
+  status: unresolved
+- original: .agents/skills/bmad-testarch-automate/knowledge/playwright-utils/overview.md
+  current: ''
+  status: unresolved
+- original: .agents/skills/bmad-testarch-automate/knowledge/playwright-utils/api-request.md
+  current: ''
+  status: unresolved
+- original: .agents/skills/bmad-testarch-automate/knowledge/playwright-utils/network-recorder.md
+  current: ''
+  status: unresolved
+- original: .agents/skills/bmad-testarch-automate/knowledge/playwright-utils/auth-session.md
+  current: ''
+  status: unresolved
+- original: .agents/skills/bmad-testarch-automate/knowledge/playwright-utils/intercept-network-call.md
+  current: ''
+  status: unresolved
+- original: .agents/skills/bmad-testarch-automate/knowledge/playwright-utils/recurse.md
+  current: ''
+  status: unresolved
+- original: .agents/skills/bmad-testarch-automate/knowledge/playwright-utils/log.md
+  current: ''
+  status: unresolved
+- original: .agents/skills/bmad-testarch-automate/knowledge/playwright-utils/file-utils.md
+  current: ''
+  status: unresolved
+- original: .agents/skills/bmad-testarch-automate/knowledge/playwright-utils/burn-in.md
+  current: ''
+  status: unresolved
+- original: .agents/skills/bmad-testarch-automate/knowledge/playwright-utils/network-error-monitor.md
+  current: ''
+  status: unresolved
+- original: .agents/skills/bmad-testarch-automate/knowledge/playwright-utils/fixtures-composition.md
+  current: ''
+  status: unresolved
+- original: .agents/skills/bmad-testarch-automate/knowledge/contract-testing.md
+  current: ''
+  status: unresolved
+- original: .agents/skills/bmad-testarch-automate/knowledge/playwright-cli.md
+  current: ''
+  status: unresolved
 ---
 
 # Test Automation Summary
@@ -277,7 +388,7 @@ Created:
 
 Updated:
 
-- `_bmad-output/test-artifacts/automation-summary.md`
+- `_bmad-output/test-artifacts/automate/automation-summary-story-works--e1-s1.md`
 
 ### Assumptions and Risks
 
