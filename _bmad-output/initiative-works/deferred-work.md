@@ -2660,7 +2660,8 @@ origin: Code review of Story 5.5 Group 1 (`tickets/epic-stabilize-the-work-item-
 location: _bmad-output/initiative-works/archive-v6/epics.md:3134-3162
 severity: low
 reason: Pre-existing Story 5.5 Acceptance Criteria in `epics.md` still mention only `CreateWorkItem`/`WorkItemCreated` and "4,000 characters", whereas `FR2` (line 25) was updated to cover `CreateWorkItem`, `SpawnChild`, `WorkItemCreated`, `ChildSpawned`, and "UTF-16 code units".
-status: open
+status: done 2026-12-08
+resolution: Reconciled active Story 5.5 verification text in `tickets/epic-stabilize-the-work-item-contract-and-planning-record/tickets/tickets.toml` (entry 5) and companion `architecture-works/architecture-works.md` (`AD-29`) to specify `CreateWorkItem`/`SpawnChild`, `WorkItemCreated`/`ChildSpawned`, and UTF-16 code units. Left `archive-v6/epics.md` immutable as historical v6 archive per 2026-12-08 PO closeout decision.
 
 
 ### DW-100: Check the checked-in discriminator manifest against the embedded test copy

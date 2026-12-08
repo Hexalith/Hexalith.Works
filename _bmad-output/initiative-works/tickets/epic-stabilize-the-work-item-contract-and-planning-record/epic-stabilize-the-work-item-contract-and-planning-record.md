@@ -2,7 +2,7 @@
 type: epic
 title: Stabilize the Work Item Contract and Planning Record
 parent: initiative-works
-status: in-progress
+status: done
 refined: true
 covers:
 - R2
@@ -60,3 +60,5 @@ This epic owns its mapped Works coordination requirements. Historical scope and 
 ## Notes
 
 - Preserve original build acceptance as historical evidence. Parent requirements describe the forward target, not a retroactive acceptance test.
+- Retrospective: `_bmad-output/initiative-works/tickets/epic-stabilize-the-work-item-contract-and-planning-record/epic-stabilize-the-work-item-contract-and-planning-record-retrospective.md` (2026-12-08, `accepted-with-open-items`).
+- Decision: 2026-12-08 — Closed Epic 5 against declared R1–R5, C1/C2/C4, and `Done when` after fresh-context closure verification. Reconciled Story 5.5 wording (A7 / DW-99) in `tickets.toml` and `architecture-works.md` AD-29 while keeping `archive-v6/epics.md` immutable as v6 history. Routed retro Dev items A1–A6 (with A4 implementing the `WorkItemState.AwaitConditions` snapshot-rehydration fix for DW-96) to standalone backlog story `_bmad-output/backlog/story-harden-epic-5-recovery-lifecycle-and-governance-follow-ups.md`.

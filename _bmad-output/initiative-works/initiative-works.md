@@ -4,6 +4,18 @@ title: Hexalith.Works
 status: in-progress
 sources:
 - _bmad-output/initiative-works/prd-works-2026-06-14/prd-works-2026-06-14.md
+- _bmad-output/initiative-works/brief-works-2026-06-14/brief-works-2026-06-14.md
+- _bmad-output/initiative-works/sprint-change-proposal-2026-06-15/sprint-change-proposal-2026-06-15.md
+- _bmad-output/initiative-works/sprint-change-proposal-2026-06-26/sprint-change-proposal-2026-06-26.md
+- _bmad-output/initiative-works/sprint-change-proposal-2026-07-21/sprint-change-proposal-2026-07-21.md
+- _bmad-output/initiative-works/sprint-change-proposal-2026-09-05/sprint-change-proposal-2026-09-05.md
+- _bmad-output/initiative-works/sprint-change-proposal-2026-09-06/sprint-change-proposal-2026-09-06.md
+- _bmad-output/initiative-works/sprint-change-proposal-2026-09-13/sprint-change-proposal-2026-09-13.md
+- _bmad-output/initiative-works/sprint-change-proposal-2026-09-14/sprint-change-proposal-2026-09-14.md
+- _bmad-output/initiative-works/sprint-change-proposal-2026-09-15/sprint-change-proposal-2026-09-15.md
+- _bmad-output/initiative-works/sprint-change-proposal-2026-11-20/sprint-change-proposal-2026-11-20.md
+- _bmad-output/initiative-works/sprint-change-proposal-2026-11-21/sprint-change-proposal-2026-11-21.md
+- _bmad-output/initiative-works/archive-v6/epics.md
 companions:
 - _bmad-output/initiative-works/architecture-works/architecture-works.md
 - _bmad-output/initiative-works/ux-works-2026-06-14/DESIGN.md
@@ -81,18 +93,20 @@ v1 covers the coordination kernel and thin domain boundary. User interfaces, age
 ## Notes
 
 - Proof packets remain at their original paths. Historical acceptance is carried forward without marking more work complete.
-- Action item: Epic 1 — Charlie (Senior Dev) (open) — Restore the kernel source-not-package guarantee: Hexalith.Commons.UniqueIds resolves as a NuGet package in all three kernel projects while references/Hexalith.Commons is checked out. Set HexalithCommonsFromSource and rewrite P0_HexalithDependenciesUseProjectReferencesNotPackageReferences to assert over the restored project.assets.json closure.
-- Action item: Epic 1 — Amelia (Dev) (open) — Turn the architecture-fitness gate green: BuildConfigurationTests.P0_GlobalJsonPinsSdkTestRunnerAndAspireSdk expects SDK 10.0.400 but global.json says 10.0.401 since commit 0572f79.
+- Decision: 2026-12-08 — Adopted the 12 historical upstream sources (`brief-works-2026-06-14`, 10 applied `sprint-change-proposal-*` docs, and `archive-v6/epics.md`) into `sources:`. Explicitly retained the remaining 9 non-companion historical runs (`brainstorming-session-2026-06-14-0910`, `implementation-readiness`, `implementation-readiness-report-2026-06-15`, superseded `architecture-works-2026-09-06` and `architecture-works-2026-09-08`, and `architecture-validation-2026-09-05`/`09-08`/`09-12`/`11-21`) in place without sweeping them into `companions:` so existing cross-references stay intact.
+- Decision: 2026-12-08 — Closed Epic 5 (`status: done`) and routed its six Dev retro follow-ups (A1–A6) to `_bmad-output/backlog/story-harden-epic-5-recovery-lifecycle-and-governance-follow-ups.md`. Kept Epic 4 (`epic-assign-discover-and-operate-work-reliably`) and `initiative-works` `in-progress` pending a `bmad-retrospective` over Stories 4.7–4.16 before final Epic 4 and initiative closeout.
+- Action item: Epic 1 — Charlie (Senior Dev) (done 2026-12-08) — Kernel source-not-package guarantee restored (`HexalithCommonsFromSource=true` in `Directory.Build.props`, enforced by `DependencyDirectionTests.P0_ExternalHexalithDependenciesUseDebugSourceAndReleasePackages` and `scripts/verify-source-debug.py`).
+- Action item: Epic 1 — Amelia (Dev) (done 2026-12-08) — Architecture-fitness SDK pin aligned with `global.json` (`11.0.100`, `P0_GlobalJsonPinsSdkAndTestRunnerWithoutPlatformHostingSdk` green).
 - Action item: Epic 1 — Winston (Architect) (open) — Decide one malformed-payload policy and make it uniform across aggregate, projection descriptors and decoder; Apply(ConversationLinked) throws where Apply(ReEstimated) tolerates. Add JsonRequired to ConversationLinked.ConversationCorrelationId and a fitness test that no Apply overload throws on a null value-object member.
-- Action item: Epic 1 — Charlie (Senior Dev) (open) — Extend the envelope/payload identity check to all 15 command wrappers in WorkItemEventStoreAggregate (only LinkConversation has it), decide whether a routing mismatch is a rejection or an infrastructure fault, and fix the Status==Unknown early-return in EnsureEstablishedIdentityMatches.
+- Action item: Epic 1 — Charlie (Senior Dev) (partial — remaining: `Status==Unknown` early-return in `EnsureEstablishedIdentityMatches`; all 15 `WorkItemEventStoreAggregate.Handle` wrappers now validate identity, and the hardcoded `"LinkConversation"` message is routed to backlog story 1 / A6).
 - Action item: Epic 1 — Winston (Architect) (open) — Re-open DW-6: ConversationCorrelationId was closed as opaque on the condition that key or topic adoption would define validation; Story 1.5 made it an exact-equality conflict key. Normalize and cap it, and test that a padded retry links idempotently.
-- Action item: Epic 1 — Amelia (Dev) (open) — Fix three artifact-provenance defects: re-attribute Story 1.5 deferred-work entries to Story 4.8, delete or supersede the stale bmad-build-auto-result-1-5 artifact that still reads status blocked, and correct spec-1-5 check-offs that landed in commit 785e32a.
-- Action item: Epic 1 — Administrator (open) — Repair the action-item channel: sprint-status.yaml had no action_items key, so Epic 3 and Epic 4 retro commitments are invisible to tooling. Backfill them, then transition epic-1, epic-2 and epic-3 from in-progress to done.
-- Action item: Epic 1 — Dana (QA) (open) — Close three guards that assert less than they promise: make the .slnx check set-equality against the filesystem glob, extend the warnings-as-errors assertion to every Hexalith.Works csproj, and add TimeProvider to the kernel banned-symbol list.
+- Action item: Epic 1 — Amelia (Dev) (partial — remaining: delete or supersede stale `_bmad-output/implementation-artifacts/bmad-build-auto-result-1-5-link-a-conversation-after-creation.md` reading `status: blocked`; DW attribution and Story 1.5/4.8 audit were repaired in `spec-five-deferred-tracking-integrity.md`).
+- Action item: Epic 1 — Administrator (done 2026-12-08) — Superseded by v7 migration: Epics 1–3 are `done`, legacy `sprint-status.yaml` archived under `archive-v6/`, and action items tracked here.
+- Action item: Epic 1 — Dana (QA) (partial — remaining: `.slnx` filesystem glob set-equality in `ScaffoldGovernanceTests` and per-csproj `TreatWarningsAsErrors` check in `BuildConfigurationTests`; `TimeProvider` is now banned in `RuntimeAdapterGovernanceTests`).
 - Action item: Epic 1 — Dana (QA) (open) — Replace the sibling-data denylist with a structural check: ShouldNotContain(displayName) is ordinal so partyDisplayName defeats it, and the NFR-11 guard matches only typeof(Expectation) exactly.
-- Action item: Epic 1 — Winston (Architect) (open) — Fix build-configuration debts Epic 1 created and never revisited: re-enable or scope NuGetAudit with a recorded reason, set GenerateDocumentationFile so the XML-doc rule has a gate, and add .gitattributes to settle line endings (editorconfig says CRLF; 34 of 276 cs files have CR).
+- Action item: Epic 1 — Winston (Architect) (partial — remaining: enable `GenerateDocumentationFile` beyond `Contracts` and settle repo-wide `.gitattributes` line endings; `NuGetAudit` policy and test are closed).
 - Action item: Epic 1 — Paige (Tech Writer) (open) — Align the two boundary seams: IExecutorRouter is declared abstraction-only and fitness-guarded while IExpectationResolver is described as delivered but is reachable from no command and registered nowhere. Also record or drop the existing-correlation disclosure in WorkItemConversationLinkRejected.
-- Action item: Epic 1 — Administrator (open) — Escalate a skipped retrospective instead of logging it (Epic 1 and Epic 2 retros were skipped by an orchestrator stall on 2026-06-16 and stayed invisible for three months), and carry the remaining unverified lens findings into deferred-work.md for triage.
-- Action item: Epic 2 — Amelia (Dev) (open) — Make progress and payload sequencing overflow-safe: compare progress delta with Remaining before addition, define explicit sequence-exhaustion behavior for one- and two-event results, and add decimal.MaxValue, long.MaxValue, and long.MaxValue - 1 tests.
-- Action item: Epic 2 — Charlie (Senior Dev) (open) — Make the lifecycle authority executable and singular: route progress and planning status decisions through the shared policy, consume or verify LifecycleOutcome.Target, mechanically bind the Markdown matrix, and cover every live ReEstimate status and rejection act label.
-- Action item: Epic 2 — Dana (QA) (open) — Derive durable-catalog completeness from the Contracts assembly and fail when a decorated command, success event, or rejection lacks a catalog sample, stable discriminator, or required golden representations.
+- Action item: Epic 1 — Administrator (done 2026-12-08) — Epic 1 and Epic 2 retrospectives were run on 2026-09-13 and remaining lens findings carried into `deferred-work.md`.
+- Action item: Epic 2 — Amelia (Dev) (done 2026-12-08) — Delivered by Story 5.1 (overflow-safe progress and `NextSequence` ordinal preflight; accepted in Epic 5 retro).
+- Action item: Epic 2 — Charlie (Senior Dev) (done 2026-12-08) — Delivered by Story 5.2 (singular executable `WorkItemLifecycle` and mechanical `docs/lifecycle-transition-matrix.md` verification; accepted in Epic 5 retro).
+- Action item: Epic 2 — Dana (QA) (done 2026-12-08) — Delivered by Story 5.4 (assembly-derived `DurableContractDiscovery` / `WorkItemDurableCatalog` completeness and golden corpora; accepted in Epic 5 retro).

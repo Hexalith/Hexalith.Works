@@ -704,9 +704,9 @@ pending-intent, checkpoint, audit, and tenant-key order.
   tenant-scoped quarantine and degrades the affected capability. Replay/disposition is authenticated,
   audited, and re-enters the same validation path. Child streams without reservation evidence require
   the AD-21 one-time migration and never become newly Attached by inference. No V2 command/event
-  type or renamed discriminator replaces an existing durable type. Story 5.5's 4,000-character
-  Obligation limit applies at new Create admission when delivered. Replay must still accept longer
-  historical WorkItemCreated payloads.
+  type or renamed discriminator replaces an existing durable type. Story 5.5's 4,000 UTF-16
+  code-unit trimmed Obligation limit applies at new CreateWorkItem and SpawnChild admission.
+  Replay must still accept longer historical WorkItemCreated and ChildSpawned payloads.
 
 ## Consistency Conventions
 
