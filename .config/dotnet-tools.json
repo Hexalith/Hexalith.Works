@@ -3,7 +3,7 @@
   "isRoot": true,
   "tools": {
     "hexalith.builds.module.cli": {
-      "version": "6.16.0",
+      "version": "6.17.6",
       "commands": [
         "hexalith-module"
       ],
