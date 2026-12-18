@@ -1,4 +1,5 @@
 using Hexalith.EventStore.Contracts.Effects;
+using Hexalith.Works.Contracts.Commands;
 
 namespace Hexalith.Works.Recovery;
 
@@ -7,6 +8,24 @@ internal static class WorksEffectPurposes
 {
     /// <summary>The attested Works effect workload.</summary>
     internal const string Workload = "works";
+
+    /// <summary>Restricts each Registry leg to its Platform-owned command, direction and purpose.</summary>
+    internal static string ForCommand(EffectIdentity identity, string commandType)
+    {
+        if (identity.EffectKind != EffectKindCatalog.Registry) return ForKind(identity.EffectKind);
+        if (identity.SourceEnvelopeSequence <= 0 || identity.Ordinal != EffectKindCatalog.PrimaryTargetOrdinal)
+            throw new InvalidOperationException("Invalid Registry effect occurrence.");
+        return (identity.SourceDomain, identity.SourceAggregate, identity.TargetDomain, identity.TargetAggregate, commandType) switch
+        {
+            ("work", _, "work-tree", "registry", nameof(ReserveWorkTreeEdge)) => "works.registry-reserve",
+            ("work-tree", "registry", "work-tree", "registry", nameof(AuthorizeChildCreation)) => "works.registry-authorize",
+            ("work-tree", "registry", "work", _, nameof(CreateWorkItem)) => "works.registry-child-create",
+            ("work", _, "work-tree", "registry", nameof(AttachWorkTreeEdge)) => "works.registry-attach",
+            ("work-tree", "registry", "work", _, nameof(SpawnChild)) => "works.registry-bookkeeping",
+            // The currently published Platform grant inventory does not include AdmitChild.
+            _ => throw new InvalidOperationException("Registry command has no authorized Platform purpose."),
+        };
+    }
 
     /// <summary>Maps an immutable effect family to its independently authorized purpose.</summary>
     internal static string ForKind(string kind) => kind switch

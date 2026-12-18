@@ -40,4 +40,9 @@ public sealed partial record SpawnChild(
     IReadOnlyList<ParentWorkItemReference>? ProposedParentAncestors = null,
     int ProposedParentDepth = 1,
     int MaxDepth = 32,
-    ParentWorkItemReference? ExistingChildParent = null);
+    ParentWorkItemReference? ExistingChildParent = null)
+{
+    /// <summary>Gets the complete Registry proof. Historical records and root creation omit it.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ChildAuthorization? Authorization { get; init; }
+}

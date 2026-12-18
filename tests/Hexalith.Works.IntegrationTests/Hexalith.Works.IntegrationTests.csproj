@@ -81,6 +81,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="SchemaEvolution\DiscriminatorGolden\WorkTree.v1.txt" LogicalName="WorkTreeV1Discriminators" />
     <EmbeddedResource Include="SchemaEvolution\DiscriminatorGolden\Works.v1.txt" LogicalName="WorksV1Discriminators" />
     <!-- Frozen Web-reader compatibility corpus (RR-6 / NFR-12): copied verbatim so the
          schema-evolution tests read the exact checked-in historical bytes from test output. -->
@@ -88,6 +89,7 @@
     <!-- Exact options-free EventPersister payload bytes, deliberately separate from the Web fixtures. -->
     <None Include="SchemaEvolution\EventPersisterGolden\**\*.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- Exact options-free command payload bytes for additive command-contract changes. -->
+    <None Include="SchemaEvolution\WorkTreeGolden\**\*.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="SchemaEvolution\CommandGolden\**\*.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- Checked-in pre-change migration fixtures (Story 5.3). -->
     <None Include="MigrationFixtures\**\*.json" CopyToOutputDirectory="PreserveNewest" />

@@ -1,11 +1,31 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Net;
+using System.Security.Cryptography;
 using System.Net.Http.Json;
 using System.Net.Sockets;
 using System.Runtime.ExceptionServices;
+using System.Text.Json;
 
 using Aspire.Hosting.Testing;
+
+using Hexalith.EventStore.Client.Processes;
+using Hexalith.EventStore.Contracts.Commands;
+using Hexalith.EventStore.Contracts.Effects;
+using Hexalith.EventStore.DomainService;
+using Hexalith.EventStore.Server.Commands;
+using Hexalith.EventStore.Testing.Fakes;
+using Hexalith.EventStore.Contracts.Identity;
+using Hexalith.EventStore.Contracts.Streams;
+using Hexalith.Works.Contracts.Commands;
+using Hexalith.Works.Contracts.Events;
+using Hexalith.Works.Contracts.ValueObjects;
+
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.JsonWebTokens;
 
 using NSubstitute;
 using Shouldly;
@@ -13,12 +33,349 @@ using Shouldly;
 namespace Hexalith.Works.IntegrationTests;
 
 /// <summary>
-/// Deterministic coverage for the shared live-AppHost resource-settling probes.
+/// Deterministic coverage for the shared live-AppHost lifecycle and evidence helpers.
 /// </summary>
 public sealed class WorksAppHostSmokeHarnessTests
 {
     private const string SchedulerVolume = "works-sdk416-harness-probe";
     private static readonly (int Sentry, int Placement, int Scheduler) SelectedPorts = (61001, 61005, 61006);
+
+    /// <summary>Exact retries send the same bytes and status uses the returned ID in the selected tenant.</summary>
+    [Theory]
+    [InlineData("work")]
+    [InlineData("other-domain")]
+    public async Task ScopedSubmitPreservesStableRequestIdentityAndPollsTheAcceptedMessage(string domain)
+    {
+        var target = new AggregateIdentity("proof-tenant", domain, "Item-1");
+        var create = new CreateWorkItem(new TenantId(target.TenantId), new WorkItemId(target.AggregateId), " Fixture obligation ");
+        var command = new SubmitCommandRequest("stable-request", target.TenantId, target.Domain, target.AggregateId,
+            nameof(CreateWorkItem), JsonSerializer.SerializeToElement(create), "stable-correlation", IdempotencyKey: "stable-key");
+        const string acceptedId = "canonical-message-id";
+        var submissions = new List<byte[]>();
+        int statusReads = 0;
+        using var handler = new WorksSdkHttpEvidenceHandler(async (message, token) =>
+        {
+            AssertTokenScope(message, target);
+            if (message.Method == HttpMethod.Post)
+            {
+                message.RequestUri!.AbsolutePath.ShouldBe("/api/v1/commands");
+                byte[] bytes = await message.Content!.ReadAsByteArrayAsync(token).ConfigureAwait(false);
+                submissions.Add(bytes);
+                SubmitCommandRequest transmitted = JsonSerializer.Deserialize<SubmitCommandRequest>(bytes, JsonSerializerOptions.Web)!;
+                transmitted.ShouldBe(command with { Payload = transmitted.Payload });
+                transmitted.Payload.GetRawText().ShouldBe(command.Payload.GetRawText());
+                return new HttpResponseMessage(HttpStatusCode.Accepted)
+                {
+                    Content = JsonContent.Create(new SubmitCommandResponse("stable-correlation", MessageId: acceptedId)),
+                };
+            }
+
+            message.Method.ShouldBe(HttpMethod.Get);
+            message.RequestUri!.AbsolutePath.ShouldBe($"/api/v1/commands/status/{acceptedId}");
+            message.Headers.GetValues("X-Hexalith-Tenant").ShouldBe([target.TenantId]);
+            statusReads++;
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new { status = "Rejected", messageId = acceptedId,
+                    target.TenantId, target.Domain, target.AggregateId }),
+            };
+        });
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("http://127.0.0.1/") };
+        CancellationToken token = TestContext.Current.CancellationToken;
+
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            string accepted = await WorksAppHostSmokeHarness.SubmitCommandAsync(client, command, token).ConfigureAwait(true);
+            accepted.ShouldBe(acceptedId);
+            (await WorksAppHostSmokeHarness.PollToTerminalAsync(client, target, accepted, token).ConfigureAwait(true)).ShouldBe("Rejected");
+        }
+
+        statusReads.ShouldBe(2);
+        submissions.Count.ShouldBe(2);
+        submissions[1].ShouldBe(submissions[0]);
+    }
+
+    [Fact]
+    public void RegistryHostUsesServerRetentionAndPreservesTheComposedGrantSet()
+    {
+        using RSA rsa = RSA.Create(2048);
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            { ["WORKS_SDK_REGISTRY_PROOF"] = "1" }).Build();
+        var context = new WebHostBuilderContext { Configuration = config, HostingEnvironment = Substitute.For<IWebHostEnvironment>() };
+        TrustedEffectAuthorityRule[] rules = [new("works", "works.registry-child-create", "work", nameof(CreateWorkItem))];
+        var services = new ServiceCollection();
+        services.Configure<TrustedEffectAuthorityOptions>(options => options.Rules = rules);
+        WorksSdkProofHostingStartup.ConfigureProofServices(context, services, "eventstore", Convert.ToBase64String(rsa.ExportPkcs8PrivateKey()));
+        using var provider = services.BuildServiceProvider();
+        provider.GetRequiredService<IOptions<TrustedEffectAuthorityOptions>>().Value.Rules.ShouldBe(rules);
+        provider.GetServices<IRegistryChildCreationEvidenceAdapter>().ShouldHaveSingleItem()
+            .ShouldBeOfType<Hexalith.Works.Server.Aggregates.RegistryChildCreationEvidenceAdapter>();
+        services.Single(s => s.ServiceType == typeof(ITrustedEffectRetentionGate)).ImplementationType.ShouldBe(typeof(TrustedEffectRetentionGate));
+        services.Single(s => s.ServiceType == typeof(ITrustedEffectSourceFloorProvider)).ImplementationType.ShouldBe(typeof(ActorTrustedEffectSourceFloorProvider));
+        services.Single(s => s.ServiceType == typeof(ITrustedEffectJointRetentionPolicy)).ImplementationType.ShouldBe(typeof(ActorTrustedEffectJointRetentionPolicy));
+        services.Any(s => s.ServiceType == typeof(IIdempotencyIntentAdapterRegistry)).ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Forbidden, null, true)]
+    [InlineData(HttpStatusCode.Accepted, "Rejected", true)]
+    [InlineData(HttpStatusCode.Accepted, "Completed", false)]
+    [InlineData(HttpStatusCode.Unauthorized, null, false)]
+    [InlineData(HttpStatusCode.NotFound, null, false)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, null, false)]
+    public async Task DenialProofRequiresAuthenticatedRefusal(HttpStatusCode response, string? status, bool valid)
+    {
+        var target = new AggregateIdentity("proof-tenant", "work", "parent");
+        var command = new SpawnChild(new TenantId(target.TenantId), new WorkItemId("parent"), new WorkItemId("child"), "Synthetic");
+        using var handler = new WorksSdkHttpEvidenceHandler((message, _) =>
+        {
+            AssertTokenScope(message, target);
+            if (message.Method == HttpMethod.Post)
+                return Task.FromResult(new HttpResponseMessage(response)
+                    { Content = JsonContent.Create(new SubmitCommandResponse("correlation", MessageId: "accepted")) });
+            message.RequestUri!.AbsolutePath.ShouldBe("/api/v1/commands/status/accepted");
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                { Content = JsonContent.Create(new { status, target.TenantId, target.Domain, target.AggregateId }) });
+        });
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("http://127.0.0.1/") };
+        Task CheckAsync() => WorksAppHostSmokeHarness.RequireDeniedAsync(client, target, command, TestContext.Current.CancellationToken);
+        if (valid) await CheckAsync().ConfigureAwait(true);
+        else await Should.ThrowAsync<InvalidOperationException>(CheckAsync).ConfigureAwait(true);
+    }
+
+    /// <summary>Tenant-scoped command status alone cannot corroborate a different domain or target.</summary>
+    [Fact]
+    public async Task ScopedStatusRejectsAConflictingTarget()
+    {
+        var target = new AggregateIdentity("proof-tenant", "other-domain", "Item-1");
+        using var handler = new WorksSdkHttpEvidenceHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create(new { status = "Completed", domain = "work", target.TenantId, target.AggregateId, messageId = "stable-request" }),
+        }));
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("http://127.0.0.1/") };
+        InvalidOperationException error = await Should.ThrowAsync<InvalidOperationException>(() => WorksAppHostSmokeHarness.PollToTerminalAsync(
+            client, target, "stable-request", TestContext.Current.CancellationToken)).ConfigureAwait(true);
+        error.Message.ShouldContain("Command status scope differs");
+    }
+
+    /// <summary>Full reads use each stream's scope and advance by returned envelope position, not payload sequence.</summary>
+    [Fact]
+    public async Task ScopedReadPaginatesEachTenantAndDomainIndependently()
+    {
+        AggregateIdentity[] targets = [new("proof-tenant", "work", "Item-1"), new("proof-tenant", "other-domain", "Item-1"),
+            new("second-tenant", "work", "Item-1")];
+        var streams = targets.Select((target, index) => (target, events: TestStream(target, index + 1)))
+            .ToDictionary(pair => pair.target, pair => pair.events);
+        var requests = new List<(AggregateIdentity Scope, long Cursor)>();
+        using var handler = new WorksSdkHttpEvidenceHandler(async (message, token) =>
+        {
+            message.Method.ShouldBe(HttpMethod.Post);
+            message.RequestUri!.AbsolutePath.ShouldBe("/api/v1/streams/read");
+            message.Headers.Contains("X-Hexalith-Tenant").ShouldBeFalse();
+            StreamReadRequest request = (await message.Content!.ReadFromJsonAsync<StreamReadRequest>(token).ConfigureAwait(false))!;
+            request.PageSize.ShouldBe(1);
+            var target = new AggregateIdentity(request.Tenant, request.Domain, request.AggregateId!);
+            AssertTokenScope(message, target);
+            requests.Add((target, request.FromSequence));
+            IReadOnlyList<StreamReadEvent> committed = streams[target];
+            StreamReadEvent[] page = committed.Where(item => item.SequenceNumber > request.FromSequence).Take(request.PageSize).ToArray();
+            return StreamResponse(request, committed.Count, page.LastOrDefault()?.SequenceNumber < committed.Count, page);
+        });
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("http://127.0.0.1/") };
+        foreach (AggregateIdentity target in targets)
+        {
+            var (head, events) = await WorksAppHostSmokeHarness.ReadStreamAsync(client, target, TestContext.Current.CancellationToken, pageSize: 1)
+                .ConfigureAwait(true);
+            head.ShouldBe(streams[target].Count);
+            events.Select(item => item.SequenceNumber).ShouldBe(streams[target].Select(item => item.SequenceNumber));
+            for (int index = 0; index < events.Count; index++)
+                events[index].Payload.ShouldBe(streams[target][index].Payload);
+        }
+
+        requests.ShouldBe(targets.SelectMany(target => streams[target].Select(item => (target, item.SequenceNumber - 1))));
+    }
+
+    /// <summary>A mismatched scope, broken continuation, gap or incomplete observation cannot be used as evidence.</summary>
+    [Theory]
+    [InlineData("tenant")]
+    [InlineData("domain")]
+    [InlineData("aggregate")]
+    [InlineData("last-sequence")]
+    [InlineData("non-advancing")]
+    [InlineData("gap")]
+    [InlineData("short-head")]
+    [InlineData("head-regression")]
+    public async Task ScopedReadRefusesInvalidEvidence(string failure)
+    {
+        var target = new AggregateIdentity("proof-tenant", "work", "Item-1");
+        IReadOnlyList<StreamReadEvent> events = TestStream(target, 3);
+        int reads = 0;
+        using var handler = new WorksSdkHttpEvidenceHandler(async (message, token) =>
+        {
+            reads++;
+            StreamReadRequest request = (await message.Content!.ReadFromJsonAsync<StreamReadRequest>(token).ConfigureAwait(false))!;
+            if (request.FromSequence > 0)
+            {
+                request.FromSequence.ShouldBe(1);
+                return StreamResponse(request, 2, false, [events[1]]);
+            }
+
+            return failure switch
+            {
+                "tenant" => StreamResponse(request with { Tenant = "wrong-tenant" }, 1, false, [events[0]]),
+                "domain" => StreamResponse(request with { Domain = "wrong-domain" }, 1, false, [events[0]]),
+                "aggregate" => StreamResponse(request with { AggregateId = "item-1" }, 1, false, [events[0]]),
+                "last-sequence" => StreamResponse(request, 2, true, [events[0]], reportedLastSequence: 2),
+                "non-advancing" => StreamResponse(request, 3, true, []),
+                "gap" => StreamResponse(request, 2, false, [events[1]]),
+                "short-head" => StreamResponse(request, 2, false, [events[0]]),
+                "head-regression" => StreamResponse(request, 3, true, [events[0]]),
+                _ => throw new ArgumentOutOfRangeException(nameof(failure)),
+            };
+        });
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("http://127.0.0.1/") };
+        _ = await Should.ThrowAsync<InvalidOperationException>(() => WorksAppHostSmokeHarness.ReadStreamAsync(
+            client, target, TestContext.Current.CancellationToken, pageSize: 1)).ConfigureAwait(true);
+        reads.ShouldBe(failure == "head-regression" ? 2 : 1);
+    }
+
+    /// <summary>Missing or unavailable source evidence is not an empty authoritative stream.</summary>
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    public async Task ScopedReadDoesNotTurnHttpFailuresIntoEmptyEvidence(HttpStatusCode status)
+    {
+        using var handler = new WorksSdkHttpEvidenceHandler((_, _) => Task.FromResult(new HttpResponseMessage(status)));
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("http://127.0.0.1/") };
+        HttpRequestException error = await Should.ThrowAsync<HttpRequestException>(() => WorksAppHostSmokeHarness.ReadStreamAsync(
+            client, new AggregateIdentity("proof-tenant", "work", "Item-1"), TestContext.Current.CancellationToken)).ConfigureAwait(true);
+        error.StatusCode.ShouldBe(status);
+    }
+
+    private static void AssertTokenScope(HttpRequestMessage message, AggregateIdentity target)
+    {
+        message.Headers.Authorization!.Scheme.ShouldBe("Bearer");
+        JsonWebToken token = new JsonWebTokenHandler().ReadJsonWebToken(message.Headers.Authorization.Parameter!);
+        JsonSerializer.Deserialize<string[]>(token.GetPayloadValue<string>("tenants")).ShouldBe([target.TenantId]);
+        JsonSerializer.Deserialize<string[]>(token.GetPayloadValue<string>("domains")).ShouldBe([target.Domain]);
+    }
+
+    /// <summary>Exercises the evidence reader on paged fixtures. This does not establish a live race.</summary>
+    [Theory]
+    [InlineData("intact")]
+    [InlineData("wrong-admission")]
+    [InlineData("duplicate-creation")]
+    [InlineData("wrong-refusal")]
+    [InlineData("extra-wait")]
+    [InlineData("wrong-child-position")]
+    public async Task FourStreamReaderRequiresExactIndependentHistories(string scenario)
+    {
+        ChildAdmission won = WorkItemV1Catalog.Admission;
+        ChildAuthorization proof = WorkItemV1Catalog.Authorization;
+        TenantId tenant = won.Request.TenantId;
+        WorkItemId winner = won.Request.Parent;
+        WorkItemId child = won.Request.Child;
+        WorkItemId loser = new("work-002");
+        WorkItemId registry = WorkItemV1Catalog.Registry;
+        ChildRequest competing = won.Request with { Parent = loser };
+        var lost = new ChildAdmission("other-key", competing, null, ChildAdmission.ComputeDigest("other-key", competing, null));
+        T Fenced<T>() => JsonSerializer.Deserialize<T>(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory,
+            "SchemaEvolution", "WorkTreeGolden", typeof(T).Name + ".v1.json")))!;
+        WorkItemCreated creation = Fenced<WorkItemCreated>();
+        StreamReadPage Parent(WorkItemId item, ChildAdmission admission)
+        {
+            var root = new WorkItemCreated(item.Value, 1, tenant, item, new Obligation("synthetic parent"),
+                admission.ResolvedUnit is { } unit ? new WorkItemEffort(3, unit) : null);
+            var claim = new WorkItemClaimed(item.Value, 2, tenant, item, WorkItemV1Catalog.Binding);
+            var admitted = new ChildAdmitted(item.Value, 3, tenant, item, admission);
+            if (item == loser) return Story48Streams.Page(tenant.Value, item.Value, root, claim, admitted);
+            var suspended = new WorkItemSuspended(item.Value, 5, tenant, item, scenario == "extra-wait"
+                ? [new AwaitCondition(child), new AwaitCondition(child)] : [new AwaitCondition(child)]);
+            return Story48Streams.Page(tenant.Value, item.Value, root, claim, admitted,
+                Fenced<ChildSpawned>() with { Sequence = 4 }, suspended);
+        }
+
+        var pages = new Dictionary<(string Domain, string Aggregate), StreamReadPage>
+        {
+            [("work", winner.Value)] = Parent(winner, won),
+            [("work", loser.Value)] = Parent(loser, lost),
+            [("work", child.Value)] = Story48Streams.Page(tenant.Value, child.Value,
+                scenario == "duplicate-creation" ? [creation, creation] : [creation]),
+            [("work-tree", registry.Value)] = Story48Streams.Page(tenant.Value, registry.Value,
+                new ChildRequested("registry", 1, tenant, registry, won.RequestId, won.Request),
+                new ChildRequested("registry", 2, tenant, registry, lost.RequestId, competing),
+                new EdgeReserved("registry", 3, tenant, registry, won, scenario == "wrong-admission" ? 2 : 3),
+                new EdgeRefused("registry", 4, tenant, registry, loser, child,
+                    scenario == "wrong-refusal" ? "wrong-key" : lost.RequestId, lost.Digest, "owner"),
+                new ChildCreateAuthorized("registry", 5, tenant, registry, proof),
+                new EdgeAttached("registry", 6, tenant, registry, proof, scenario == "wrong-child-position" ? 2 : 1)),
+        };
+        using var handler = new WorksSdkHttpEvidenceHandler(async (message, token) =>
+        {
+            var read = (await message.Content!.ReadFromJsonAsync<StreamReadRequest>(token).ConfigureAwait(false))!;
+            read.Tenant.ShouldBe(tenant.Value);
+            var all = pages[(read.Domain, read.AggregateId!)].Events;
+            var page = all.Where(e => e.SequenceNumber > read.FromSequence).Take(read.PageSize).ToArray();
+            return StreamResponse(read, all.Count, page.Last().SequenceNumber < all.Count, page);
+        });
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("http://127.0.0.1/") };
+        var first = new RequestChild(won.RequestId, won.Request);
+        var second = new RequestChild(lost.RequestId, competing);
+        CancellationToken token = TestContext.Current.CancellationToken;
+        if (scenario != "intact")
+        {
+            await Should.ThrowAsync<InvalidOperationException>(() => WorkTreeRaceEvidence.ReadAsync(client, first, second, token));
+            return;
+        }
+
+        var snapshot = await WorkTreeRaceEvidence.ReadAsync(client, first, second, token);
+        WorkTreeRaceEvidence.ReadAdmission(pages[("work", winner.Value)].Events.Take(3).ToArray(), first).ShouldBe(won);
+        Should.Throw<InvalidOperationException>(() => WorkTreeRaceEvidence.ReadAdmission(pages[("work", winner.Value)].Events, first));
+        var store = new InMemoryReadModelStore();
+        var checkpoints = new ProcessCheckpointStore(store,
+            Options.Create(new EventStoreProcessOptions()), TimeProvider.System);
+        foreach (var ((domain, item), page) in pages)
+        {
+            await Should.ThrowAsync<InvalidOperationException>(() => snapshot.VerifyDrainAsync(checkpoints, token));
+            var source = new ProcessSource(tenant.Value, domain, item);
+            var held = (await checkpoints.AcquireAsync(source, token)).ShouldNotBeNull();
+            var updated = await checkpoints.UpdateOwnedAsync(held, state => state with { Checkpoint = page.Metadata.LatestSequence }, token);
+            await checkpoints.ReleaseAsync(updated, token);
+        }
+        await snapshot.VerifyDrainAsync(checkpoints, token);
+        snapshot.ShouldBe(new WorkTreeRaceEvidence(tenant.Value, child.Value, winner.Value, loser.Value,
+            proof.ReservationId, proof.FencingToken, 6, 1, 5, 3)
+        {
+            RegistryEvents = "1/ChildRequested,2/ChildRequested,3/EdgeReserved,4/EdgeRefused,5/ChildCreateAuthorized,6/EdgeAttached",
+            ChildEvents = "1/WorkItemCreated",
+            WinnerEvents = "1/WorkItemCreated,2/WorkItemClaimed,3/ChildAdmitted,4/ChildSpawned,5/WorkItemSuspended",
+            LoserEvents = "1/WorkItemCreated,2/WorkItemClaimed,3/ChildAdmitted",
+        });
+        (await WorkTreeRaceEvidence.ReadAsync(client, second, first, token)).ShouldBe(snapshot);
+        JsonSerializer.Serialize(snapshot).ShouldNotContain("Obligation");
+    }
+
+    private static IReadOnlyList<StreamReadEvent> TestStream(AggregateIdentity target, int length)
+    {
+        var tenant = new TenantId(target.TenantId);
+        var item = new WorkItemId(target.AggregateId);
+        var binding = new ExecutorBinding(new PartyId("proof-worker"), Channel.Cli, AuthorityLevel.Contribute);
+        StreamReadPage page = Story48Streams.Page(target.TenantId, target.AggregateId,
+            new WorkItemCreated(target.AggregateId, 42, tenant, item, new Obligation("Fixture obligation")),
+            new WorkItemAssigned(target.AggregateId, 43, tenant, item, binding),
+            new WorkItemClaimed(target.AggregateId, 44, tenant, item, binding));
+        return page.Events.Take(length).ToArray();
+    }
+
+    private static HttpResponseMessage StreamResponse(StreamReadRequest request, long head, bool isTruncated,
+        IReadOnlyList<StreamReadEvent> events, long? reportedLastSequence = null)
+        => new(HttpStatusCode.OK)
+        {
+            Content = JsonContent.Create(new StreamReadPage(request.Tenant, request.Domain, request.AggregateId, events,
+                new StreamReadMetadata(request.FromSequence, request.ToSequence, reportedLastSequence ?? events.LastOrDefault()?.SequenceNumber,
+                    head, events.Count, isTruncated, NextContinuationToken: null))),
+        };
 
     /// <summary>Fixture failure disposes the owned builder without starting resources, masking the primary error or losing cleanup diagnostics.</summary>
     /// <param name="releaseFails">Whether the resource release probe also fails.</param>

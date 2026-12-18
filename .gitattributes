@@ -13,6 +13,7 @@ tests/Hexalith.Works.ArchitectureTests/FitnessTests/BuildConfigurationTests.cs w
 tests/Hexalith.Works.IntegrationTests/Hexalith.Works.IntegrationTests.csproj whitespace=cr-at-eol
 
 tests/Hexalith.Works.IntegrationTests/WorksAppHostSmokeHarness.cs whitespace=cr-at-eol
+tests/Hexalith.Works.IntegrationTests/WorksAppHostSmokeHarnessTests.cs whitespace=cr-at-eol
 
 tests/Hexalith.Works.IntegrationTests/WorksAppHostRuntimeEvidenceTests.cs whitespace=cr-at-eol
 
@@ -170,3 +171,14 @@ tests/Hexalith.Works.IntegrationTests/WorksSourceStreamReaderTests.cs whitespace
 src/Hexalith.Works.Contracts/ValueObjects/Obligation.cs text eol=crlf whitespace=cr-at-eol
 src/Hexalith.Works.Contracts/ValueObjects/WorkItemObligationPolicy.cs whitespace=cr-at-eol
 src/Hexalith.Works/Runtime/WorksRecoveryExtensions.cs whitespace=cr-at-eol
+
+# Retain the authored CRLF bytes in the Registry reader and process adapters.
+src/Hexalith.Works/Recovery/WorksSourceStreamReader.cs whitespace=cr-at-eol
+src/Hexalith.Works/Runtime/WorksEventScalarMembers.cs whitespace=cr-at-eol
+src/Hexalith.Works/Runtime/WorksRecoveryWakeupHandler.cs whitespace=cr-at-eol
+tests/Hexalith.Works.IntegrationTests/WorksSdkIteration4Tests.cs whitespace=cr-at-eol
+src/Hexalith.Works/Recovery/WorksEffectPurposes.cs whitespace=cr-at-eol
+src/Hexalith.Works/Recovery/WorksProcessDelegationProvider.cs whitespace=cr-at-eol
+src/Hexalith.Works/Routing/WorksCatalogAdapters.cs whitespace=cr-at-eol
+src/Hexalith.Works/Routing/WorksCatalogDeclarations.cs whitespace=cr-at-eol
+tests/Hexalith.Works.IntegrationTests/WorksSdkProofIntentRegistry.cs whitespace=cr-at-eol

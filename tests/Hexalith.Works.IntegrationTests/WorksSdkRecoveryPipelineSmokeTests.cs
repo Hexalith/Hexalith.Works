@@ -16,6 +16,7 @@ using CommunityToolkit.Aspire.Hosting.Dapr;
 
 using Hexalith.EventStore.Client.Processes;
 using Hexalith.EventStore.Client.Projections;
+using Hexalith.EventStore.Contracts.Commands;
 using Hexalith.EventStore.Contracts.Effects;
 using Hexalith.EventStore.Contracts.Identity;
 using Hexalith.EventStore.Contracts.Reminders;
@@ -248,6 +249,163 @@ public sealed class WorksSdkRecoveryPipelineSmokeTests
             developmentCatalogProfilePath: WorksAppHostSelection.IsPlatform ? isolation.DevelopmentCatalogProfilePath : null).ConfigureAwait(true);
     }
 
+    /// <summary>Both parents commit before either reservation can run. Restart while both sources are held.</summary>
+    [Fact(Explicit = true)]
+    public async Task TwoParentsRaceThroughRegistryAndPersistOneChildAndAttachedEdge()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        WorksAppHostSelection.IsPlatform.ShouldBeTrue("This proof requires the qualified Platform host.");
+        (await WorksAppHostSmokeHarness.PrerequisiteGapAsync(ct).ConfigureAwait(true)).ShouldBeNull();
+        string suffix = Guid.NewGuid().ToString("N")[..10];
+        string tenant = "sdk415-tree-" + suffix;
+        var scope = new TenantId(tenant);
+        var child = new WorkItemId("work-sdk415-child-" + suffix);
+        var registry = new AggregateIdentity(tenant, "work-tree", "registry");
+        var binding = new ExecutorBinding(new PartyId(WorksPlatformIdentityFixture.SyntheticExecutorParty), Channel.Cli, AuthorityLevel.Contribute);
+        RequestChild Request(string side) => new("request-" + side + "-" + suffix,
+            new ChildRequest(scope, new WorkItemId("work-sdk415-" + side + "-" + suffix), child,
+                new Obligation("Synthetic child"), SuspendParentUntilChildCompletes: true));
+        RequestChild[] requests = [Request("left"), Request("right")];
+        ProcessSource[] parents = [.. requests.Select(r => new ProcessSource(tenant, "work", r.Request.Parent.Value))];
+        ProcessSource[] sources = [.. parents, new(tenant, "work", child.Value), new(tenant, "work-tree", "registry")];
+        SubmitCommandRequest Submission(RequestChild request)
+        {
+            string id = Guid.NewGuid().ToString();
+            return new(id, tenant, registry.Domain, registry.AggregateId, nameof(RequestChild),
+                JsonSerializer.SerializeToElement(request), id, IdempotencyKey: request.RequestId);
+        }
+
+        SubmitCommandRequest[] submissions = [.. requests.Select(Submission)];
+        using RSA rsa = RSA.Create(2048);
+        string key = Convert.ToBase64String(rsa.ExportPkcs8PrivateKey());
+        string digestKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+        var isolation = await WorksSdkProofRedis.StartAsync(ct, activateSdkWriter: true).ConfigureAwait(true);
+        await using var cleanup = isolation.ConfigureAwait(false);
+        await isolation.CaptureDevelopmentCatalogProfileAsync(digestKey, ct).ConfigureAwait(true);
+        var identity = await WorksPlatformIdentityFixture.StartAsync(tenant, binding.PartyId.Value,
+            WorksPlatformIdentityFixture.SyntheticExecutorActor, ct).ConfigureAwait(true);
+        await using var identityCleanup = identity.ConfigureAwait(false);
+
+        async Task SubmitAsync(HttpClient client, SubmitCommandRequest request, CancellationToken token)
+        {
+            string id = await WorksAppHostSmokeHarness.SubmitCommandAsync(client, request, token).ConfigureAwait(false);
+            (await WorksAppHostSmokeHarness.PollToTerminalAsync(client, registry, id, token).ConfigureAwait(false))
+                .ShouldBe("Completed");
+        }
+
+        Task StartAsync(Func<DistributedApplication, HttpClient, HttpClient, CancellationToken, Task> body)
+            => WorksAppHostSmokeHarness.WithAppHostAsync(ct, body, builder =>
+            {
+                Configure(builder, key, digestKey, isolation.ComponentPath, isolation.RedisEndpoint, sources, identity: identity);
+                foreach (ProjectResource resource in builder.Resources.OfType<ProjectResource>())
+                {
+                    if (resource.Name is "eventstore" or "works" or "works-ha")
+                        builder.CreateResourceBuilder(resource).WithEnvironment("WORKS_SDK_REGISTRY_PROOF", "1");
+                    if (resource.Name is "works" or "works-ha")
+                        builder.CreateResourceBuilder(resource).WithEnvironment("WORKS_SDK_PROOF_CALLBACKS", "1");
+                }
+            }, schedulerVolumeName: isolation.SchedulerVolumeName, certificateDirectory: isolation.CertificateDirectory,
+                developmentCatalogProfilePath: isolation.DevelopmentCatalogProfilePath, registryTenant: tenant);
+
+        static ProcessCheckpointStore Checkpoints(DaprClient dapr) => new(new OpenCircuitRetryStore(new DaprReadModelStore(dapr)),
+            Microsoft.Extensions.Options.Options.Create(new EventStoreProcessOptions { LeaseDuration = TimeSpan.FromMinutes(10) }),
+            TimeProvider.System);
+
+        // These are ordinary SDK leases. They block the parent process workers, never the actor turns.
+        var held = new List<ProcessSourceState>();
+        var admissionHeads = new Dictionary<string, long>();
+        await StartAsync(async (app, client, _, token) =>
+        {
+            using DaprClient dapr = await DaprAsync(app, token).ConfigureAwait(false);
+            var checkpoints = Checkpoints(dapr);
+            using DaprClient gateway = await DaprAsync(app, token, "eventstore").ConfigureAwait(false);
+            await gateway.SaveStateAsync("statestore", "projection-delivery-writer-protocol",
+                new { schemaVersion = 1, writerProtocolVersion = 2, cutoverCommit = "story61-isolated-fixture", activatedAt = DateTimeOffset.UtcNow },
+                cancellationToken: token).ConfigureAwait(false);
+            foreach (ProcessSource source in parents)
+            {
+                held.Add((await checkpoints.AcquireAsync(source, token).ConfigureAwait(false)).ShouldNotBeNull());
+                var parent = new WorkItemId(source.Aggregate);
+                await WorksAppHostSmokeHarness.SubmitToTerminalAsync(client, tenant, source.Aggregate, nameof(CreateWorkItem),
+                    new CreateWorkItem(scope, parent, "Synthetic parent", new WorkItemEffort(3, new Unit("point"))), token).ConfigureAwait(false);
+                await WorksAppHostSmokeHarness.SubmitToTerminalAsync(client, tenant, source.Aggregate, nameof(AssignWorkItem),
+                    new AssignWorkItem(scope, parent, binding), token).ConfigureAwait(false);
+                await WorksAppHostSmokeHarness.SubmitToTerminalAsync(client, tenant, source.Aggregate, nameof(ClaimWorkItem),
+                    new ClaimWorkItem(scope, parent, binding), token).ConfigureAwait(false);
+            }
+
+            await Task.WhenAll(submissions.Select(command => SubmitAsync(client, command, token))).ConfigureAwait(false);
+            foreach (RequestChild input in requests)
+            {
+                var parent = new AggregateIdentity(tenant, "work", input.Request.Parent.Value);
+                await WaitAsync(async () =>
+                {
+                    var (_, events) = await WorksAppHostSmokeHarness.ReadStreamAsync(client, parent, token).ConfigureAwait(false);
+                    if (!events.Any(e => e.EventTypeName.Split('.').Last() == nameof(ChildAdmitted))) return false;
+                    var admission = WorkTreeRaceEvidence.ReadAdmission(events, input);
+                    admission.ResolvedUnit.ShouldBe(new Unit("point"));
+                    admissionHeads.Add(parent.AggregateId, events[^1].SequenceNumber);
+                    return true;
+                }, token).ConfigureAwait(false);
+            }
+            var (head, intake) = await WorksAppHostSmokeHarness.ReadStreamAsync(client, registry, token).ConfigureAwait(false);
+            head.ShouldBe(2);
+            intake.All(e => e.EventTypeName.Split('.').Last() == nameof(ChildRequested)).ShouldBeTrue();
+            for (int i = 0; i < held.Count; i++)
+                held[i] = await checkpoints.RenewAsync(held[i], token).ConfigureAwait(false);
+            await EvidenceAsync("registry-before-restart", new { tenant, registryHead = head,
+                child = child.Value, parentAdmissionHeads = admissionHeads }, token).ConfigureAwait(false);
+        }).ConfigureAwait(true);
+
+        await StartAsync(async (app, client, _, token) =>
+        {
+            using DaprClient dapr = await DaprAsync(app, token).ConfigureAwait(false);
+            var checkpoints = Checkpoints(dapr);
+            foreach (ProcessSourceState lease in held)
+                await checkpoints.RenewAsync(lease, token).ConfigureAwait(false);
+            (await WorksAppHostSmokeHarness.ReadStreamAsync(client, registry, token).ConfigureAwait(false)).Head.ShouldBe(2);
+            await Task.WhenAll(held.Select(lease => checkpoints.ReleaseAsync(lease, token))).ConfigureAwait(false);
+
+            async Task<WorkTreeRaceEvidence> ObserveAsync(string phase)
+            {
+                await WaitAsync(async () =>
+                {
+                    long parentHeads = 0;
+                    foreach (ProcessSource source in sources)
+                    {
+                        var state = await checkpoints.GetAsync(source, token).ConfigureAwait(false);
+                        if (state.Status is ProcessSourceStatus.Quarantined or ProcessSourceStatus.Parked)
+                            throw new InvalidOperationException("The Registry proof has an unresolved process source.");
+                        if (state.Status != ProcessSourceStatus.Active || state.PendingPlan is not null || state.FailureSequence is not null)
+                            return false;
+                        if (source.Domain == "work-tree") { if (state.Checkpoint < 6) return false; }
+                        else if (source.Aggregate == child.Value) { if (state.Checkpoint < 1) return false; }
+                        else parentHeads += state.Checkpoint;
+                    }
+                    // One ChildSpawned and one suspension beyond the two committed admissions.
+                    return parentHeads >= admissionHeads.Values.Sum() + 2;
+                }, token, TimeSpan.FromSeconds(1)).ConfigureAwait(false);
+                var proof = await WorkTreeRaceEvidence.ReadAsync(client, requests[0], requests[1], token).ConfigureAwait(false);
+                await proof.VerifyDrainAsync(checkpoints, token).ConfigureAwait(false);
+                await EvidenceAsync(phase, proof, token).ConfigureAwait(false);
+                return proof;
+            }
+
+            var baseline = await ObserveAsync("registry-race-after-restart").ConfigureAwait(false);
+            foreach (var command in submissions) await SubmitAsync(client, command, token).ConfigureAwait(false);
+            (await ObserveAsync("registry-exact-retries").ConfigureAwait(false)).ShouldBe(baseline);
+            RequestChild winner = requests.Single(r => r.Request.Parent.Value == baseline.Winner);
+            await SubmitAsync(client, Submission(winner with { RequestId = "fresh-" + suffix }), token).ConfigureAwait(false);
+            (await ObserveAsync("registry-fresh-pair").ConfigureAwait(false)).ShouldBe(baseline);
+            var loser = new WorkItemId(baseline.Loser);
+            await WorksAppHostSmokeHarness.RequireDeniedAsync(client, new AggregateIdentity(tenant, "work", child.Value),
+                new CreateWorkItem(scope, child, "Synthetic child", Parent: new(scope, loser)), token).ConfigureAwait(false);
+            await WorksAppHostSmokeHarness.RequireDeniedAsync(client, new AggregateIdentity(tenant, "work", loser.Value),
+                new SpawnChild(scope, loser, child, "Synthetic child", SuspendParentUntilChildCompletes: true), token).ConfigureAwait(false);
+            (await ObserveAsync("registry-ordinary-denials").ConfigureAwait(false)).ShouldBe(baseline);
+        }).ConfigureAwait(true);
+    }
+
     /// <summary>Lost wakeups and scheduler firing recover; target-commit response loss replays its receipt across restart.</summary>
     [Fact(Explicit = true)]
     public async Task SdkRemindersAndCascadeConvergeThroughPersistedReceiptsAcrossRestart()
@@ -367,40 +525,41 @@ public sealed class WorksSdkRecoveryPipelineSmokeTests
                 EffectKindCatalog.CascadeExpire, "work", expiryItem, 0)));
             int childExpired = await CountAsync(client, tenant, expiryItem, nameof(WorkItemExpired), token).ConfigureAwait(false);
             childExpired.ShouldBe(1);
+            var childStream = new AggregateIdentity(tenant, "work", expiryItem);
             await WaitAsync(async () =>
             {
-                using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/streams/read")
-                { Content = JsonContent.Create(new { tenant, domain = "work", aggregateId = expiryItem, fromSequence = 0L, pageSize = 100 }) };
-                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", WorksAppHostSmokeHarness.MintToken(tenant));
-                using HttpResponseMessage response = await client.SendAsync(request, token).ConfigureAwait(false);
-                if ((int)response.StatusCode == 503) return false;
-                response.EnsureSuccessStatusCode();
-                JsonElement stream = await response.Content.ReadFromJsonAsync<JsonElement>(token).ConfigureAwait(false);
-                var facts = stream.GetProperty("events").EnumerateArray().ToArray();
-                var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-                var created = JsonSerializer.Deserialize<WorkItemCreated>(facts.Single(fact => fact.GetProperty("eventTypeName").GetString()!.EndsWith(nameof(WorkItemCreated), StringComparison.Ordinal))
-                    .GetProperty("payload").GetBytesFromBase64(), json)!;
-                created.Expiry.ShouldBe(childScheduledExpiry);
-                var expired = JsonSerializer.Deserialize<WorkItemExpired>(facts.Single(fact => fact.GetProperty("eventTypeName").GetString()!.EndsWith(nameof(WorkItemExpired), StringComparison.Ordinal))
-                    .GetProperty("payload").GetBytesFromBase64(), json)!;
-                expired.ExpiryWitness.ShouldBeNull();
-                return true;
+                try
+                {
+                    var (_, facts) = await WorksAppHostSmokeHarness.ReadStreamAsync(client, childStream, token).ConfigureAwait(false);
+                    var created = JsonSerializer.Deserialize<WorkItemCreated>(facts.Single(fact =>
+                        fact.EventTypeName.EndsWith(nameof(WorkItemCreated), StringComparison.Ordinal)).Payload, JsonSerializerOptions.Web)!;
+                    created.Expiry.ShouldBe(childScheduledExpiry);
+                    var expired = JsonSerializer.Deserialize<WorkItemExpired>(facts.Single(fact =>
+                        fact.EventTypeName.EndsWith(nameof(WorkItemExpired), StringComparison.Ordinal)).Payload, JsonSerializerOptions.Web)!;
+                    expired.ExpiryWitness.ShouldBeNull();
+                    return true;
+                }
+                catch (HttpRequestException exception) when (exception.StatusCode == HttpStatusCode.ServiceUnavailable)
+                {
+                    return false;
+                }
             }, token).ConfigureAwait(false);
+            var parentStream = new AggregateIdentity(tenant, "work", rescheduled);
             await WaitAsync(async () =>
             {
-                using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/streams/read")
-                { Content = JsonContent.Create(new { tenant, domain = "work", aggregateId = rescheduled, fromSequence = 0L, pageSize = 100 }) };
-                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", WorksAppHostSmokeHarness.MintToken(tenant));
-                using HttpResponseMessage response = await client.SendAsync(request, token).ConfigureAwait(false);
-                if ((int)response.StatusCode == 503) return false;
-                response.EnsureSuccessStatusCode();
-                JsonElement stream = await response.Content.ReadFromJsonAsync<JsonElement>(token).ConfigureAwait(false);
-                var expired = JsonSerializer.Deserialize<WorkItemExpired>(stream.GetProperty("events").EnumerateArray()
-                    .Single(fact => fact.GetProperty("eventTypeName").GetString()!.EndsWith(nameof(WorkItemExpired), StringComparison.Ordinal))
-                    .GetProperty("payload").GetBytesFromBase64(), JsonSerializerOptions.Web)!;
-                expired.ExpiryWitness.ShouldBe(Schedule(currentDue, 2));
-                await EvidenceAsync("rescheduled-expiry-committed-current-witness", expired, token).ConfigureAwait(false);
-                return true;
+                try
+                {
+                    var (_, facts) = await WorksAppHostSmokeHarness.ReadStreamAsync(client, parentStream, token).ConfigureAwait(false);
+                    var expired = JsonSerializer.Deserialize<WorkItemExpired>(facts.Single(fact =>
+                        fact.EventTypeName.EndsWith(nameof(WorkItemExpired), StringComparison.Ordinal)).Payload, JsonSerializerOptions.Web)!;
+                    expired.ExpiryWitness.ShouldBe(Schedule(currentDue, 2));
+                    await EvidenceAsync("rescheduled-expiry-committed-current-witness", expired, token).ConfigureAwait(false);
+                    return true;
+                }
+                catch (HttpRequestException exception) when (exception.StatusCode == HttpStatusCode.ServiceUnavailable)
+                {
+                    return false;
+                }
             }, token).ConfigureAwait(false);
             var checkpoint = (await store.GetAsync<ProcessSourceState>("statestore", ProcessStateKeys.Source(new ProcessSource(tenant, "work", rescheduled)), token).ConfigureAwait(false)).Value!;
             checkpoint.Checkpoint.ShouldBe(3);

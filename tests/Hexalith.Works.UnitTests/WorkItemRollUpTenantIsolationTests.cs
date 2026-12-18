@@ -23,9 +23,19 @@ public sealed class WorkItemRollUpTenantIsolationTests
         Channel.Mcp,
         AuthorityLevel.Contribute);
 
+    private static readonly ChildRequest _request = new(Tenant, LocalChild, new("child"), new("child"));
+    private static readonly ChildAdmission _admission = new("request", _request, Hour, ChildAdmission.ComputeDigest("request", _request, Hour));
+    private static readonly ChildAuthorization _authorization = new(_admission, "reservation", 1);
+
     private static readonly IReadOnlyList<IEventPayload> _supportedPayloadFixtures =
     [
         Created(Tenant, LocalChild, 2m, sequence: 2),
+        new ChildRequested(LocalChild.Value, 2, Tenant, LocalChild, "request", _request),
+        new ChildAdmitted(LocalChild.Value, 2, Tenant, LocalChild, _admission),
+        new EdgeReserved(LocalChild.Value, 2, Tenant, LocalChild, _admission, 3),
+        new ChildCreateAuthorized(LocalChild.Value, 2, Tenant, LocalChild, _authorization),
+        new EdgeAttached(LocalChild.Value, 2, Tenant, LocalChild, _authorization, 1),
+        new EdgeRefused(LocalChild.Value, 2, Tenant, LocalChild, Parent, LocalChild, "request", _admission.Digest, "owner"),
         new ChildSpawned(LocalChild.Value, 2, Tenant, LocalChild, new WorkItemId("spawned-child"), new Obligation("spawned child"), new WorkItemEffort(1m, Hour)),
         new ProgressReported(LocalChild.Value, 2, Tenant, LocalChild, 1m, Hour),
         new ReEstimated(LocalChild.Value, 2, Tenant, LocalChild, 3m, Hour),

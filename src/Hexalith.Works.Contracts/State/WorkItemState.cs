@@ -30,6 +30,25 @@ public sealed class WorkItemState
 
     public WorkItemEffort? InitialEffort { get; private set; }
 
+    /// <summary>Gets the authorized child unit even while effort is unestimated.</summary>
+    public Unit? CapturedUnit { get; private set; }
+
+    /// <summary>Gets stable parent admissions retained across snapshot restoration.</summary>
+    public IReadOnlyList<ChildAdmission> Admissions { get; private set; } = [];
+
+    /// <summary>Folds verified parent evidence before any edge can be reserved.</summary>
+    public void Apply(ChildAdmitted e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        if (e.Admission?.IsValid() != true || e.TenantId != TenantId || e.WorkItemId != WorkItemId
+            || e.AggregateId != WorkItemId?.Value || e.Admission.Request.TenantId != TenantId
+            || e.Admission.Request.Parent != WorkItemId || Admissions.Any(a => a.RequestId == e.Admission.RequestId)
+            || e.Admission.ResolvedUnit != (e.Admission.Request.Unit ?? InitialEffort?.Unit ?? CapturedUnit))
+            throw new InvalidOperationException("Invalid child admission evidence.");
+        Admissions = [.. Admissions, e.Admission];
+        Sequence = e.Sequence;
+    }
+
     public decimal? Remaining => InitialEffort?.Remaining;
 
     public bool IsCompletedByRemaining => Remaining == 0;
@@ -124,6 +143,9 @@ public sealed class WorkItemState
     public void Apply(WorkItemCreated e)
     {
         ArgumentNullException.ThrowIfNull(e);
+        if (e.Authorization is { } proof && !proof.Matches(e))
+            throw new InvalidOperationException("Inconsistent authorized child creation.");
+        CapturedUnit = e.Authorization?.Admission.ResolvedUnit;
         TenantId = e.TenantId;
         WorkItemId = e.WorkItemId;
         Obligation = e.Obligation;
@@ -186,6 +208,9 @@ public sealed class WorkItemState
     public void Apply(ChildSpawned e)
     {
         ArgumentNullException.ThrowIfNull(e);
+        if (e.Authorization is { } proof && (!proof.Matches(e) || e.WorkItemId != WorkItemId
+            || e.TenantId != TenantId || !Admissions.Contains(proof.Admission)))
+            throw new InvalidOperationException("Inconsistent parent bookkeeping.");
         if (!_spawnedChildWorkItemIds.Contains(e.ChildWorkItemId))
         {
             _spawnedChildWorkItemIds.Add(e.ChildWorkItemId);
@@ -204,7 +229,7 @@ public sealed class WorkItemState
     public void Apply(ReEstimated e)
     {
         ArgumentNullException.ThrowIfNull(e);
-        if (e.Estimated >= 0)
+        if (e.Estimated >= 0 && (CapturedUnit is null || CapturedUnit == e.Unit))
         {
             if (InitialEffort is null)
             {

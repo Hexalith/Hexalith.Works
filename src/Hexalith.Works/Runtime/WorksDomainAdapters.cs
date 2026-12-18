@@ -84,6 +84,12 @@ internal static class WorksDomainAdapters
         _ = services.AddEventStoreDomainEventHandler<WorkItemCancelled, WorksRecoveryWakeupHandler<WorkItemCancelled>>();
         _ = services.AddEventStoreDomainEventHandler<WorkItemExpired, WorksRecoveryWakeupHandler<WorkItemExpired>>();
         _ = services.AddEventStoreDomainEventHandler<WorkItemRejected, WorksRecoveryWakeupHandler<WorkItemRejected>>();
+        _ = services.AddEventStoreDomainEventHandler<ChildRequested, WorksRecoveryWakeupHandler<ChildRequested>>();
+        _ = services.AddEventStoreDomainEventHandler<ChildAdmitted, WorksRecoveryWakeupHandler<ChildAdmitted>>();
+        _ = services.AddEventStoreDomainEventHandler<EdgeReserved, WorksRecoveryWakeupHandler<EdgeReserved>>();
+        _ = services.AddEventStoreDomainEventHandler<ChildCreateAuthorized, WorksRecoveryWakeupHandler<ChildCreateAuthorized>>();
+        _ = services.AddEventStoreDomainEventHandler<EdgeAttached, WorksRecoveryWakeupHandler<EdgeAttached>>();
+        _ = services.AddEventStoreDomainEventHandler<EdgeRefused, WorksRecoveryWakeupHandler<EdgeRefused>>();
         _ = services.AddEventStoreDomainEventHandler<ChildSpawned, WorksRecoveryWakeupHandler<ChildSpawned>>();
         _ = services.AddEventStoreDomainEventHandler<ConversationLinked, WorksRecoveryWakeupHandler<ConversationLinked>>();
         _ = services.AddWorksReminderAndCascadeRecovery(configuration);

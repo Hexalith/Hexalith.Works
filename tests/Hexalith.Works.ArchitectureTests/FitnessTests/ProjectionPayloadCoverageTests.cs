@@ -18,18 +18,20 @@ public sealed class ProjectionPayloadCoverageTests
 
         contractPayloadTypes.ShouldNotBeEmpty("The Contracts-derived payload universe must not pass vacuously.");
 
+        Type[] coordination = [typeof(ChildRequested), typeof(ChildAdmitted), typeof(EdgeReserved),
+            typeof(ChildCreateAuthorized), typeof(EdgeAttached), typeof(EdgeRefused)];
         VerifyCatalog(
             "roll-up",
             contractPayloadTypes,
             [.. WorkItemRollUpPayloadDescriptor.Catalog.Select(
                 descriptor => (descriptor.PayloadType, descriptor.EffectDisposition))],
-            [typeof(WorkItemRescheduled)]);
+            [.. coordination, typeof(WorkItemRescheduled)]);
         VerifyCatalog(
             "what's-next",
             contractPayloadTypes,
             [.. WhatsNextPayloadDescriptor.Catalog.Select(
                 descriptor => (descriptor.PayloadType, descriptor.EffectDisposition))],
-            [typeof(ChildSpawned), typeof(ConversationLinked)]);
+            [.. coordination, typeof(ChildSpawned), typeof(ConversationLinked)]);
     }
 
     private static void VerifyCatalog(

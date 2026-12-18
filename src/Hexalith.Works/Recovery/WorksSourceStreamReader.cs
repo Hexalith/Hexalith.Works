@@ -24,8 +24,10 @@ internal sealed class WorksSourceStreamReader(
 
     /// <summary>Reads and validates every committed envelope under one SDK admission/deadline before returning any domain context.</summary>
     internal async Task<IReadOnlyList<WorksCommittedEvent>> ReadAsync(
-        string tenant, string aggregate, CancellationToken cancellationToken = default)
+        string tenant, string aggregate, CancellationToken cancellationToken = default, string domain = "work")
     {
+        if (domain is not ("work" or "work-tree") || (domain == "work-tree" && aggregate != "registry"))
+            throw new InvalidOperationException("Unsupported Works stream.");
         WorksReadModelKeys.ThrowIfReservedTenantId(tenant);
         using var deadline = new AuthoritativeStreamReadDeadline(_options.ContextReadTimeout, TimeProvider.System,
             cancellationToken, TimeProvider.System.GetTimestamp());
@@ -33,7 +35,7 @@ internal sealed class WorksSourceStreamReader(
         {
             // The SDK worker owns the complete acquisition/fold, including synchronous decoding.
             // Abandonment retains admission until the fold and its non-cooperative provider really terminate.
-            return await deadline.ReadWithAdmissionAsync(token => ReadCoreAsync(tenant, aggregate, token)).ConfigureAwait(false);
+            return await deadline.ReadWithAdmissionAsync(token => ReadCoreAsync(tenant, domain, aggregate, token)).ConfigureAwait(false);
         }
         catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested && deadline.IsExpired)
         {
@@ -55,17 +57,18 @@ internal sealed class WorksSourceStreamReader(
         }
     }
 
-    private async Task<IReadOnlyList<WorksCommittedEvent>> ReadCoreAsync(string tenant, string aggregate, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<WorksCommittedEvent>> ReadCoreAsync(string tenant, string domain, string aggregate, CancellationToken cancellationToken)
     {
         var events = new List<WorksCommittedEvent>();
         var expiryEvidence = new WorksExpiryEvidence();
+        var registry = new Contracts.State.WorkTreeState();
         long bytes = 0;
         long from = 0;
         long observedHead = 0;
         for (int pageNumber = 0; pageNumber < _options.EffectiveMaxStreamPagesPerAggregate; pageNumber++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var request = new StreamReadRequest(tenant, "work", aggregate, from, PageSize: 200);
+            var request = new StreamReadRequest(tenant, domain, aggregate, from, PageSize: 200);
             StreamReadPage page;
             try
             {
@@ -104,12 +107,14 @@ internal sealed class WorksSourceStreamReader(
 
                 IEventPayload payload = WorksRecoveryEventDecoder.Decode(envelope.EventTypeName, envelope.Payload);
                 cancellationToken.ThrowIfCancellationRequested();
-                if (!WorksEventIdentity.Matches(payload, tenant, aggregate))
+                if ((payload is Contracts.Events.IWorkTreeEvent) != (domain == "work-tree")
+                    || !WorksEventIdentity.Matches(payload, tenant, aggregate))
                 {
                     throw new InvalidOperationException("Works source payload identity differs from its stream.");
                 }
 
-                expiryEvidence.Apply(payload, tenant, aggregate);
+                if (payload is Contracts.Events.IWorkTreeEvent fact) registry.Replay(fact);
+                else expiryEvidence.Apply(payload, tenant, aggregate);
                 events.Add(new WorksCommittedEvent(envelope, payload));
                 from = envelope.SequenceNumber;
             }

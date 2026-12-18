@@ -218,8 +218,13 @@ public sealed class WorkItemSerializationRegistrationTests
         string[] frozen = reader.ReadToEnd().Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
         frozen.ShouldNotBeEmpty("The historical wire identity baseline must not be empty.");
 
+        using Stream additions = typeof(WorkItemSerializationRegistrationTests).Assembly
+            .GetManifestResourceStream("WorkTreeV1Discriminators").ShouldNotBeNull();
+        using var additionsReader = new StreamReader(additions);
+        string[] registry = additionsReader.ReadToEnd().Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+        registry.ShouldNotBeEmpty();
         registrations.Select(entry => $"{entry.DerivedType.FullName}|{entry.TypeDiscriminator}").Order(StringComparer.Ordinal)
-            .ShouldBe(frozen, ignoreOrder: false, customMessage: "Preserve frozen wire identities. Add a row only for a new durable type.");
+            .ShouldBe(frozen.Concat(registry).Order(StringComparer.Ordinal).ToArray(), ignoreOrder: false, customMessage: "Preserve frozen wire identities. Add a row only for a new durable type.");
     }
 
     /// <summary>Additive witnesses survive the actual polymorphic transport for all six changed durable records.</summary>

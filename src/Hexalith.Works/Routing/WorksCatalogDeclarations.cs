@@ -63,16 +63,18 @@ public static class WorksCatalogDeclarations
             route.Kind == "query" ? new JsonSerializerOptions(JsonSerializerDefaults.Web) : EventStorePayloadSerialization.Options);
     }).ToArray());
 
-    private static CommandIntentDeclaration Command(Type type)
+    private static CommandIntentDeclaration Command(Type type) => Command(type, "work");
+
+    internal static CommandIntentDeclaration Command(Type type, string domain)
     {
         string wire = type.Name;
         string id = string.Concat(wire.Select((character, index) => char.IsUpper(character) && index > 0
             ? "-" + char.ToLowerInvariant(character) : char.ToLowerInvariant(character).ToString()));
-        return new(new("work-command-" + id, "command", "work", wire, null, "v1", 1, "workload",
+        return new(new(domain + "-command-" + id, "command", domain, wire, null, "v1", 1, "workload",
             EventStoreOperationIdentifiers.DomainServiceProcess, null, [],
             new(type.FullName!, "clr-short-name-v1", [wire], "domain-service", null, [])),
-            "hexalith:work:" + id + ":intent-v1", "work:" + id, "work:" + id + ":local-policy-v1",
-            new("hexalith:work:" + id + ":descriptor-v1", 1, [new("target", "string"), new("payload-sha256", "string")]),
+            "hexalith:" + domain + ":" + id + ":intent-v1", domain + ":" + id, domain + ":" + id + ":local-policy-v1",
+            new("hexalith:" + domain + ":" + id + ":descriptor-v1", 1, [new("target", "string"), new("payload-sha256", "string")]),
             IdempotencyReplayRetentionTier.Mutation, false);
     }
 

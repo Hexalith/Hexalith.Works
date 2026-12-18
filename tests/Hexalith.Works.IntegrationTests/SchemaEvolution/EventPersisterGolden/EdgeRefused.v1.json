@@ -1,0 +1,1 @@
+{"AggregateId":"registry","Sequence":5,"TenantId":{"Value":"tenant-alpha"},"WorkItemId":{"Value":"registry"},"Parent":{"Value":"work-001"},"Child":{"Value":"child-001"},"RequestId":"request-2","RequestDigest":"WK9KXJVVV3YRJ2KTX9N73QGYNQG3QDPPZ3FNE6BHD9VKRDD31YTG","Reason":"conflict"}

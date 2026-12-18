@@ -41,6 +41,10 @@ public sealed partial record CreateWorkItem(
     int MaxDepth = 32,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] WorkItemExpirySchedule? Expiry = null)
 {
+    /// <summary>Gets the complete Registry proof. Historical records and root creation omit it.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ChildAuthorization? Authorization { get; init; }
+
     /// <summary>Preserves the original compiled constructor contract; expiry is additive.</summary>
     public CreateWorkItem(
         TenantId TenantId,

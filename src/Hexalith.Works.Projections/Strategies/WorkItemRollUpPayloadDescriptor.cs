@@ -98,6 +98,12 @@ internal sealed class WorkItemRollUpPayloadDescriptor
         ForFold<WorkItemResumed>(
             static payload => (payload.TenantId, payload.WorkItemId),
             static (_, node, _) => SetStatusWhenActive(node, WorkItemStatus.InProgress)),
+        ForIntentionalNoOp<ChildRequested>(static payload => (payload.TenantId, payload.WorkItemId)),
+        ForIntentionalNoOp<ChildAdmitted>(static payload => (payload.TenantId, payload.WorkItemId)),
+        ForIntentionalNoOp<EdgeReserved>(static payload => (payload.TenantId, payload.WorkItemId)),
+        ForIntentionalNoOp<ChildCreateAuthorized>(static payload => (payload.TenantId, payload.WorkItemId)),
+        ForIntentionalNoOp<EdgeAttached>(static payload => (payload.TenantId, payload.WorkItemId)),
+        ForIntentionalNoOp<EdgeRefused>(static payload => (payload.TenantId, payload.WorkItemId)),
         ForIntentionalNoOp<WorkItemRescheduled>(static payload => (payload.TenantId, payload.WorkItemId)),
         ForFold<ConversationLinked>(
             static payload => payload.ConversationCorrelationId is null

@@ -117,7 +117,8 @@ public sealed class SchemaEvolutionGoldenCorpusTests
             _ = AssertBoundedObligationProperties(document.RootElement, $"CommandGolden/{Path.GetFileName(commandGolden)}");
         }
 
-        string[] obligationFixtures = ["WorkItemCreated.v1.json", "ChildSpawned.v1.json"];
+        string[] obligationFixtures = ["WorkItemCreated.v1.json", "ChildSpawned.v1.json",
+            "ChildRequested.v1.json", "ChildAdmitted.v1.json", "EdgeReserved.v1.json", "ChildCreateAuthorized.v1.json", "EdgeAttached.v1.json"];
         checkedReaderFixtures.ShouldBe(obligationFixtures, ignoreOrder: true);
         checkedWriterFixtures.ShouldBe(obligationFixtures, ignoreOrder: true);
     }
@@ -542,6 +543,8 @@ public sealed class SchemaEvolutionGoldenCorpusTests
     private static bool AssertBoundedObligationProperties(JsonElement payload, string fixture)
     {
         bool hasObligation = false;
+        foreach (JsonProperty nested in payload.EnumerateObject().Where(field => field.Value.ValueKind == JsonValueKind.Object))
+            hasObligation |= AssertBoundedObligationProperties(nested.Value, fixture);
         foreach (JsonProperty property in payload.EnumerateObject()
             .Where(property => property.Name.Contains("Obligation", StringComparison.OrdinalIgnoreCase)))
         {

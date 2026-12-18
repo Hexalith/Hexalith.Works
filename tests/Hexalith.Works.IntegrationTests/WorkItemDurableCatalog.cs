@@ -19,6 +19,10 @@ internal static class WorkItemDurableCatalog
     /// <summary>Discovers commands by wire declaration or polymorphic inheritance.</summary>
     internal static IReadOnlyList<Type> Commands => _inventory.Commands;
 
+    /// <summary>Commands routed through the distinct Registry protocol, including parent admission.</summary>
+    internal static IReadOnlyList<Type> TreeCommands { get; } = [typeof(RequestChild), typeof(AdmitChild),
+        typeof(ReserveWorkTreeEdge), typeof(AuthorizeChildCreation), typeof(AttachWorkTreeEdge)];
+
     /// <summary>Discovers success events independently of their polymorphic registration.</summary>
     internal static IReadOnlyList<Type> SuccessEvents => _inventory.SuccessEvents;
 
@@ -32,7 +36,9 @@ internal static class WorkItemDurableCatalog
     internal static IReadOnlyList<Type> All => _inventory.All;
 
     /// <summary>The command subset with an explicit byte-exact compatibility requirement.</summary>
-    internal static IReadOnlyList<Type> ExactCommands { get; } = [typeof(LinkConversation)];
+    internal static IReadOnlyList<Type> ExactCommands { get; } = [
+        typeof(LinkConversation), typeof(RequestChild), typeof(AdmitChild), typeof(ReserveWorkTreeEdge),
+        typeof(AuthorizeChildCreation), typeof(AttachWorkTreeEdge), typeof(CreateWorkItem), typeof(SpawnChild)];
 
     /// <summary>Combines the assembly's independently discovered durable categories.</summary>
     internal static (IReadOnlyList<Type> Commands, IReadOnlyList<Type> SuccessEvents, IReadOnlyList<Type> Rejections, IReadOnlyList<Type> All)

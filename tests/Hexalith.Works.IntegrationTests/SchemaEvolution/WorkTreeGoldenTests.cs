@@ -1,0 +1,226 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+using Hexalith.EventStore.Client.Gateway;
+using Hexalith.EventStore.Client.Processes;
+using Hexalith.EventStore.Contracts.Processes;
+using Hexalith.EventStore.Contracts.Streams;
+using Hexalith.EventStore.Contracts.Effects;
+using Hexalith.EventStore.Contracts.Projections;
+using Hexalith.EventStore.Contracts.Serialization;
+using Hexalith.Works.Contracts.Commands;
+using Hexalith.Works.Contracts.Events;
+using Hexalith.Works.Contracts.State;
+using Hexalith.Works.Contracts.ValueObjects;
+using Hexalith.Works.Recovery;
+using Hexalith.Works.Runtime;
+using Hexalith.Works.Server.Aggregates;
+
+using Microsoft.Extensions.Options;
+
+using NSubstitute;
+using Shouldly;
+
+namespace Hexalith.Works.IntegrationTests.SchemaEvolution;
+
+/// <summary>Exact child-creation evidence and current-state adapter qualification.</summary>
+public sealed class WorkTreeGoldenTests
+{
+    private static readonly RegistryChildCreationEvidenceAdapter _adapter = new();
+
+    [Fact]
+    public void RegistryReaderAcceptsAdditiveMetadataButRejectsUnknownState()
+    {
+        ProjectionEventDto dto = History()[0];
+        var root = JsonNode.Parse(dto.Payload)!.AsObject();
+        root["FutureMetadata"] = 42;
+        var original = WorksRecoveryEventDecoder.Decode(dto.EventTypeName, dto.Payload);
+        WorksRecoveryEventDecoder.Decode(dto.EventTypeName, JsonSerializer.SerializeToUtf8Bytes(root)).ShouldBe(original);
+        Should.Throw<InvalidOperationException>(() => WorksRecoveryEventDecoder.Decode("FutureRegistryTransition", dto.Payload));
+
+        foreach (int priority in new[] { 0, 999 })
+        {
+            root["Request"]!["Schedule"]!["Priority"] = priority;
+            byte[] altered = JsonSerializer.SerializeToUtf8Bytes(root);
+            Should.Throw<InvalidOperationException>(() => WorksRecoveryEventDecoder.Decode(dto.EventTypeName, altered));
+            Should.Throw<InvalidOperationException>(() => _adapter.FoldCreating([dto with { Payload = altered }], "child-001"));
+        }
+    }
+
+    [Fact]
+    public void OrdinaryDispatchCannotAcceptAnEmbeddedProofAndPrivilegedDispatchRequiresOne()
+    {
+        var create = Read<CreateWorkItem>();
+        var spawn = Read<SpawnChild>();
+        var parent = new WorkItemState();
+        Should.Throw<UnauthorizedAccessException>(() => WorkItemAggregate.Handle(create, null));
+        Should.Throw<UnauthorizedAccessException>(() => WorkItemAggregate.Handle(spawn, parent));
+        Should.Throw<InvalidOperationException>(() => WorkItemAggregate.CreateAuthorized(create with { Authorization = null }, null));
+        Should.Throw<InvalidOperationException>(() => WorkItemAggregate.Bookkeep(spawn with { Authorization = null }, parent));
+        parent.Sequence.ShouldBe(0);
+    }
+
+    [Fact]
+    public void FencedBytesRoundTripAndMatchTheOriginalRequest()
+    {
+        ChildAuthorization proof = WorkItemV1Catalog.Authorization;
+        proof.Admission.Digest.ShouldBe("WK9KXJVVV3YRJ2KTX9N73QGYNQG3QDPPZ3FNE6BHD9VKRDD31YTG");
+        proof.Matches(Read<CreateWorkItem>()).ShouldBeTrue();
+        proof.Matches(Read<WorkItemCreated>()).ShouldBeTrue();
+        proof.Matches(Read<ChildSpawned>()).ShouldBeTrue();
+        Read<SpawnChild>().Authorization.ShouldBe(proof);
+
+        var child = new WorkItemState();
+        child.Apply(Read<WorkItemCreated>());
+        child.InitialEffort.ShouldBeNull();
+        child.CapturedUnit.ShouldBe(new Unit("point"));
+        WorkItemAggregate.Handle(new ReEstimate(child.TenantId!, child.WorkItemId!, 5, new Unit("hour")), child)
+            .IsRejection.ShouldBeTrue();
+        WorkItemAggregate.Handle(new ReEstimate(child.TenantId!, child.WorkItemId!, 5, new Unit("point")), child)
+            .IsSuccess.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void OnlyCurrentCreatingEvidenceMatchesTheSixFieldCommand()
+    {
+        ProjectionEventDto[] facts = History();
+        RegistryChildCreation expected = new("tenant-alpha", "work-001", "child-001", "reservation-1", 1,
+            WorkItemV1Catalog.Admission.Digest);
+        _adapter.ReadCommand(Bytes<CreateWorkItem>()).ShouldBe(expected);
+        _adapter.ReadAuthorization(facts[2]).ShouldBe(expected);
+        _adapter.FoldCreating(facts[..2], expected.Child).ShouldBeNull();
+        _adapter.FoldCreating(facts[..3], expected.Child).ShouldBe((expected, 3L));
+        _adapter.FoldCreating(facts, expected.Child).ShouldBeNull();
+        _adapter.FoldCreating(facts, "different-child").ShouldBeNull();
+        Should.Throw<InvalidOperationException>(() => _adapter.FoldCreating([facts[0], facts[2]], expected.Child));
+        Should.Throw<InvalidOperationException>(() => _adapter.FoldCreating(
+            [.. facts[..3], facts[3] with { EventTypeName = "EdgeReleased" }], expected.Child));
+        Should.Throw<InvalidOperationException>(() => _adapter.FoldCreating(
+            [.. facts[..3], facts[3] with { EventTypeName = "foreign.EdgeAttached" }], expected.Child));
+    }
+
+    [Theory]
+    [InlineData("ReservationId")]
+    [InlineData("FencingToken")]
+    [InlineData("Admission")]
+    [InlineData("Digest")]
+    [InlineData("ResolvedUnit")]
+    [InlineData("SuspendParentUntilChildCompletes")]
+    public void MissingEvidenceIsNeverAuthorization(string field)
+    {
+        ProjectionEventDto dto = History()[2];
+        byte[] Remove(byte[] payload)
+        {
+            JsonNode root = JsonNode.Parse(payload)!;
+            JsonNode proof = root["Authorization"]!;
+            JsonNode container = field switch
+            {
+                "Digest" or "ResolvedUnit" => proof["Admission"]!,
+                "SuspendParentUntilChildCompletes" => proof["Admission"]!["Request"]!,
+                _ => proof,
+            };
+            container.AsObject().Remove(field).ShouldBeTrue();
+            return JsonSerializer.SerializeToUtf8Bytes(root);
+        }
+        _adapter.ReadCommand(Remove(Bytes<CreateWorkItem>())).ShouldBeNull();
+        _adapter.ReadAuthorization(dto with { Payload = Remove(dto.Payload) }).ShouldBeNull();
+        Should.Throw<InvalidOperationException>(() => WorksRecoveryEventDecoder.Decode(dto.EventTypeName, Remove(dto.Payload)));
+    }
+
+    [Fact]
+    public void TamperingCannotEnterEitherTheFoldOrTheDeliveryReader()
+    {
+        ChildAdmission admission = WorkItemV1Catalog.Admission;
+        var reserved = JsonSerializer.Deserialize<EdgeReserved>(History()[1].Payload)!;
+        ChildRequest altered = admission.Request with { Obligation = new Obligation("altered") };
+        foreach (ChildAdmission evidence in new[] { admission with { Request = altered }, admission with { Digest = "changed" },
+            admission with { ResolvedUnit = new Unit("hour") }, admission with { RequestId = "other" } })
+        {
+            var fact = reserved with { Admission = evidence };
+            byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(fact);
+            Should.Throw<InvalidOperationException>(() => WorksRecoveryEventDecoder.Decode(nameof(EdgeReserved), bytes));
+            var state = new WorkTreeState();
+            state.Apply(JsonSerializer.Deserialize<ChildRequested>(History()[0].Payload)!);
+            Should.Throw<InvalidOperationException>(() => state.Apply(fact));
+            state.Reservations.ShouldBeEmpty();
+        }
+    }
+
+    [Theory]
+    [InlineData("registry", 1, "work-001", nameof(AdmitChild), "wrk-THCZ5XFV7ZYVYRYNN84WAZNZV44SG51T98PWB8E0GZNWCYMM7QTG")]
+    [InlineData("work-001", 2, "registry", nameof(ReserveWorkTreeEdge), "wrk-7TMYTASN38A48NVK6AZVJ78ZFP623NVJZ9WGDK3KH647SC1T7PE0")]
+    [InlineData("registry", 2, "registry", nameof(AuthorizeChildCreation), "wrk-FVPJZ0G6GMCMG6C1CBEFV240J22JS650NJM9P3N5Q0099SQRRJYG")]
+    [InlineData("registry", 3, "child-001", nameof(CreateWorkItem), "wrk-TY1EE02Z4DYP1SN03VEPTFERC02GFBKF2CPKYE57TCG48P4XJDC0")]
+    [InlineData("child-001", 1, "registry", nameof(AttachWorkTreeEdge), "wrk-TV8JSAN81QPET1GR5WHRN641DPTSS709ZQH2GJ6V52AM2VPH5RNG")]
+    [InlineData("registry", 4, "work-001", nameof(SpawnChild), "wrk-N1S8J8678M5Z45EVBKS8Y9XZDKCBAW93YCXRYTMA7CQPD5TQNCR0")]
+    public async Task VerifiedProcessesBindEveryLegToItsCommittedOccurrence(string source, int position, string target,
+        string command, string messageId)
+    {
+        const string tenant = "tenant-alpha";
+        string domain = source == "registry" ? "work-tree" : "work";
+        StreamReadPage page = source switch
+        {
+            "registry" => Story48Streams.Page(tenant, source, [.. History().Select(dto =>
+                WorksRecoveryEventDecoder.Decode(dto.EventTypeName, dto.Payload))]) with { Domain = domain },
+            "work-001" => Story48Streams.Page(tenant, source,
+                new WorkItemCreated(source, 1, WorkItemV1Catalog.Tenant, WorkItemV1Catalog.Item, new Obligation("parent"),
+                    new WorkItemEffort(3, new Unit("point"))),
+                new ChildAdmitted(source, 2, WorkItemV1Catalog.Tenant, WorkItemV1Catalog.Item, WorkItemV1Catalog.Admission)),
+            _ => Story48Streams.Page(tenant, source, Read<WorkItemCreated>()),
+        };
+        var gateway = Substitute.For<IEventStoreGatewayClient>();
+        gateway.ReadWorkloadStreamAsync(Arg.Is<StreamReadRequest>(r => r.Domain == domain && r.AggregateId == source
+            && r.Tenant == tenant && r.FromSequence == 0), Arg.Any<CancellationToken>()).Returns(page);
+        var translator = new WorksProcessTranslator(new WorksSourceStreamReader(gateway, Options.Create(new WorksRecoveryOptions())));
+        var process = new ProcessSource(tenant, domain, source);
+        StreamReadEvent envelope = page.Events[position - 1];
+        CancellationToken token = TestContext.Current.CancellationToken;
+        ProcessEffect effect = (await translator.TranslateAsync(process, envelope, token)).ShouldHaveSingleItem();
+        effect.TargetAggregate.ShouldBe(target);
+        effect.CommandType.ShouldBe(command);
+        effect.Ordinal.ShouldBe(0);
+        var identity = new EffectIdentity(tenant, domain, source, position, effect.Kind, effect.TargetDomain, target, effect.Ordinal);
+        EffectIdentityCodec.ComputeMessageId(identity).ShouldBe(messageId);
+        var intents = new WorksSdkProofIntentRegistry(registryProof: true);
+        string proofTarget = target == "registry" ? target : "work-sdk415-" + target;
+        var submitted = new Hexalith.EventStore.Server.Pipeline.Commands.SubmitCommand(messageId, "sdk415-tree-proof",
+            effect.TargetDomain, proofTarget, command, effect.CommandPayload, messageId, "works");
+        Should.Throw<InvalidOperationException>(() => new WorksSdkProofIntentRegistry().Resolve(submitted));
+        var descriptor = intents.Resolve(submitted);
+        descriptor.CanonicalIntent.ShouldBe(intents.Resolve(submitted with { CorrelationId = "retry" }).CanonicalIntent);
+        descriptor.CanonicalIntent.ShouldNotBeEmpty();
+        Should.Throw<InvalidOperationException>(() => intents.Resolve(submitted with { Domain = "foreign" }));
+        Should.Throw<InvalidOperationException>(() => intents.Resolve(submitted with { Tenant = "foreign" }));
+        if (command == nameof(AdmitChild))
+            Should.Throw<InvalidOperationException>(() => WorksEffectPurposes.ForCommand(identity, command));
+        else
+            WorksEffectPurposes.ForCommand(identity, command).ShouldStartWith("works.registry-");
+        var authority = Substitute.For<Hexalith.EventStore.Client.Reminders.IReminderDelegationTokenProvider>();
+        var submission = new TrustedEffectSubmission(identity, command, effect.CommandPayload, messageId, messageId);
+        await Should.ThrowAsync<InvalidOperationException>(() => new WorksProcessDelegationProvider(authority)
+            .CreateAsync(submission, envelope.MessageId!, token));
+        authority.ReceivedCalls().ShouldBeEmpty();
+        if (command == nameof(CreateWorkItem)) effect.CommandPayload.ShouldBe(Bytes<CreateWorkItem>());
+        if (command == nameof(SpawnChild)) effect.CommandPayload.ShouldBe(Bytes<SpawnChild>());
+        if (command == nameof(ReserveWorkTreeEdge))
+            JsonSerializer.Deserialize<ReserveWorkTreeEdge>(effect.CommandPayload)!.ParentAdmissionSequence.ShouldBe(position);
+        await Should.ThrowAsync<InvalidOperationException>(() => translator.TranslateAsync(process,
+            envelope with { MessageId = "not-committed" }, token).AsTask());
+    }
+
+    private static ProjectionEventDto[] History() => [.. new[] { nameof(ChildRequested), nameof(EdgeReserved),
+        nameof(ChildCreateAuthorized), nameof(EdgeAttached) }.Select((name, index) => new ProjectionEventDto(name,
+            File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "SchemaEvolution", "EventPersisterGolden", name + ".v1.json")),
+            "json", index + 1, DateTimeOffset.UnixEpoch, "correlation"))];
+
+    private static byte[] Bytes<T>() => File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "SchemaEvolution",
+        "WorkTreeGolden", typeof(T).Name + ".v1.json"));
+
+    private static T Read<T>() where T : class
+    {
+        byte[] bytes = Bytes<T>();
+        T value = JsonSerializer.Deserialize<T>(bytes, EventStorePayloadSerialization.Options).ShouldNotBeNull();
+        JsonSerializer.SerializeToUtf8Bytes(value).ShouldBe(bytes);
+        return value;
+    }
+}

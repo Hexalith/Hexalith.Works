@@ -655,6 +655,13 @@ public sealed class WorksSdkIteration4Tests
 
     private static IEventPayload[] StateChangingPayloads() =>
     [
+        new ChildRequested("registry", 0, WorkItemV1Catalog.Tenant, WorkItemV1Catalog.Registry, "request-1", WorkItemV1Catalog.Request),
+        new ChildAdmitted("work-001", 0, WorkItemV1Catalog.Tenant, WorkItemV1Catalog.Item, WorkItemV1Catalog.Admission),
+        new EdgeReserved("registry", 0, WorkItemV1Catalog.Tenant, WorkItemV1Catalog.Registry, WorkItemV1Catalog.Admission, 16),
+        new ChildCreateAuthorized("registry", 0, WorkItemV1Catalog.Tenant, WorkItemV1Catalog.Registry, WorkItemV1Catalog.Authorization),
+        new EdgeAttached("registry", 0, WorkItemV1Catalog.Tenant, WorkItemV1Catalog.Registry, WorkItemV1Catalog.Authorization, 1),
+        new EdgeRefused("registry", 0, WorkItemV1Catalog.Tenant, WorkItemV1Catalog.Registry, WorkItemV1Catalog.Item,
+            WorkItemV1Catalog.Child, "request-1", WorkItemV1Catalog.Admission.Digest, "conflict"),
         new WorkItemCreated("item", 0, s_tenant, s_item, new("proof")),
         new ChildSpawned("item", 0, s_tenant, s_item, new("child"), new("child")),
         new WorkItemRescheduled("item", 0, s_tenant, s_item, new()),

@@ -1,5 +1,9 @@
 # Work Item Lifecycle Transition Matrix
 
+A Registry-created child can carry a captured Unit before its first estimate. ReEstimate must match that Unit.
+This validation leaves the status transition table unchanged. An omitted estimate creates no effort or artificial zero.
+Parent admission records a unit choice without changing status. Only matching Attached evidence can install a child wait.
+
 > **Single source of truth.** This document enumerates every legal, illegal, and idempotent outcome
 > of the work-item lifecycle state machine across all 15 v1 commands and all 10 `WorkItemStatus`
 > values (including the pre-creation `Unknown` sentinel). It mirrors the pure executable policy in

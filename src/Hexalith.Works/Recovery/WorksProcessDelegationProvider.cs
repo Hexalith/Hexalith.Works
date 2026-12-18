@@ -13,6 +13,9 @@ internal sealed class WorksProcessDelegationProvider(IReminderDelegationTokenPro
     {
         ArgumentNullException.ThrowIfNull(submission);
         ArgumentException.ThrowIfNullOrWhiteSpace(causationId);
+        // This also fences persisted plans on restart. The published topology has no parent-admission grant.
+        if (submission.Identity.EffectKind == EffectKindCatalog.Registry)
+            throw new InvalidOperationException("Registry delegation is unavailable pending tenant qualification.");
         string purpose = WorksEffectPurposes.ForKind(submission.Identity.EffectKind);
         if (authority is null) throw new InvalidOperationException("Works delegated effect authority is not configured.");
         string? token = await authority.GetDelegationTokenAsync(new ReminderDelegationRequest(

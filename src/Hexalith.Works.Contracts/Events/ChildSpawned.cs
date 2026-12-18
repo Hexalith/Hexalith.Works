@@ -16,4 +16,9 @@ public sealed partial record ChildSpawned(
     WorkItemSchedule? Schedule = null,
     ExecutorBinding? ExecutorBinding = null,
     ConversationCorrelationId? ConversationCorrelationId = null,
-    bool SuspendParentUntilChildCompletes = false) : IEventPayload;
+    bool SuspendParentUntilChildCompletes = false) : IEventPayload
+{
+    /// <summary>Gets the complete Registry proof. Historical records and root creation omit it.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ChildAuthorization? Authorization { get; init; }
+}

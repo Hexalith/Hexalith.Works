@@ -15,8 +15,15 @@ public static class WorksCatalogAdapters
         Adapter<ReportProgress>(), Adapter<ReEstimate>(), Adapter<RescheduleWorkItem>(), Adapter<LinkConversation>(),
         Adapter<CancelWorkItem>(), Adapter<RejectWorkItem>(), Adapter<ExpireWorkItem>()]);
 
-    private static DeclaredIdempotencyIntentAdapter<T> Adapter<T>() => new(
-        WorksCatalogDeclarations.Commands.Single(command => command.Route.Execution!.HandlerType == typeof(T).FullName),
+    /// <summary>Offline only. The compiled adapter source continues to return just the live inventory.</summary>
+    internal static IReadOnlyList<IDeclaredIdempotencyIntentAdapter> RegistryIntents() =>
+        [Adapter<RequestChild>("work-tree"), Adapter<AdmitChild>("work"), Adapter<ReserveWorkTreeEdge>("work-tree"),
+            Adapter<AuthorizeChildCreation>("work-tree"), Adapter<AttachWorkTreeEdge>("work-tree"), Adapter<CreateWorkItem>(), Adapter<SpawnChild>()];
+
+    private static DeclaredIdempotencyIntentAdapter<T> Adapter<T>(string? offlineDomain = null) => new(
+        offlineDomain is null
+            ? WorksCatalogDeclarations.Commands.Single(command => command.Route.Execution!.HandlerType == typeof(T).FullName)
+            : WorksCatalogDeclarations.Command(typeof(T), offlineDomain),
         payload => new Dictionary<string, object?> { ["payload-sha256"] = CanonicalIntentPayload.Sha256(payload) },
         completePayloadFields: payload => new Dictionary<string, object?> { ["payload-sha256"] = CanonicalIntentPayload.Sha256CanonicalJson(payload) });
 }

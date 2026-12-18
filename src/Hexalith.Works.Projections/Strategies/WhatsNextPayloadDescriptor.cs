@@ -26,6 +26,12 @@ internal sealed class WhatsNextPayloadDescriptor
                 node.AwaitConditions.Clear();
                 node.Terminal = false;
             }),
+        ForIntentionalNoOp<ChildRequested>(static payload => (payload.TenantId, payload.WorkItemId)),
+        ForIntentionalNoOp<ChildAdmitted>(static payload => (payload.TenantId, payload.WorkItemId)),
+        ForIntentionalNoOp<EdgeReserved>(static payload => (payload.TenantId, payload.WorkItemId)),
+        ForIntentionalNoOp<ChildCreateAuthorized>(static payload => (payload.TenantId, payload.WorkItemId)),
+        ForIntentionalNoOp<EdgeAttached>(static payload => (payload.TenantId, payload.WorkItemId)),
+        ForIntentionalNoOp<EdgeRefused>(static payload => (payload.TenantId, payload.WorkItemId)),
         ForIntentionalNoOp<ChildSpawned>(static payload => (payload.TenantId, payload.WorkItemId)),
         ForFold<WorkItemAssigned>(
             static payload => (payload.TenantId, payload.WorkItemId),

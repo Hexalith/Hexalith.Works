@@ -1,0 +1,45 @@
+{
+  "aggregateId": "registry",
+  "sequence": 1,
+  "tenantId": {
+    "value": "tenant-alpha"
+  },
+  "workItemId": {
+    "value": "registry"
+  },
+  "requestId": "request-1",
+  "request": {
+    "tenantId": {
+      "value": "tenant-alpha"
+    },
+    "parent": {
+      "value": "work-001"
+    },
+    "child": {
+      "value": "child-001"
+    },
+    "obligation": {
+      "description": "  Plan child  ",
+      "reference": {
+        "value": "expectation-ref-001"
+      }
+    },
+    "estimated": null,
+    "unit": null,
+    "schedule": {
+      "priority": "High",
+      "dueDate": "2026-07-15"
+    },
+    "executorBinding": {
+      "partyId": {
+        "value": "party-123"
+      },
+      "channel": "Mcp",
+      "authorityLevel": "Coordinate"
+    },
+    "conversationCorrelationId": {
+      "value": "conversation-456"
+    },
+    "suspendParentUntilChildCompletes": true
+  }
+}

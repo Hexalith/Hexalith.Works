@@ -20,6 +20,8 @@ using CommunityToolkit.Aspire.Hosting.Dapr;
 
 using Hexalith.Builds.Tooling.Runtime;
 using Hexalith.EventStore.Contracts.Commands;
+using Hexalith.EventStore.Contracts.Identity;
+using Hexalith.EventStore.Contracts.Streams;
 using Hexalith.Works.Contracts.Commands;
 using Hexalith.Works.Contracts.Events;
 using Hexalith.Works.Contracts.ValueObjects;
@@ -42,6 +44,8 @@ namespace Hexalith.Works.IntegrationTests;
 internal static class WorksAppHostSmokeHarness
 {
     internal const string DevSigningKey = "DevOnlySigningKey-AtLeast32Chars!";
+
+    private const int MaxEvidencePages = 100;
 
     /// <summary>PKCS#8 RSA key the Platform proof hosting startup validates on the EventStore gateway.</summary>
     private static readonly AsyncLocal<string?> PlatformCommandSigningKey = new();
@@ -507,9 +511,14 @@ internal static class WorksAppHostSmokeHarness
         string? schedulerVolumeName = null,
         string? certificateDirectory = null,
         bool useRetainedHost = false,
-        string? developmentCatalogProfilePath = null)
+        string? developmentCatalogProfilePath = null,
+        string? registryTenant = null)
     {
         ArgumentNullException.ThrowIfNull(body);
+        if (registryTenant is not null && (useRetainedHost || !WorksAppHostSelection.IsPlatform
+            || !registryTenant.StartsWith("sdk415-tree-", StringComparison.Ordinal)
+            || registryTenant.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-')))
+            throw new InvalidOperationException("The Registry proof requires an isolated Platform tenant.");
         RequireOwnedPlatformFixture(WorksAppHostSelection.IsPlatform, configure is not null, schedulerVolumeName, certificateDirectory);
         if (WorksAppHostSelection.IsPlatform && !useRetainedHost && string.IsNullOrWhiteSpace(developmentCatalogProfilePath))
             throw new InvalidOperationException("The canonical Platform proof requires its owned catalog profile before composition.");
@@ -533,6 +542,8 @@ internal static class WorksAppHostSmokeHarness
             .CreateAsync(useRetainedHost ? WorksAppHostSelection.RetainedEntryPoint() : WorksAppHostSelection.EntryPoint(),
                 [
                     "--EnableKeycloak=false",
+                    .. (registryTenant is null ? Array.Empty<string>()
+                        : new[] { $"--Platform:Works:WorkTree:Tenants:{registryTenant}:TopologyQuota=1" }),
                     "--environment=Development",
                     $"--Platform:Works:Enabled={(WorksAppHostSelection.IsPlatform && !useRetainedHost).ToString().ToLowerInvariant()}",
                     .. (certificateDirectory is null ? Array.Empty<string>() : new[] { $"--Dapr:Mtls:CertificateDirectory={certificateDirectory}" }),
@@ -928,17 +939,11 @@ internal static class WorksAppHostSmokeHarness
         TCommand command,
         CancellationToken cancellationToken)
     {
-        string acceptedMessageId = await SubmitCommandAsync(
-            client,
-            tenantId,
-            workItemId,
-            messageId: Guid.NewGuid().ToString(),
-            commandType: commandType,
-            payload: JsonSerializer.SerializeToElement(command),
-            correlationId: null,
-            cancellationToken).ConfigureAwait(false);
-
-        string status = await PollToTerminalAsync(client, tenantId, acceptedMessageId, cancellationToken).ConfigureAwait(false);
+        var target = new AggregateIdentity(tenantId, "work", workItemId);
+        var request = new SubmitCommandRequest(Guid.NewGuid().ToString(), target.TenantId, target.Domain,
+            target.AggregateId, commandType, JsonSerializer.SerializeToElement(command));
+        string acceptedMessageId = await SubmitCommandAsync(client, request, cancellationToken).ConfigureAwait(false);
+        string status = await PollToTerminalAsync(client, target, acceptedMessageId, cancellationToken).ConfigureAwait(false);
         status.ShouldBe("Completed", $"{commandType} must persist and publish to a Completed terminal status while parking the item.");
     }
 
@@ -981,48 +986,73 @@ internal static class WorksAppHostSmokeHarness
         string workItemId,
         CancellationToken cancellationToken)
     {
-        var body = new
-        {
-            tenant = tenantId,
-            domain = "work",
-            aggregateId = workItemId,
-            fromSequence = 0L,
-            pageSize = 100,
-        };
-
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/streams/read")
-        {
-            Content = JsonContent.Create(body),
-        };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", MintToken(tenantId));
-
-        using HttpResponseMessage response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        response.StatusCode.ShouldBe(HttpStatusCode.OK, "Per-aggregate stream read must return 200 OK for the parked work item.");
-
-        JsonElement page = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken).ConfigureAwait(false);
-
-        int resumed = 0;
-        foreach (JsonElement streamEvent in page.GetProperty("events").EnumerateArray())
-        {
-            string? typeName = streamEvent.GetProperty("eventTypeName").GetString();
-            if (typeName is not null && SimpleTypeName(typeName) == nameof(WorkItemResumed))
-            {
-                resumed++;
-            }
-        }
-
-        return resumed;
+        var target = new AggregateIdentity(tenantId, "work", workItemId);
+        var (_, events) = await ReadStreamAsync(client, target, cancellationToken).ConfigureAwait(false);
+        return events.Count(streamEvent => SimpleTypeName(streamEvent.EventTypeName) == nameof(WorkItemResumed));
     }
 
-    /// <summary>Mints a development bearer token scoped to one tenant.</summary>
-    public static string MintToken(string tenantId)
+    /// <summary>Reads a complete ordered stream and its observed head without treating partial pages as durable evidence.</summary>
+    internal static async Task<(long Head, IReadOnlyList<StreamReadEvent> Events)> ReadStreamAsync(
+        HttpClient client,
+        AggregateIdentity target,
+        CancellationToken cancellationToken,
+        int pageSize = 100)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pageSize);
+        var events = new List<StreamReadEvent>();
+        string token = MintToken(target.TenantId, target.Domain);
+        long cursor = 0;
+        long observedHead = 0;
+        for (int pageIndex = 0; pageIndex < MaxEvidencePages; pageIndex++)
+        {
+            var read = new StreamReadRequest(target.TenantId, target.Domain, target.AggregateId, cursor, PageSize: pageSize);
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/streams/read")
+            {
+                Content = JsonContent.Create(read),
+            };
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            using HttpResponseMessage response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+            StreamReadPage page = await response.Content.ReadFromJsonAsync<StreamReadPage>(cancellationToken).ConfigureAwait(false)
+                ?? throw new InvalidOperationException("[stream] Evidence response did not contain a page.");
+
+            long next = StreamReadPageValidator.ValidateAndGetNextSequence(read, page);
+            if (page.Metadata.LatestSequence < observedHead)
+                throw new InvalidOperationException("[stream] Evidence regressed below an already observed head.");
+            observedHead = page.Metadata.LatestSequence;
+            foreach (StreamReadEvent streamEvent in page.Events)
+            {
+                if (streamEvent.SequenceNumber != checked(cursor + 1))
+                    throw new InvalidOperationException("[stream] Evidence has a gap in its envelope sequences.");
+                events.Add(streamEvent);
+                cursor = streamEvent.SequenceNumber;
+            }
+
+            if (!page.Metadata.IsTruncated)
+            {
+                if (next != observedHead)
+                    throw new InvalidOperationException("[stream] Evidence did not reach the advertised head.");
+                return (observedHead, events.AsReadOnly());
+            }
+
+            // The SDK validates next against LastSequenceReturned, which is already exclusive.
+            cursor = next;
+        }
+
+        throw new InvalidOperationException("[stream] Evidence exceeded the proof harness page limit.");
+    }
+
+    /// <summary>Mints a development bearer token scoped to one tenant and domain.</summary>
+    public static string MintToken(string tenantId, string domain = "work")
     {
         ClaimsIdentity subject = new(
         [
             new Claim("sub", "works-reminder-recovery-user"),
             new Claim("eventstore:surface", "ui"),
             new Claim("tenants", JsonSerializer.Serialize(new[] { tenantId })),
-            new Claim("domains", JsonSerializer.Serialize(new[] { "work" })),
+            new Claim("domains", JsonSerializer.Serialize(new[] { domain })),
             new Claim("permissions", JsonSerializer.Serialize(new[] { "command:submit", "command:query", "command:replay" })),
         ]);
         if (WorksAppHostSelection.IsPlatform && PlatformCommandSigningKey.Value is { Length: > 0 } pkcs8)
@@ -1059,62 +1089,76 @@ internal static class WorksAppHostSmokeHarness
         });
     }
 
-    private static async Task<string> SubmitCommandAsync(
-        HttpClient client,
-        string tenantId,
-        string workItemId,
-        string messageId,
-        string commandType,
-        JsonElement payload,
-        string? correlationId,
-        CancellationToken cancellationToken)
+    /// <summary>Requires an authenticated refusal, never a transport error or an unknown command.</summary>
+    internal static async Task RequireDeniedAsync<T>(HttpClient client, AggregateIdentity target, T command, CancellationToken token)
     {
-        var body = new SubmitCommandRequest(
-            MessageId: messageId,
-            Tenant: tenantId,
-            Domain: "work",
-            AggregateId: workItemId,
-            CommandType: commandType,
-            Payload: payload,
-            CorrelationId: correlationId);
-
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/commands")
-        {
-            Content = JsonContent.Create(body),
-        };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", MintToken(tenantId));
-
-        using HttpResponseMessage response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        string responseBody = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-        string diagnosticBody = responseBody.Length <= 2_000 ? responseBody : responseBody[..2_000] + "…";
-        response.StatusCode.ShouldBe(
-            HttpStatusCode.Accepted,
-            $"[submission] {commandType} must return 202 Accepted. Body={diagnosticBody}");
-
-        JsonElement result = JsonSerializer.Deserialize<JsonElement>(responseBody);
-        return result.GetProperty("messageId").GetString()
-            ?? throw new InvalidOperationException("[submission] Accepted command did not return a message ID.");
+        var submission = new SubmitCommandRequest(Guid.NewGuid().ToString(), target.TenantId, target.Domain,
+            target.AggregateId, typeof(T).Name, JsonSerializer.SerializeToElement(command));
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/commands") { Content = JsonContent.Create(submission) };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", MintToken(target.TenantId, target.Domain));
+        using var response = await client.SendAsync(request, token).ConfigureAwait(false);
+        if (response.StatusCode == HttpStatusCode.Forbidden) return;
+        if (response.StatusCode != HttpStatusCode.Accepted)
+            throw new InvalidOperationException($"Unexpected command response {(int)response.StatusCode} during denial proof.");
+        var accepted = await response.Content.ReadFromJsonAsync<SubmitCommandResponse>(cancellationToken: token).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(accepted?.MessageId)
+            || await PollToTerminalAsync(client, target, accepted.MessageId, token).ConfigureAwait(false) != "Rejected")
+            throw new InvalidOperationException("The accepted command did not produce an authenticated refusal.");
     }
 
-    private static async Task<string> PollToTerminalAsync(
+    /// <summary>Submits the exact caller-supplied request so retries can reuse its message, correlation and idempotency identities.</summary>
+    internal static async Task<string> SubmitCommandAsync(
         HttpClient client,
-        string tenantId,
+        SubmitCommandRequest command,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        ArgumentNullException.ThrowIfNull(command);
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/commands")
+        {
+            Content = JsonContent.Create(command),
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", MintToken(command.Tenant, command.Domain));
+
+        using HttpResponseMessage response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        response.StatusCode.ShouldBe(HttpStatusCode.Accepted, $"[submission] {command.CommandType} must return 202 Accepted.");
+        SubmitCommandResponse? result = await response.Content.ReadFromJsonAsync<SubmitCommandResponse>(cancellationToken).ConfigureAwait(false);
+        return !string.IsNullOrWhiteSpace(result?.MessageId) ? result.MessageId
+            : throw new InvalidOperationException("[submission] Accepted command did not return a message ID.");
+    }
+
+    /// <summary>Polls advisory command status using the accepted message ID. Read the streams separately to prove durable outcomes.</summary>
+    internal static async Task<string> PollToTerminalAsync(
+        HttpClient client,
+        AggregateIdentity target,
         string messageId,
         CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(client);
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentException.ThrowIfNullOrWhiteSpace(messageId);
         string status = "unknown";
         DateTime deadline = DateTime.UtcNow.AddSeconds(60);
 
         while (DateTime.UtcNow < deadline)
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/commands/status/{Uri.EscapeDataString(messageId)}");
-            request.Headers.Add("X-Hexalith-Tenant", tenantId);
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", MintToken(tenantId));
+            request.Headers.Add("X-Hexalith-Tenant", target.TenantId);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", MintToken(target.TenantId, target.Domain));
 
             using HttpResponseMessage response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
             if (response.StatusCode == HttpStatusCode.OK)
             {
                 JsonElement body = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken).ConfigureAwait(false);
+                // Older status records may omit scope fields. Any supplied scope must match exactly.
+                if (StatusFieldDiffers(body, "tenantId", target.TenantId)
+                    || StatusFieldDiffers(body, "domain", target.Domain)
+                    || StatusFieldDiffers(body, "aggregateId", target.AggregateId)
+                    || StatusFieldDiffers(body, "messageId", messageId))
+                {
+                    throw new InvalidOperationException("[status] Command status scope differs from the accepted command.");
+                }
+
                 status = body.GetProperty("status").GetString() ?? "unknown";
                 if (status is "Completed" or "Rejected" or "PublishFailed" or "TimedOut")
                 {
@@ -1127,6 +1171,10 @@ internal static class WorksAppHostSmokeHarness
 
         return status;
     }
+
+    private static bool StatusFieldDiffers(JsonElement status, string name, string expected)
+        => status.TryGetProperty(name, out JsonElement actual) && actual.ValueKind != JsonValueKind.Null
+            && !string.Equals(actual.GetString(), expected, StringComparison.Ordinal);
 
     /// <summary>Extracts the innermost phase tag a live helper attached, or reports that none was carried.</summary>
     private static string DescribePhase(Exception exception)

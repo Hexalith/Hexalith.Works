@@ -75,7 +75,8 @@ public sealed class WorksSdkProofHostingStartup : IHostingStartup
         services.AddSingleton<IWorkloadAssertionIssuer>(provider => new WorksSdkProofWorkloadAssertionIssuer(
             provider.GetRequiredService<RsaSecurityKey>(),
             provider.GetService<IOptions<WorkloadAssertionIssuerOptions>>()?.Value.Workload));
-        services.AddSingleton<WorksSdkProofIntentRegistry>();
+        bool registryProof = context.Configuration["WORKS_SDK_REGISTRY_PROOF"] == "1";
+        services.AddSingleton(new WorksSdkProofIntentRegistry(registryProof && role == "works"));
         if (role is "operations")
             return;
         if (role == "works")
@@ -137,9 +138,20 @@ public sealed class WorksSdkProofHostingStartup : IHostingStartup
             if (context.Configuration[WorksProofCallerProtocol.DirectoryKey] is not null)
                 services.AddHostedService<WorksProofCallerService>();
             ConfigureMetadata(services);
+            services.AddSingleton<ITrustedEffectAuditSink, WorksSdkProofAuditSink>();
+            if (registryProof)
+            {
+                // Keep Platform's configured authority and the server's declared command catalog.
+                // The adapter runs in EventStore, where the receipt-miss fence reads the actual Registry.
+                services.AddEventStoreTrustedEffectRetention();
+                services.TryAddSingleton<ITrustedEffectSourceFloorProvider, ActorTrustedEffectSourceFloorProvider>();
+                services.TryAddSingleton<ITrustedEffectJointRetentionPolicy, ActorTrustedEffectJointRetentionPolicy>();
+                services.TryAddSingleton<Hexalith.EventStore.Contracts.Effects.IRegistryChildCreationEvidenceAdapter,
+                    Hexalith.Works.Server.Aggregates.RegistryChildCreationEvidenceAdapter>();
+                return;
+            }
             services.AddSingleton<IIdempotencyIntentAdapterRegistry>(provider => provider.GetRequiredService<WorksSdkProofIntentRegistry>());
             services.AddSingleton<ITrustedEffectRetentionGate, WorksSdkProofRetentionGate>();
-            services.AddSingleton<ITrustedEffectAuditSink, WorksSdkProofAuditSink>();
             services.Configure<TrustedEffectAuthorityOptions>(options => options.Rules = [
                 new("works", "works.date-resume", "work", "ResumeWorkItem"),
                 new("works", "works.expiry", "work", "ExpireWorkItem"),

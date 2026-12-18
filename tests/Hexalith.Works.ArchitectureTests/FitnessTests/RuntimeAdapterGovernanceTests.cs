@@ -1069,6 +1069,27 @@ public sealed class RuntimeAdapterGovernanceTests
         throw new InvalidOperationException($"Unmapped note-bearing command '{commandType.FullName}'.");
     }
 
+    /// <summary>Protects nested child requests and authorization evidence at every command boundary.</summary>
+    [Fact]
+    public void RegistryCommandObligationPathsArePinnedAndBounded()
+    {
+        Type[] containers = [typeof(ChildRequest), typeof(ChildAdmission), typeof(ChildAuthorization)];
+        Type[] commands = [.. FindDurableCommands().Where(type => type.GetProperties()
+            .Any(property => containers.Contains(property.PropertyType)))];
+        commands.ShouldBe([typeof(RequestChild), typeof(AdmitChild), typeof(ReserveWorkTreeEdge),
+            typeof(AuthorizeChildCreation), typeof(AttachWorkTreeEdge), typeof(CreateWorkItem), typeof(SpawnChild)], ignoreOrder: true);
+
+        foreach (int length in new[] { WorkItemObligationPolicy.MaxTrimmedLength, WorkItemObligationPolicy.MaxTrimmedLength + 1 })
+        {
+            var request = new ChildRequest(new("tenant-a"), new("parent"), new("child"), new Obligation(" " + new string('x', length) + " "));
+            var admission = new ChildAdmission("request", request, null, ChildAdmission.ComputeDigest("request", request, null));
+            bool valid = length == WorkItemObligationPolicy.MaxTrimmedLength;
+            request.IsValid().ShouldBe(valid);
+            admission.IsValid().ShouldBe(valid);
+            new ChildAuthorization(admission, "reservation", 1).IsValid().ShouldBe(valid);
+        }
+    }
+
     [Fact]
     public void P0_AllObligationBearingCommandsArePinnedAndEnforceWorkItemObligationPolicy()
     {

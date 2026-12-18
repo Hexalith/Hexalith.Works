@@ -70,19 +70,21 @@ internal sealed partial class WorksProcessTranslator(WorksSourceStreamReader str
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(streamEvent);
         source.Validate();
-        if (source.Domain != "work" || streamEvent.MetadataVersion != 1 || streamEvent.PayloadVersion is not (null or 1)
+        if (source.Domain is not ("work" or "work-tree") || streamEvent.MetadataVersion != 1 || streamEvent.PayloadVersion is not (null or 1)
             || !string.Equals(streamEvent.SerializationFormat, "json", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Works process evidence has invalid scope or encoding.");
         IEventPayload payload = WorksRecoveryEventDecoder.Decode(streamEvent.EventTypeName, streamEvent.Payload);
-        if (!WorksEventIdentity.Matches(payload, source.Tenant, source.Aggregate))
+        if ((payload is IWorkTreeEvent) != (source.Domain == "work-tree")
+            || !WorksEventIdentity.Matches(payload, source.Tenant, source.Aggregate))
             throw new InvalidOperationException("Works process payload differs from its source identity.");
         WorksExpiryEvidence.Validate(payload, source.Tenant, source.Aggregate);
-        if (payload is not (WorkItemCancelled or WorkItemExpired or WorkItemCompleted or WorkItemRescheduled or WorkItemSuspended)) return [];
+        bool treeEffect = payload is IWorkTreeEvent or ChildAdmitted or WorkItemCreated { Authorization: not null };
+        if (!treeEffect && payload is not (WorkItemCancelled or WorkItemExpired or WorkItemCompleted or WorkItemRescheduled or WorkItemSuspended)) return [];
         // Only a child await can be satisfied before it is committed; other suspensions need no relationship context.
         if (payload is WorkItemSuspended { AwaitConditions: var awaited }
             && !awaited.Any(static condition => condition?.Kind == AwaitConditionKind.ChildCompleted)) return [];
 
-        IReadOnlyList<WorksCommittedEvent> history = await _streams.ReadAsync(source.Tenant, source.Aggregate, cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<WorksCommittedEvent> history = await _streams.ReadAsync(source.Tenant, source.Aggregate, cancellationToken, source.Domain).ConfigureAwait(false);
         WorksCommittedEvent committed = history.SingleOrDefault(fact => fact.Envelope.SequenceNumber == streamEvent.SequenceNumber)
             ?? throw new InvalidOperationException("The process event is absent from its committed source stream.");
         if (committed.Envelope.MessageId != streamEvent.MessageId
@@ -90,6 +92,7 @@ internal sealed partial class WorksProcessTranslator(WorksSourceStreamReader str
             || !committed.Envelope.Payload.AsSpan().SequenceEqual(streamEvent.Payload))
             throw new InvalidOperationException("Process event semantics differ from the committed source.");
 
+        if (treeEffect) return TranslateTree(committed);
         if (payload is WorkItemRescheduled) return [];
 
         if (payload is WorkItemCompleted completed)
@@ -239,6 +242,47 @@ internal sealed partial class WorksProcessTranslator(WorksSourceStreamReader str
         }
 
         return [];
+    }
+
+    // This method is reached only after the SDK stream reader has verified the source bytes,
+    // message and occurrence against contiguous committed history, including the complete Registry fold.
+    private static IReadOnlyList<ProcessEffect> TranslateTree(WorksCommittedEvent fact)
+    {
+        long occurrence = fact.Envelope.SequenceNumber;
+        return fact.Payload switch
+        {
+            ChildRequested request => [Tree("work", request.Request.Parent.Value, new AdmitChild(request.RequestId, request.Request))],
+            ChildAdmitted admitted => [Tree("work-tree", "registry", new ReserveWorkTreeEdge(admitted.Admission, occurrence))],
+            EdgeReserved reserved => [Tree("work-tree", "registry", new AuthorizeChildCreation(reserved.Admission, occurrence))],
+            ChildCreateAuthorized authorized => [Create(authorized.Authorization)],
+            WorkItemCreated { Authorization: { } proof } created when proof.Matches(created)
+                => [Tree("work-tree", "registry", new AttachWorkTreeEdge(proof, occurrence))],
+            EdgeAttached attached => [Bookkeeping(attached.Authorization)],
+            EdgeRefused => [],
+            _ => throw new InvalidOperationException("Unsupported work-tree effect source."),
+        };
+
+        static ProcessEffect Tree<T>(string domain, string target, T command)
+            => new(EffectKindCatalog.Registry, domain, target, EffectKindCatalog.PrimaryTargetOrdinal,
+                typeof(T).Name, JsonSerializer.SerializeToUtf8Bytes(command));
+
+        static ProcessEffect Create(ChildAuthorization authorization)
+        {
+            ChildRequest request = authorization.Admission.Request;
+            return Tree("work", request.Child.Value, new CreateWorkItem(request.TenantId, request.Child,
+                request.Obligation.Description, authorization.Admission.InitialEffort(), request.Schedule,
+                new ParentWorkItemReference(request.TenantId, request.Parent), request.ExecutorBinding,
+                request.ConversationCorrelationId) { Authorization = authorization });
+        }
+
+        static ProcessEffect Bookkeeping(ChildAuthorization authorization)
+        {
+            ChildRequest request = authorization.Admission.Request;
+            return Tree("work", request.Parent.Value, new SpawnChild(request.TenantId, request.Parent,
+                request.Child, request.Obligation.Description, authorization.Admission.InitialEffort(), request.Schedule,
+                request.ExecutorBinding, request.ConversationCorrelationId, request.SuspendParentUntilChildCompletes)
+                { Authorization = authorization });
+        }
     }
 
     private static ProcessEffect Effect<TCommand>(string kind, string target, string type, TCommand command)

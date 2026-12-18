@@ -99,10 +99,29 @@ public sealed class LinkConversationRuntimeAdapterTests
         }
     }
 
+    /// <summary>Registry protocol commands never enter the ordinary work-item dispatcher.</summary>
+    [Fact]
+    public async Task OrdinaryWorkItemDispatchCannotInvokeRegistryProtocol()
+    {
+        var samples = WorkItemDurableCatalog.IndexSamples(WorkItemV1Catalog.All);
+        var aggregate = new WorkItemEventStoreAggregate();
+        foreach (Type type in WorkItemDurableCatalog.TreeCommands)
+        {
+            CommandEnvelope valid = CommandFor(samples[type], Tenant.Value);
+            foreach (CommandEnvelope envelope in new[] { valid, valid with { Payload = "{}"u8.ToArray() },
+                valid with { TenantId = "tenants" }, valid with { AggregateId = "foreign" },
+                DataContractRoundTripWithTenant(valid, null) })
+            {
+                await Should.ThrowAsync<InvalidOperationException>(() =>
+                    aggregate.ProcessAsync(envelope, currentState: null, TestContext.Current.CancellationToken));
+            }
+        }
+    }
+
     private static IEnumerable<Polymorphic> DurableCommandSamples()
     {
         var samples = WorkItemDurableCatalog.IndexSamples(WorkItemV1Catalog.All);
-        return WorkItemDurableCatalog.Commands.Select(type => samples[type]);
+        return WorkItemDurableCatalog.Commands.Except(WorkItemDurableCatalog.TreeCommands).Select(type => samples[type]);
     }
 
     [Fact]

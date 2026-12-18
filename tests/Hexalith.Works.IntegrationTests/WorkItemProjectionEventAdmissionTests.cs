@@ -149,5 +149,7 @@ public sealed class WorkItemProjectionEventAdmissionTests
         => web ? new(JsonSerializerDefaults.Web) : new();
 
     private static WorkItemProjectionEventDecodeResult Decode(ProjectionEventDto dto)
-        => WorkItemProjectionEventDecoder.Decode(dto, new TenantId("tenant-alpha"), new WorkItemId("work-001"), "correlation", null);
+        => WorkItemProjectionEventDecoder.Decode(dto, new TenantId("tenant-alpha"), typeof(IWorkTreeEvent).IsAssignableFrom(typeof(WorkItemCreated).Assembly.GetTypes()
+            .SingleOrDefault(type => type.Name == dto.EventTypeName || type.FullName == dto.EventTypeName))
+                ? WorkItemV1Catalog.Registry : WorkItemV1Catalog.Item, "correlation", null);
 }

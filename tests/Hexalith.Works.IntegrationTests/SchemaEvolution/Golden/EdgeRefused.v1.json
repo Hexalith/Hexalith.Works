@@ -1,0 +1,19 @@
+{
+  "aggregateId": "registry",
+  "sequence": 5,
+  "tenantId": {
+    "value": "tenant-alpha"
+  },
+  "workItemId": {
+    "value": "registry"
+  },
+  "parent": {
+    "value": "work-001"
+  },
+  "child": {
+    "value": "child-001"
+  },
+  "requestId": "request-2",
+  "requestDigest": "WK9KXJVVV3YRJ2KTX9N73QGYNQG3QDPPZ3FNE6BHD9VKRDD31YTG",
+  "reason": "conflict"
+}

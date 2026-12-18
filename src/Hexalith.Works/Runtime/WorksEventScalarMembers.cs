@@ -2,6 +2,7 @@ using System.Text.Json;
 
 using Hexalith.EventStore.Contracts.Events;
 using Hexalith.Works.Contracts.Events;
+using Hexalith.Works.Contracts.State;
 using Hexalith.Works.Contracts.Events.Rejections;
 
 namespace Hexalith.Works.Runtime;
@@ -19,6 +20,11 @@ internal static class WorksEventScalarMembers
     internal static bool HasRequiredMembers(IEventPayload payload, JsonElement root)
         => payload switch
         {
+            IWorkTreeEvent fact => WorkTreeState.IsValid(fact),
+            ChildAdmitted fact => fact.Admission?.IsValid() == true && fact.Admission.Request.Parent == fact.WorkItemId
+                && fact.Admission.Request.TenantId == fact.TenantId,
+            WorkItemCreated { Authorization: { } proof } fact => proof.Matches(fact),
+            ChildSpawned { Authorization: { } proof } fact => proof.Matches(fact),
             ProgressReported => HasProperty(root, nameof(ProgressReported.DoneDelta)),
             ReEstimated => HasProperty(root, nameof(ReEstimated.Estimated)),
             WorkItemRejected => HasBooleanProperty(root, nameof(WorkItemRejected.Requeue)),

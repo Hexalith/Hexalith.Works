@@ -10,9 +10,76 @@ namespace Hexalith.Works.Server.Aggregates;
 
 public static class WorkItemAggregate
 {
+    /// <summary>Freezes a parent admission once, before the Registry considers ownership.</summary>
+    public static DomainResult Admit(AdmitChild command, WorkItemState state)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        ArgumentNullException.ThrowIfNull(state);
+        ChildRequest request = command.Request;
+        if (request?.IsValid() != true || request.Parent != state.WorkItemId || request.TenantId != state.TenantId
+            || string.IsNullOrWhiteSpace(command.RequestId))
+            throw new InvalidOperationException("Invalid child request or parent identity.");
+        ChildAdmission? existing = state.Admissions.SingleOrDefault(a => a.RequestId == command.RequestId);
+        if (existing is not null)
+            return existing.Request == request ? DomainResult.NoOp()
+                : Reject(request.TenantId, request.Parent, state.Status, nameof(AdmitChild));
+
+        Unit? unit = request.Unit ?? state.InitialEffort?.Unit ?? state.CapturedUnit;
+        if (state.Status is not (WorkItemStatus.Created or WorkItemStatus.Assigned or WorkItemStatus.Queued
+                or WorkItemStatus.InProgress or WorkItemStatus.Suspended)
+            || (request.SuspendParentUntilChildCompletes && state.Status is not (WorkItemStatus.InProgress or WorkItemStatus.Suspended))
+            || (request.Estimated is not null && unit is null))
+            return Reject(request.TenantId, request.Parent, state.Status, nameof(AdmitChild));
+
+        var admission = new ChildAdmission(command.RequestId, request, unit,
+            ChildAdmission.ComputeDigest(command.RequestId, request, unit));
+        return DomainResult.Success([new ChildAdmitted(request.Parent.Value, NextSequence(state),
+            request.TenantId, request.Parent, admission)]);
+    }
+
+    /// <summary>Creates a child only after the EventStore receipt-miss fence has admitted this exact payload.</summary>
+    public static DomainResult CreateAuthorized(CreateWorkItem command, WorkItemState? state)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        if (command.Authorization is not { } authorization || !authorization.Matches(command))
+            throw new InvalidOperationException("Invalid Registry creation evidence.");
+        DomainResult result = Handle(command with { Authorization = null }, state);
+        if (!result.IsSuccess) return result;
+        var created = (WorkItemCreated)result.Events.Single();
+        return DomainResult.Success([created with { Authorization = authorization, Obligation = authorization.Admission.Request.Obligation }]);
+    }
+
+    /// <summary>Records a verified Attached occurrence exactly once, preserving prior ordered waits.</summary>
+    public static DomainResult Bookkeep(SpawnChild command, WorkItemState state)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        ArgumentNullException.ThrowIfNull(state);
+        if (command.Authorization is not { } proof || !proof.IsValid() || !state.Admissions.Contains(proof.Admission)
+            || state.TenantId != command.TenantId || state.WorkItemId != command.WorkItemId
+            || command.ProposedParentAncestors is not null || command.ProposedParentDepth != 1 || command.MaxDepth != 32
+            || command.Obligation != proof.Admission.Request.Obligation.Description || command.ExistingChildParent is not null)
+            throw new InvalidOperationException("Invalid Attached bookkeeping evidence.");
+
+        var spawned = new ChildSpawned(command.WorkItemId.Value, NextSequence(state), command.TenantId, command.WorkItemId,
+            command.ChildWorkItemId, proof.Admission.Request.Obligation, command.InitialEffort, command.Schedule,
+            command.ExecutorBinding, command.ConversationCorrelationId, command.SuspendParentUntilChildCompletes)
+            { Authorization = proof };
+        if (!proof.Matches(spawned)) throw new InvalidOperationException("Inconsistent child bookkeeping facts.");
+        if (state.SpawnedChildWorkItemIds.Contains(command.ChildWorkItemId)) return DomainResult.NoOp();
+
+        var wait = new AwaitCondition(command.ChildWorkItemId);
+        if (!command.SuspendParentUntilChildCompletes || state.Status is not (WorkItemStatus.InProgress or WorkItemStatus.Suspended)
+            || state.AwaitConditions.Contains(wait))
+            return DomainResult.Success([spawned]);
+        return DomainResult.Success([spawned, new WorkItemSuspended(command.WorkItemId.Value, checked(spawned.Sequence + 1),
+            command.TenantId, command.WorkItemId, [.. state.AwaitConditions, wait])]);
+    }
+
     public static DomainResult Handle(CreateWorkItem command, WorkItemState? state)
     {
         ArgumentNullException.ThrowIfNull(command);
+        if (command.Authorization is not null)
+            throw new UnauthorizedAccessException("Authorized child commands require a trusted Registry effect.");
         ArgumentNullException.ThrowIfNull(command.TenantId);
         ArgumentNullException.ThrowIfNull(command.WorkItemId);
 
@@ -84,6 +151,8 @@ public static class WorkItemAggregate
     public static DomainResult Handle(SpawnChild command, WorkItemState? state)
     {
         ArgumentNullException.ThrowIfNull(command);
+        if (command.Authorization is not null)
+            throw new UnauthorizedAccessException("Authorized child commands require a trusted Registry effect.");
         ArgumentNullException.ThrowIfNull(command.TenantId);
         ArgumentNullException.ThrowIfNull(command.WorkItemId);
         ArgumentNullException.ThrowIfNull(command.ChildWorkItemId);
@@ -385,7 +454,7 @@ public static class WorkItemAggregate
         }
 
         WorkItemEffort? effort = state?.InitialEffort;
-        if (effort is not null && command.Unit != effort.Unit)
+        if ((effort?.Unit ?? state?.CapturedUnit) is { } established && command.Unit != established)
         {
             return RejectReEstimate(command.TenantId, command.WorkItemId, "Re-estimate unit must match the established effort unit.");
         }

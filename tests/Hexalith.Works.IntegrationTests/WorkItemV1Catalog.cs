@@ -44,10 +44,34 @@ internal static class WorkItemV1Catalog
 
     internal static ConversationCorrelationId ProposedConversation { get; } = new("conversation-789");
 
+    internal static WorkItemId Registry { get; } = new("registry");
+
+    internal static ChildRequest Request { get; } = new(Tenant, Item, Child,
+        new Obligation("  Plan child  ", new ExpectationReference("expectation-ref-001")),
+        Schedule: new WorkItemSchedule(Priority.High, new DateOnly(2026, 7, 15)),
+        ExecutorBinding: Binding, ConversationCorrelationId: Conversation, SuspendParentUntilChildCompletes: true);
+
+    internal static ChildAdmission Admission { get; } = new("request-1", Request, new Unit("point"),
+        ChildAdmission.ComputeDigest("request-1", Request, new Unit("point")));
+
+    internal static ChildAuthorization Authorization { get; } = new(Admission, "reservation-1", 1);
+
     /// <summary>The full v1 catalog as base-typed payloads.</summary>
     internal static IReadOnlyList<Polymorphic> All =>
     [
-        // 15 success events.
+        new RequestChild("request-1", Request),
+        new AdmitChild("request-1", Request),
+        new ReserveWorkTreeEdge(Admission, 16),
+        new AuthorizeChildCreation(Admission, 2),
+        new AttachWorkTreeEdge(Authorization, 1),
+        new ChildRequested("registry", 1, Tenant, Registry, "request-1", Request),
+        new ChildAdmitted(Item.Value, 16, Tenant, Item, Admission),
+        new EdgeReserved("registry", 2, Tenant, Registry, Admission, 16),
+        new ChildCreateAuthorized("registry", 3, Tenant, Registry, Authorization),
+        new EdgeAttached("registry", 4, Tenant, Registry, Authorization, 1),
+        new EdgeRefused("registry", 5, Tenant, Registry, Item, Child, "request-2", Admission.Digest, "conflict"),
+
+        // Historical success events.
         new WorkItemCreated("work-001", 1, Tenant, Item, Obligation,
             InitialEffort: new WorkItemEffort(13m, new Unit("point")), ConversationCorrelationId: Conversation),
         new WorkItemAssigned("work-001", 2, Tenant, Item, Binding),

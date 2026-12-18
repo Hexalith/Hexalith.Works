@@ -1,0 +1,11 @@
+Hexalith.Works.Contracts.Commands.AdmitChild|AdmitChild
+Hexalith.Works.Contracts.Commands.AttachWorkTreeEdge|AttachWorkTreeEdge
+Hexalith.Works.Contracts.Commands.AuthorizeChildCreation|AuthorizeChildCreation
+Hexalith.Works.Contracts.Commands.RequestChild|RequestChild
+Hexalith.Works.Contracts.Commands.ReserveWorkTreeEdge|ReserveWorkTreeEdge
+Hexalith.Works.Contracts.Events.ChildAdmitted|ChildAdmitted
+Hexalith.Works.Contracts.Events.ChildCreateAuthorized|ChildCreateAuthorized
+Hexalith.Works.Contracts.Events.ChildRequested|ChildRequested
+Hexalith.Works.Contracts.Events.EdgeAttached|EdgeAttached
+Hexalith.Works.Contracts.Events.EdgeRefused|EdgeRefused
+Hexalith.Works.Contracts.Events.EdgeReserved|EdgeReserved

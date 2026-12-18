@@ -1,5 +1,87 @@
 # Work Tree Shape Guard
 
+## Registry protocol and rollout
+
+The Story 6.1 reader accepts additive child evidence on the existing CreateWorkItem,
+WorkItemCreated, SpawnChild and ChildSpawned wire identities. A historical parent reference
+cannot establish a Registry edge. WorkTreeState replays only the tenant's work-tree/registry
+stream. It counts every reservation for ownership, cycle, subtree depth and quota decisions.
+The default maximum depth is 32 and a missing positive quota refuses the reservation. Only
+the Attached dictionary represents authoritative topology.
+
+The proposed transition order is as follows.
+
+| Committed source | Next act | Required evidence |
+| --- | --- | --- |
+| ChildRequested | AdmitChild | Exact parent and original request key |
+| ChildAdmitted | ReserveWorkTreeEdge | Caller fields, captured Unit, digest and parent envelope position |
+| EdgeReserved | AuthorizeChildCreation | Reservation occurrence on the Registry |
+| ChildCreateAuthorized | CreateWorkItem | Current Creating state plus all six creation fields, checked in EventStore |
+| WorkItemCreated | AttachWorkTreeEdge | Exact committed child bytes with the current authorization |
+| EdgeAttached | SpawnChild | Exact request admitted by the parent and the authenticated attachment |
+
+Each process effect uses the EventStore Registry family and primary ordinal zero. The SDK
+binds it to the source envelope position, target and committed message. The translator
+re-reads that occurrence and verifies the message, type and payload. The parent records its
+original Unit decision even without an estimate. Version one hashes the options-free UTF-8
+JSON object containing Version, RequestId, Request and ResolvedUnit in that order using
+SHA-256 and EventStore EffectIdentityCodec.RenderDigest. Exact retries reuse the captured
+decision and a fresh identical Attached pair needs no parent admission. A changed input under
+the original key records a refusal without copying obligation text into the refusal.
+
+**Deployment remains closed.** The domain decisions and readers do not qualify competing
+writers. The published Platform composition at e2985c46a27cc9c29fafb3fbb0ae0c231295202c
+provides five Registry command grants. It lacks a distinct trusted AdmitChild grant. The
+EventStore server at 946688d8e2aa177e9117d54c9eef52fb5dbe836a requires exactly one
+IRegistryChildCreationEvidenceAdapter on receipt misses. Platform's live qualification
+installed a fixture adapter in its test server. The deployed EventStore server still needs
+the Works RegistryChildCreationEvidenceAdapter. Registering it inside Works would leave
+the remote server without evidence. The Works provider refuses delegation for the whole
+Registry family, including retained plans. Keep the existing single-writer restriction and
+do not enable new routes until the owning hosts and tenant policy have been qualified.
+### Platform race proof
+
+`TwoParentsRaceThroughRegistryAndPersistOneChildAndAttachedEdge` runs in the explicit
+`WorksSdkRecoveryPipelineSmokeTests` class. It uses a fresh synthetic tenant with a
+quota of one supplied to Platform before composition. The proof startup installs the
+Works adapter in the EventStore process, uses the SDK's actor-backed retention checks
+and leaves Platform's authority rules and the server's command catalog intact. The
+offline intent adapters exercise canonical command bytes without registering routes.
+
+Both parent process leases are acquired before submitting either request. The test
+checks the two committed admissions and Registry intake, then stops the host.
+After restart, it renews both original leases before releasing them together. A lost
+lease fails the proof. Only the SDK may execute the retained effects. Each observation
+replays the Registry, the child and both parents, and checks all four SDK checkpoints.
+The retained evidence contains envelope positions and event names, owner, fence
+and stream heads. Exact retries, a fresh identical pair and ordinary command denials
+must reproduce that observation. The proof needs the recovery XML and the phase
+records from the same run. Test discovery alone gives no acceptance credit.
+
+### G5 compatibility matrix for Story 6.1
+
+The mixed-binary rehearsal used the Works contracts at 7e7d622e746625ea7df54068b8acf1de0dd7a47a
+with EventStore 7.0.1 from the local Builds checkout and the Story 6.1 overlay with EventStore 7.2.0 on
+Builds v6.22.0 (`b3f1e2a9c67a0c974a022697707aab8cfb7a3247`) in a disposable copy. Both directions passed for the
+four additive shapes. The 11 new types were confined to the newer assembly. The local
+script and run log are under `.artifacts/story-6-1-verification/v6.22.0/`. New golden
+fixtures include reserved payload digests, exact options-free writer bytes, Web-reader
+samples and all six SDK effect identities. Rollback must retain the newer readers as
+soon as any Registry records exist.
+
+| Writer | Reader | Expected result |
+| --- | --- | --- |
+| N | N+1 | Historical CreateWorkItem, SpawnChild, WorkItemCreated and ChildSpawned retain their bytes. Missing Authorization defaults to null. No edge is inferred. |
+| N+1 | N | The old reader preserves previous fields and ignores Authorization. It lacks the five new commands and six new events. Exclude these readers from Registry operations before producing new bytes. |
+| N+1 | N+1 | Accept unknown metadata on known facts. Require complete evidence for fenced operations, including the suspend choice and an explicit, possibly null, resolved Unit. |
+| Unknown state transition or enum | N+1 | Stop the fold or delivery. Never substitute a default status, priority or topology decision. |
+
+The golden tests exercise the reader and refusal paths. Production rollout also needs
+the delivered build catalog, host grants, server adapter and live stream proof described
+above. A rollback can stop new writes while keeping the N+1 readers in place.
+
+## Historical parent-stream guard
+
 Story 3.1 defines the domain guard for attaching a Work Item to a parent. The guard is pure and
 synchronous: callers supply the current parent fact, the proposed parent reference, the proposed
 parent's ancestor chain, and the depth policy. The guard does not read EventStore, projections,
