@@ -3,27 +3,27 @@
   "candidateAcceptance": false,
   "producer": {
     "repository": "https://github.com/Hexalith/Hexalith.Builds.git",
-    "sourceRevision": "e66d782a769ac98afca6ee347171de2df1137198",
+    "sourceRevision": "b29ee6fa6279d52e9b873a539eea546121ec9fc1",
     "catalog": {
       "path": "Props/Directory.Packages.props",
-      "blob": "8217dbb2ae791559fbb27965ee0b3e4918687867",
-      "sha256": "f31db571a8515009a948e44e1bc8b42df55876bd4b9578aad7c4bab2878bad21"
+      "blob": "385c7bb0412625cdec93fdd4bb1deebb65eb1d0f",
+      "sha256": "edaec6d23bd0c1af606c14e10977e20abcbfd202eacd2f4f49a556d1838228a5"
     }
   },
   "publication": {
     "kind": "shared-release-handoff/v1",
-    "version": "6.11.3",
-    "sourceRevision": "e66d782a769ac98afca6ee347171de2df1137198",
-    "releaseTag": "v6.11.3",
-    "catalogSha256": "f31db571a8515009a948e44e1bc8b42df55876bd4b9578aad7c4bab2878bad21",
-    "archiveSha256": "113bffe3c19526e378ae404f1e8b1a1158317a77399494322c5e047b2c281da9",
-    "toolingSha256": "313cf651e3095f4316f8a5fe8e7a355b9b649f41749b78ed04f0f64269840aca",
-    "releaseId": 462293909,
-    "runId": 46254618739,
-    "artifactId": 15308545177,
-    "artifactSha256": "09cc5beaf7a1955782bd86a2e5fa56523b59e46e8738de468f4ffb27d84588de",
-    "releaseBodySha256": "bad89a0f465231926cab07203f7724b68f558e9b4cc704e7115bee17adadb06a",
-    "manifestJson": "{\n  \"sha\": \"e66d782a769ac98afca6ee347171de2df1137198\",\n  \"version\": \"6.11.3\",\n  \"packages\": [\n    {\n      \"id\": \"Hexalith.Builds.Evidence.Cli\",\n      \"path\": \"packages/Hexalith.Builds.Evidence.Cli.6.11.3.nupkg\"\n    },\n    {\n      \"id\": \"Hexalith.Builds.Module.Cli\",\n      \"path\": \"packages/Hexalith.Builds.Module.Cli.6.11.3.nupkg\"\n    }\n  ],\n  \"containers\": []\n}\n",
-    "manifestSha256": "eb28def0b86bd0a6442fdc3ab3fa1e2472be6ff26e3ea937be7bbf583d0460fa"
+    "version": "6.17.6",
+    "sourceRevision": "b29ee6fa6279d52e9b873a539eea546121ec9fc1",
+    "releaseTag": "v6.17.6",
+    "catalogSha256": "edaec6d23bd0c1af606c14e10977e20abcbfd202eacd2f4f49a556d1838228a5",
+    "archiveSha256": "f8dc7d9ae9c136c91d0155934b39e9b02ebdb68cc7366ae05e8d4dececccf044",
+    "toolingSha256": "7151dda7132dc5f1840ca6e6e2182577454e17597d83ebc9aa9fe121856e787c",
+    "releaseId": 480739295,
+    "runId": 49153111958,
+    "artifactId": 16692778425,
+    "artifactSha256": "a1e98f035ef91e9f5260e09a5db166851bb34bc0fa5d611e9eacbc23102179df",
+    "releaseBodySha256": "682dd852e92dd4fe30d7da78308dec152727b816384dd1016f2a86b0c9e78ef7",
+    "manifestJson": "{\n  \"sha\": \"b29ee6fa6279d52e9b873a539eea546121ec9fc1\",\n  \"version\": \"6.17.6\",\n  \"packages\": [\n    {\n      \"id\": \"Hexalith.Builds.Evidence.Cli\",\n      \"path\": \"packages/Hexalith.Builds.Evidence.Cli.6.17.6.nupkg\"\n    },\n    {\n      \"id\": \"Hexalith.Builds.Module.Cli\",\n      \"path\": \"packages/Hexalith.Builds.Module.Cli.6.17.6.nupkg\"\n    }\n  ],\n  \"containers\": []\n}\n",
+    "manifestSha256": "06efa8fcbd849809261cf429778e050799667f0928ee52074a86aa08cbc95d39"
   }
 }
