@@ -351,8 +351,7 @@ public sealed class WorkItemCreateContractFlowTests
         restoredParent.Obligation.ShouldNotBeNull().Description.ShouldBe(paddedCreate);
 
         var command = new SpawnChild(tenant, parent, child, paddedSpawn);
-        DomainResult spawn = await aggregate.ProcessAsync(CreateCommandEnvelope(tenant.Value, parent.Value, command), parentHistory, ct)
-            .ConfigureAwait(true);
+        DomainResult spawn = WorkItemAggregate.Handle(command, replayedParent);
         ChildSpawned spawned = spawn.Events.ShouldHaveSingleItem().ShouldBeOfType<ChildSpawned>();
         spawned.Sequence.ShouldBe(2);
         spawned.Obligation.Description.ShouldBe(paddedSpawn);
@@ -545,9 +544,9 @@ public sealed class WorkItemCreateContractFlowTests
         next.Status.ShouldBe(WorkItemStatus.Assigned);
         next.LatestAcceptedSourceSequence.ShouldBe(3);
 
-        // Rehydrate the historical oversized stream through WorkItemEventStoreAggregate.ProcessAsync
+        // Rehydrate the historical oversized stream through the SDK
         // (raw-event replay, a snapshot alone, and a wire snapshot with a committed tail).
-        // New SpawnChild commands still apply the current admission policy after each replay path.
+        // Exercise the historical kernel policy without granting ordinary command dispatch.
         var currentState = new DomainServiceCurrentState(
             SnapshotState: null,
             Events: rawEnvelopes,
@@ -578,27 +577,18 @@ public sealed class WorkItemCreateContractFlowTests
             replayed.Sequence.ShouldBe(2);
             replayed.SpawnedChildWorkItemIds.ShouldBe([childWorkItem]);
 
-            DomainResult validFollowUp = await aggregate.ProcessAsync(
-                CreateCommandEnvelope(tenant.Value, workItem.Value, new SpawnChild(tenant, workItem, nextChild, paddedFollowUp)),
-                rehydratedState,
-                ct).ConfigureAwait(true);
+            DomainResult validFollowUp = WorkItemAggregate.Handle(new SpawnChild(tenant, workItem, nextChild, paddedFollowUp), replayed);
             validFollowUp.IsSuccess.ShouldBeTrue();
             ChildSpawned followUpEvent = validFollowUp.Events.ShouldHaveSingleItem().ShouldBeOfType<ChildSpawned>();
             followUpEvent.Sequence.ShouldBe(3);
             followUpEvent.Obligation.Description.ShouldBe(paddedFollowUp);
 
-            DomainResult blankFollowUp = await aggregate.ProcessAsync(
-                CreateCommandEnvelope(tenant.Value, workItem.Value, new SpawnChild(tenant, workItem, nextChild, "\t\r\n")),
-                rehydratedState,
-                ct).ConfigureAwait(true);
+            DomainResult blankFollowUp = WorkItemAggregate.Handle(new SpawnChild(tenant, workItem, nextChild, "\t\r\n"), replayed);
             blankFollowUp.IsRejection.ShouldBeTrue();
             blankFollowUp.Events.ShouldHaveSingleItem()
                 .ShouldBe(new WorkItemCannotBeCreatedWithoutObligation(tenant, nextChild));
 
-            DomainResult rejectedFollowUp = await aggregate.ProcessAsync(
-                CreateCommandEnvelope(tenant.Value, workItem.Value, new SpawnChild(tenant, workItem, nextChild, overLimitObligation)),
-                rehydratedState,
-                ct).ConfigureAwait(true);
+            DomainResult rejectedFollowUp = WorkItemAggregate.Handle(new SpawnChild(tenant, workItem, nextChild, overLimitObligation), replayed);
             rejectedFollowUp.IsRejection.ShouldBeTrue();
             WorkItemTransitionRejected rejection = rejectedFollowUp.Events.ShouldHaveSingleItem()
                 .ShouldBeOfType<WorkItemTransitionRejected>();

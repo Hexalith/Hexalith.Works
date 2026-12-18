@@ -48,7 +48,8 @@ public sealed class WorksRoutingCatalogTests
     [Fact]
     public void EveryActualAggregateCommandHasExactlyOneDeclaredTypedAdapter()
     {
-        Type[] actual = [.. typeof(WorkItemEventStoreAggregate).GetMethods(BindingFlags.Public | BindingFlags.Static)
+        Type[] actual = [.. new[] { typeof(WorkItemEventStoreAggregate), typeof(WorkTreeEventStoreAggregate) }
+            .SelectMany(owner => owner.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.Instance))
             .Where(method => method.Name == "Handle").Select(method => method.GetParameters()[0].ParameterType)
             .OrderBy(type => type.FullName, StringComparer.Ordinal)];
         WorksCatalogDeclarations.CommandTypes.OrderBy(type => type.FullName, StringComparer.Ordinal).ShouldBe(actual);
@@ -60,7 +61,8 @@ public sealed class WorksRoutingCatalogTests
             adapter.CommandType.ShouldBe(type.Name);
             adapter.Declaration.Route.Execution!.AliasPolicy.ShouldBe("clr-short-name-v1");
             adapter.Declaration.Route.Execution.Aliases.ShouldBe([type.Name]);
-            adapter.Declaration.Route.Domain.ShouldBe("work");
+            adapter.Declaration.Route.Domain.ShouldBe(type.Name is nameof(RequestChild) or nameof(ReserveWorkTreeEdge)
+                or nameof(AuthorizeChildCreation) or nameof(AttachWorkTreeEdge) ? "work-tree" : "work");
             adapter.Declaration.Route.PlatformAdmission.ShouldBeNull();
             adapter.Declaration.RequiresAuthenticatedSubject.ShouldBeFalse();
             adapter.RetentionTier.ShouldBe(IdempotencyReplayRetentionTier.Mutation);
@@ -74,7 +76,7 @@ public sealed class WorksRoutingCatalogTests
     public void CompiledOperationsPreserveExistingUiIngressAndInternalProjection()
     {
         var declarations = CompiledRouteCatalogDeclarations.Read([typeof(WorkItemEventStoreAggregate).Assembly]);
-        declarations.Count.ShouldBe(18);
+        declarations.Count.ShouldBe(23);
         declarations.Select(route => route.RouteId).Distinct(StringComparer.Ordinal).Count().ShouldBe(declarations.Count);
         WorksCatalogDeclarations.Queries.Select(route => route.MessageType).Order(StringComparer.Ordinal).ShouldBe(
             new[] { GetWorkItemQueryHandler.GetWorkItemQueryType, WhatsNextQueryHandler.WhatsNextQueryType }.Order(StringComparer.Ordinal));
@@ -94,7 +96,10 @@ public sealed class WorksRoutingCatalogTests
             .ShouldBe(declarations.Select(route => route.RouteId).Order(StringComparer.Ordinal));
         foreach (var operation in operations)
         {
-            operation.Ingress.ShouldBe(operation.Kind == "projection" ? "internal" : "public");
+            operation.Ingress.ShouldBe(operation.Kind == "projection"
+                || declarations.Single(route => route.RouteId == operation.RouteId).MessageType is nameof(AdmitChild)
+                    or nameof(ReserveWorkTreeEdge) or nameof(AuthorizeChildCreation) or nameof(AttachWorkTreeEdge)
+                    or nameof(SpawnChild) ? "internal" : "public");
             operation.Eligibility.ShouldBe("UI-only");
             operation.Digest.ShouldBe(RouteCatalogCodec.ComputeOperationContractDigest(operation));
         }

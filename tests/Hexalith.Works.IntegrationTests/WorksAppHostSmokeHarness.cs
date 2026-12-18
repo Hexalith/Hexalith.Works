@@ -543,7 +543,8 @@ internal static class WorksAppHostSmokeHarness
                 [
                     "--EnableKeycloak=false",
                     .. (registryTenant is null ? Array.Empty<string>()
-                        : new[] { $"--Platform:Works:WorkTree:Tenants:{registryTenant}:TopologyQuota=1" }),
+                        : new[] { "--Platform:Works:RegistryAdmission=true", $"--Platform:Works:SyntheticTenantId={registryTenant}",
+                            $"--Platform:Works:WorkTree:Tenants:{registryTenant}:TopologyQuota=1" }),
                     "--environment=Development",
                     $"--Platform:Works:Enabled={(WorksAppHostSelection.IsPlatform && !useRetainedHost).ToString().ToLowerInvariant()}",
                     .. (certificateDirectory is null ? Array.Empty<string>() : new[] { $"--Dapr:Mtls:CertificateDirectory={certificateDirectory}" }),

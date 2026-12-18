@@ -323,17 +323,36 @@ class PlatformParityAcceptanceTests(unittest.TestCase):
         checks = {}
         for name, filename in PARITY.REQUIRED_CHECKS.items():
             result = self.gate / filename
-            result.write_text('<assemblies total="1" passed="1" failed="0" skipped="0" />')
+            if name == "liveRecovery":
+                result.write_text(f'<assemblies><assembly><test type="{PARITY.REGISTRY_CLASS}" '
+                                  f'method="{PARITY.REGISTRY_TEST}" result="Pass" /></assembly></assemblies>')
+            else:
+                result.write_text('<assemblies total="1" passed="1" failed="0" skipped="0" />')
             checks[name] = {
                 "total": 1,
                 "passed": 1,
                 "skipped": 0,
                 "sha256": hashlib.sha256(result.read_bytes()).hexdigest(),
             }
+        barrier = {"tenant": "fixture", "child": "child", "parentAdmissionHeads": {"a": 4, "b": 4}, "registryHead": 2}
+        admission = "1/WorkItemCreated,2/WorkItemAssigned,3/WorkItemClaimed,4/ChildAdmitted"
+        settled = {"Tenant": "fixture", "Child": "child", "Winner": "a", "Loser": "b",
+                   "ReservationId": "reservation", "FencingToken": 1,
+                   "RegistryEvents": "1/ChildRequested,2/ChildRequested,3/EdgeReserved,4/EdgeRefused,"
+                                     "5/ChildCreateAuthorized,6/EdgeAttached",
+                   "ChildEvents": "1/WorkItemCreated", "LoserEvents": admission,
+                   "WinnerEvents": admission + ",5/ChildSpawned,6/WorkItemSuspended",
+                   "RegistryHead": 6, "ChildHead": 1, "WinnerHead": 6, "LoserHead": 4}
+        phases = ["registry-before-restart", "registry-race-after-restart", "registry-exact-retries",
+                  "registry-fresh-pair", "registry-consumed-authorization-denied", "registry-ordinary-denials"]
+        self.observations = [{"phase": phase, "state": (settled.copy() if index else barrier)}
+                             for index, phase in enumerate(phases)]
+        self.evidence = self.gate / "persisted-states.jsonl"
+        self.evidence.write_text("".join(json.dumps(record) + "\n" for record in self.observations))
         self.ledger = {
             "profile": {"name": "ci", "consumerConfigurations": ["Release"], "agentsConfiguration": "Release"},
             "status": "passed-disposable-synthetic-parity-and-rollback",
-            "rollback": {"complete": True},
+            "rollback": {"complete": True, "evidenceSha256": hashlib.sha256(self.evidence.read_bytes()).hexdigest()},
             "checks": checks,
             "rows": {
                 "R" + str(index): {
@@ -357,6 +376,71 @@ class PlatformParityAcceptanceTests(unittest.TestCase):
     def require(self, ledger, pinned=RUNTIME):
         (self.gate / "ledger.json").write_text(json.dumps(ledger))
         return PARITY.require_complete_gate(self.artifacts, pinned)
+
+    def test_live_registry_race_is_required_once_in_the_bound_recovery_result(self):
+        path = self.gate / PARITY.REQUIRED_CHECKS["liveRecovery"]
+        race = f'<test type="{PARITY.REGISTRY_CLASS}" method="{PARITY.REGISTRY_TEST}" result="Pass" />'
+        for record in ("", race * 2, race.replace("Pass", "Fail"), race.replace(PARITY.REGISTRY_CLASS, "Other")):
+            with self.subTest(record=record), self.assertRaisesRegex(ValueError, "Registry race"):
+                path.write_text(f"<assemblies><assembly>{record}</assembly></assemblies>")
+                self.ledger["checks"]["liveRecovery"]["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+                self.require(self.ledger)
+
+    def test_consistent_registry_evidence_must_match_the_same_run_ledger(self):
+        self.evidence.write_bytes(self.evidence.read_bytes().replace(b"fixture", b"other"))
+        with self.assertRaisesRegex(ValueError, "does not match the Platform ledger"):
+            self.require(self.ledger)
+        del self.ledger["rollback"]["evidenceSha256"]
+        with self.assertRaisesRegex(ValueError, "does not match the Platform ledger"):
+            self.require(self.ledger)
+
+    def test_loser_may_be_refused_after_authorization_or_attachment(self):
+        for tail in (["ChildCreateAuthorized", "EdgeRefused", "EdgeAttached"],
+                     ["ChildCreateAuthorized", "EdgeAttached", "EdgeRefused"]):
+            with self.subTest(tail=tail):
+                records = copy.deepcopy(self.observations)
+                for record in records[1:]:
+                    history = record["state"]["RegistryEvents"].split(",")[:3]
+                    history.extend(f"{i}/{event}" for i, event in enumerate(tail, 4))
+                    record["state"]["RegistryEvents"] = ",".join(history)
+                self.evidence.write_text("".join(json.dumps(record) + "\n" for record in records))
+                self.ledger["rollback"]["evidenceSha256"] = hashlib.sha256(self.evidence.read_bytes()).hexdigest()
+                self.require(self.ledger)
+
+    def test_equal_heads_cannot_hide_missing_race_facts(self):
+        for field, before, after in (
+            ("RegistryEvents", "3/EdgeReserved,4/EdgeRefused", "3/EdgeRefused,4/EdgeReserved"),
+            ("RegistryEvents", "EdgeRefused", "EdgeReserved"),
+            ("RegistryEvents", "ChildCreateAuthorized", "EdgeAttached"),
+            ("WinnerEvents", "WorkItemCreated", "WorkItemAssigned"),
+            ("WinnerEvents", "WorkItemSuspended", "ChildSpawned"),
+            ("LoserEvents", "WorkItemClaimed", "WorkItemSuspended"),
+            ("ChildEvents", "1/", "2/"),
+        ):
+            with self.subTest(field=field, before=before):
+                records = copy.deepcopy(self.observations)
+                for record in records[1:]:
+                    state = record["state"]
+                    state[field] = state[field].replace(before, after)
+                self.evidence.write_text("".join(json.dumps(record) + "\n" for record in records))
+                self.ledger["rollback"]["evidenceSha256"] = hashlib.sha256(self.evidence.read_bytes()).hexdigest()
+                with self.assertRaisesRegex(ValueError, "Registry race"):
+                    self.require(self.ledger)
+
+    def test_registry_evidence_cannot_be_missing_or_cross_runs(self):
+        for index in range(len(self.observations)):
+            with self.subTest(index=index):
+                records = copy.deepcopy(self.observations)
+                records[index]["state"]["Tenant" if index else "tenant"] = "other"
+                self.evidence.write_text("".join(json.dumps(record) + "\n" for record in records))
+                self.ledger["rollback"]["evidenceSha256"] = hashlib.sha256(self.evidence.read_bytes()).hexdigest()
+                with self.assertRaisesRegex(ValueError, "four Registry race streams"):
+                    self.require(self.ledger)
+                del records[index]
+                self.evidence.write_text("".join(json.dumps(record) + "\n" for record in records))
+                self.ledger["rollback"]["evidenceSha256"] = hashlib.sha256(self.evidence.read_bytes()).hexdigest()
+                with self.assertRaisesRegex(ValueError, "Missing or repeated"):
+                    self.require(self.ledger)
 
     def test_runtime_other_than_the_platform_pin_refuses(self):
         other = "f" * 64

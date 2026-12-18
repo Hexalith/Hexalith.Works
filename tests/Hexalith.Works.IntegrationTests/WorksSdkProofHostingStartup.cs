@@ -50,6 +50,8 @@ public sealed class WorksSdkProofHostingStartup : IHostingStartup
 
     internal static void ConfigureProofServices(WebHostBuilderContext context, IServiceCollection services, string role, string? privateKey)
     {
+        if (role == "eventstore" && context.Configuration["WORKS_SDK_REGISTRY_PROOF"] == "1")
+            throw new InvalidOperationException("The Platform Registry actor host forbids test startup injection.");
         if (context.Configuration[WorksCatalogFirstChanceObserver.PathKey] is not null)
             services.AddHostedService<WorksCatalogFirstChanceObserver>();
         if (role == "eventstore-admin")
@@ -139,17 +141,6 @@ public sealed class WorksSdkProofHostingStartup : IHostingStartup
                 services.AddHostedService<WorksProofCallerService>();
             ConfigureMetadata(services);
             services.AddSingleton<ITrustedEffectAuditSink, WorksSdkProofAuditSink>();
-            if (registryProof)
-            {
-                // Keep Platform's configured authority and the server's declared command catalog.
-                // The adapter runs in EventStore, where the receipt-miss fence reads the actual Registry.
-                services.AddEventStoreTrustedEffectRetention();
-                services.TryAddSingleton<ITrustedEffectSourceFloorProvider, ActorTrustedEffectSourceFloorProvider>();
-                services.TryAddSingleton<ITrustedEffectJointRetentionPolicy, ActorTrustedEffectJointRetentionPolicy>();
-                services.TryAddSingleton<Hexalith.EventStore.Contracts.Effects.IRegistryChildCreationEvidenceAdapter,
-                    Hexalith.Works.Server.Aggregates.RegistryChildCreationEvidenceAdapter>();
-                return;
-            }
             services.AddSingleton<IIdempotencyIntentAdapterRegistry>(provider => provider.GetRequiredService<WorksSdkProofIntentRegistry>());
             services.AddSingleton<ITrustedEffectRetentionGate, WorksSdkProofRetentionGate>();
             services.Configure<TrustedEffectAuthorityOptions>(options => options.Rules = [

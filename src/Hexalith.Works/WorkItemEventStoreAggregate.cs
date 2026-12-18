@@ -35,14 +35,29 @@ public sealed class WorkItemEventStoreAggregate : EventStoreAggregate<WorkItemSt
     public static DomainResult Handle(CreateWorkItem command, WorkItemState? state, CommandEnvelope envelope)
     {
         ValidateCommand(command, static value => (value.TenantId, value.WorkItemId), state, envelope);
-        return KernelAggregate.Handle(command, state);
+        if (command.Parent is null && command.Authorization is null && TrustedEffectOriginScope.Current is null)
+            return KernelAggregate.Handle(command, state);
+        WorkTreeEventStoreAggregate.RequireOrigin<CreateWorkItem>(envelope);
+        if (command.Authorization?.Matches(command) != true)
+            throw new UnauthorizedAccessException("Registry creation authorization denied.");
+        return KernelAggregate.CreateAuthorized(command, state);
     }
 
-    /// <summary>Delegates <see cref="SpawnChild"/> to the pure kernel handler.</summary>
+    /// <summary>Freezes the authenticated request at the addressed parent.</summary>
+    public static DomainResult Handle(AdmitChild command, WorkItemState? state, CommandEnvelope envelope)
+    {
+        ArgumentNullException.ThrowIfNull(envelope);
+        WorkTreeEventStoreAggregate.RequireOrigin<AdmitChild>(envelope);
+        ValidateCommand(command, static value => (value.Request.TenantId, value.Request.Parent), state, envelope);
+        return KernelAggregate.Admit(command, state ?? new());
+    }
+
+    /// <summary>Bookkeeping requires an authenticated attachment and the original parent admission.</summary>
     public static DomainResult Handle(SpawnChild command, WorkItemState? state, CommandEnvelope envelope)
     {
         ValidateCommand(command, static value => (value.TenantId, value.WorkItemId), state, envelope);
-        return KernelAggregate.Handle(command, state);
+        WorkTreeEventStoreAggregate.RequireOrigin<SpawnChild>(envelope);
+        return KernelAggregate.Bookkeep(command, state ?? new());
     }
 
     /// <summary>Delegates <see cref="AssignWorkItem"/> to the pure kernel handler.</summary>
@@ -176,6 +191,12 @@ public sealed class WorkItemEventStoreAggregate : EventStoreAggregate<WorkItemSt
 
         if (TrustedEffectOriginScope.Current is { } origin)
         {
+            if (origin.Identity.EffectKind == EffectKindCatalog.Registry
+                && command is AdmitChild or CreateWorkItem or SpawnChild && tenant.Value == envelope.TenantId)
+            {
+                WorkTreeEventStoreAggregate.RequireOrigin<TCommand>(envelope);
+                return;
+            }
             bool allowed = (command, origin.Identity.EffectKind) switch
             {
                 (ResumeWorkItem, EffectKindCatalog.DateResume or EffectKindCatalog.ChildCompletionResume) => true,

@@ -99,6 +99,29 @@ public sealed class WorksSdkRecoverySourceTests
             .IsDegraded.ShouldBeTrue();
     }
 
+    /// <summary>The Registry belongs only to process discovery for the exact tenant in the Development preview.</summary>
+    [Fact]
+    public async Task RegistryDiscoveryRespectsTenantPolicyAndExcludesReminderTargets()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        var store = new InMemoryReadModelStore();
+        var coordinator = new SharedProjectionEpochCoordinator(store, store);
+        await SeedAsync(coordinator, TenantA, "member", Suspended(TenantA, "member"));
+        await SeedAsync(coordinator, TenantB, "member", Suspended(TenantB, "member"));
+        var policy = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            { [$"Works:WorkTree:Tenants:{TenantA}:TopologyQuota"] = "1" }).Build();
+        var environment = Substitute.For<IHostEnvironment>();
+        environment.EnvironmentName.Returns(Environments.Development);
+        var catalog = new WorksProcessSourceCatalog(coordinator, configuration: policy, environment: environment);
+        ProcessSource[] items = [new(TenantA, "work", "member"), new(TenantB, "work", "member")];
+        var processes = await catalog.ListAsync(null, 256, token);
+        processes.IsIncomplete.ShouldBeFalse();
+        processes.Sources.ShouldBe([items[0], new ProcessSource(TenantA, "work-tree", "registry"), items[1]]);
+        (await ((IReminderTargetCatalog)catalog).ListAsync(null, 256, token)).Sources.ShouldBe(items);
+        environment.EnvironmentName.Returns(Environments.Production);
+        (await catalog.ListAsync(null, 256, token)).Sources.ShouldBe(items);
+    }
+
     /// <summary>All SDK members remain discoverable, including terminal and expiry-only sources with no date awaits.</summary>
     [Fact]
     public async Task ProcessCatalogUsesRetainedMembershipAndKeysetContinuation()

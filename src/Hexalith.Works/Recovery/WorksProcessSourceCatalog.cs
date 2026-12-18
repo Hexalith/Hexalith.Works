@@ -11,13 +11,20 @@ namespace Hexalith.Works.Recovery;
 
 /// <summary>Discovers every retained Works member, including terminal and expiry-only streams.</summary>
 internal sealed class WorksProcessSourceCatalog(SharedProjectionEpochCoordinator coordinator,
-    ILogger<WorksProcessSourceCatalog>? logger = null) : IProcessSourceCatalog, IReminderTargetCatalog
+    ILogger<WorksProcessSourceCatalog>? logger = null, IConfiguration? configuration = null, IHostEnvironment? environment = null) : IProcessSourceCatalog, IReminderTargetCatalog
 {
     private readonly SharedProjectionEpochCoordinator _coordinator = coordinator ?? throw new ArgumentNullException(nameof(coordinator));
     private readonly ILogger<WorksProcessSourceCatalog> _logger = logger ?? NullLogger<WorksProcessSourceCatalog>.Instance;
 
     /// <inheritdoc/>
-    public async Task<ProcessSourcePage> ListAsync(string? afterKey, int limit, CancellationToken cancellationToken = default)
+    public Task<ProcessSourcePage> ListAsync(string? afterKey, int limit, CancellationToken cancellationToken = default)
+        => ListAsync(afterKey, limit, includeRegistry: true, cancellationToken);
+
+    /// <inheritdoc/>
+    Task<ProcessSourcePage> IReminderTargetCatalog.ListAsync(string? afterKey, int limit, CancellationToken cancellationToken)
+        => ListAsync(afterKey, limit, includeRegistry: false, cancellationToken);
+
+    private async Task<ProcessSourcePage> ListAsync(string? afterKey, int limit, bool includeRegistry, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(limit, 256);
@@ -54,6 +61,9 @@ internal sealed class WorksProcessSourceCatalog(SharedProjectionEpochCoordinator
                     }
 
                     ProcessSource[] members = [.. indexes.Queue.MemberWorkItemIds.Select(aggregate => new ProcessSource(tenant, "work", aggregate))];
+                    // Registry recovery must survive missing callbacks, but it never owns item reminders.
+                    if (includeRegistry && members.Length > 0 && WorkTreeEventStoreAggregate.Limits(configuration, environment, tenant).Quota is not null)
+                        members = [.. members, new ProcessSource(tenant, "work-tree", "registry")];
                     foreach (ProcessSource source in members) source.Validate();
                     if (members.Select(source => source.CatalogKey).Distinct(StringComparer.Ordinal).Count() != members.Length)
                         throw new InvalidOperationException("Works process source membership is duplicated.");

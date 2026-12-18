@@ -23,7 +23,8 @@ public static class WorksCatalogDeclarations
         typeof(CreateWorkItem), typeof(SpawnChild), typeof(AssignWorkItem), typeof(QueueWorkItem),
         typeof(ClaimWorkItem), typeof(SuspendWorkItem), typeof(ResumeWorkItem), typeof(CompleteWorkItem),
         typeof(ReportProgress), typeof(ReEstimate), typeof(RescheduleWorkItem), typeof(LinkConversation),
-        typeof(CancelWorkItem), typeof(RejectWorkItem), typeof(ExpireWorkItem)]);
+        typeof(CancelWorkItem), typeof(RejectWorkItem), typeof(ExpireWorkItem), typeof(AdmitChild),
+        typeof(RequestChild), typeof(ReserveWorkTreeEdge), typeof(AuthorizeChildCreation), typeof(AttachWorkTreeEdge)]);
 
     /// <summary>Ordinary command admission retains its Mutation policy; trusted effects retain their independent SDK receipt lifecycle.</summary>
     public static IReadOnlyList<CommandIntentDeclaration> Commands { get; } = Array.AsReadOnly(
@@ -59,11 +60,15 @@ public static class WorksCatalogDeclarations
                 ? typeof(WorkItemView) : typeof(IReadOnlyList<WhatsNextItem>)),
             _ => (typeof(ProjectionDispatchRequest), typeof(ProjectionDispatchResponse)),
         };
-        return RouteOperationSchema.Create(route, request, result, route.Kind == "projection" ? "internal" : "public", "UI-only",
+        return RouteOperationSchema.Create(route, request, result, route.Kind == "projection"
+            || route.MessageType is nameof(AdmitChild) or nameof(ReserveWorkTreeEdge) or nameof(AuthorizeChildCreation)
+                or nameof(AttachWorkTreeEdge) or nameof(SpawnChild) ? "internal" : "public", "UI-only",
             route.Kind == "query" ? new JsonSerializerOptions(JsonSerializerDefaults.Web) : EventStorePayloadSerialization.Options);
     }).ToArray());
 
-    private static CommandIntentDeclaration Command(Type type) => Command(type, "work");
+    private static CommandIntentDeclaration Command(Type type) => Command(type,
+        type == typeof(RequestChild) || type == typeof(ReserveWorkTreeEdge) || type == typeof(AuthorizeChildCreation)
+            || type == typeof(AttachWorkTreeEdge) ? "work-tree" : "work");
 
     internal static CommandIntentDeclaration Command(Type type, string domain)
     {

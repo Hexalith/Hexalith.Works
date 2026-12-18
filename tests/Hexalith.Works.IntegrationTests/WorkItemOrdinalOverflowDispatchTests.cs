@@ -80,8 +80,11 @@ public sealed class WorkItemOrdinalOverflowDispatchTests
         CommandProcessingResult result = await actor.ProcessCommandAsync(command, cancellationToken).ConfigureAwait(true);
 
         invoker.Invocations.Count.ShouldBe(1);
-        processFailure.ShouldNotBeNull().InnerException.ShouldBeOfType<OverflowException>()
-            .Message.ShouldBe("Work item event ordinals are exhausted.");
+        if (commandName == nameof(SpawnChild))
+            processFailure.ShouldNotBeNull().InnerException.ShouldBeOfType<UnauthorizedAccessException>();
+        else
+            processFailure.ShouldNotBeNull().InnerException.ShouldBeOfType<OverflowException>()
+                .Message.ShouldBe("Work item event ordinals are exhausted.");
         result.Accepted.ShouldBeFalse();
         result.EventCount.ShouldBe(0);
         result.RejectionEventType.ShouldBeNull();

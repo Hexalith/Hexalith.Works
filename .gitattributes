@@ -182,3 +182,5 @@ src/Hexalith.Works/Recovery/WorksProcessDelegationProvider.cs whitespace=cr-at-e
 src/Hexalith.Works/Routing/WorksCatalogAdapters.cs whitespace=cr-at-eol
 src/Hexalith.Works/Routing/WorksCatalogDeclarations.cs whitespace=cr-at-eol
 tests/Hexalith.Works.IntegrationTests/WorksSdkProofIntentRegistry.cs whitespace=cr-at-eol
+tests/Hexalith.Works.IntegrationTests/WorksRoutingCatalogTests.cs whitespace=cr-at-eol
+tests/Hexalith.Works.IntegrationTests/WorksRecoveryGatewayRoutingTests.cs whitespace=cr-at-eol

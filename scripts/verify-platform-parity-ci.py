@@ -28,6 +28,8 @@ DEPENDENCIES = (
     "Hexalith.Platform",
 )
 COORDINATORS = ("verify-platform-parity-ci.py", "verify-platform-parity-ci.sh")
+REGISTRY_TEST = "TwoParentsRaceThroughRegistryAndPersistOneChildAndAttachedEdge"
+REGISTRY_CLASS = "Hexalith.Works.IntegrationTests.WorksSdkRecoveryPipelineSmokeTests"
 REQUIRED_CHECKS = {
     "Release": "platform-release.xml",
     "supportingConsumer": "works-consumer-supporting.xml",
@@ -249,6 +251,54 @@ def require_qualified_runtime(ledger, pinned_sha256):
         )
 
 
+def require_registry_evidence(path, expected_digest):
+    """Match the restart barrier and all settled observations from this gate's recovery process."""
+    phases = [
+        "registry-before-restart", "registry-race-after-restart", "registry-exact-retries",
+        "registry-fresh-pair", "registry-consumed-authorization-denied", "registry-ordinary-denials",
+    ]
+    evidence = path.read_bytes()
+    if hashlib.sha256(evidence).hexdigest() != expected_digest:
+        raise ValueError("Persisted Registry evidence does not match the Platform ledger")
+    observations = [record for line in evidence.splitlines()
+                    if line.strip() and (record := json.loads(line)).get("phase") in phases]
+    if [record["phase"] for record in observations] != phases:
+        raise ValueError("Missing or repeated Registry race observations")
+    barrier, settled, *retries = [record["state"] for record in observations]
+
+    def history(stream):
+        events = settled.get(stream + "Events", "").split(",")
+        if len(events) != settled[stream + "Head"] or any(
+            not event.startswith(f"{position}/") for position, event in enumerate(events, 1)
+        ):
+            raise ValueError("Incomplete Registry race history for " + stream)
+        return [event.split("/", 1)[1] for event in events]
+
+    registry = history("Registry")
+    admission = ["WorkItemCreated", "WorkItemAssigned", "WorkItemClaimed", "ChildAdmitted"]
+    if (
+        barrier["tenant"] != settled["Tenant"]
+        or barrier["child"] != settled["Child"]
+        or set(barrier["parentAdmissionHeads"]) != {settled["Winner"], settled["Loser"]}
+        or len({settled["Winner"], settled["Loser"], settled["Child"]}) != 3
+        or barrier["registryHead"] != 2
+        or settled["RegistryHead"] != 6
+        or settled["ChildHead"] != 1
+        or settled["WinnerHead"] != barrier["parentAdmissionHeads"][settled["Winner"]] + 2
+        or settled["LoserHead"] != barrier["parentAdmissionHeads"][settled["Loser"]]
+        or not settled.get("ReservationId")
+        or settled.get("FencingToken", 0) <= 0
+        or registry[:3] != ["ChildRequested", "ChildRequested", "EdgeReserved"]
+        or registry.count("EdgeRefused") != 1
+        or [event for event in registry[3:] if event != "EdgeRefused"] != ["ChildCreateAuthorized", "EdgeAttached"]
+        or history("Child") != ["WorkItemCreated"]
+        or history("Winner") != [*admission, "ChildSpawned", "WorkItemSuspended"]
+        or history("Loser") != admission
+        or any(observation != settled for observation in retries)
+    ):
+        raise ValueError("The four Registry race streams do not agree across restart, retries and denials")
+
+
 def require_complete_gate(artifacts, pinned_runtime_sha256):
     """Accept only the complete result emitted by the owning canonical verifier."""
     gate = artifacts / "gate"
@@ -289,6 +339,12 @@ def require_complete_gate(artifacts, pinned_runtime_sha256):
             raise ValueError("Missing, failed, skipped or unexecuted canonical lane: " + name)
         if hashlib.sha256(result.read_bytes()).hexdigest() != check.get("sha256"):
             raise ValueError("Canonical lane result changed: " + name)
+    recovery = ET.parse(gate / REQUIRED_CHECKS["liveRecovery"])
+    race = [test for test in recovery.iter("test")
+            if test.get("type") == REGISTRY_CLASS and test.get("method") == REGISTRY_TEST]
+    if len(race) != 1 or race[0].get("result") != "Pass":
+        raise ValueError("The live Registry race must execute and pass exactly once")
+    require_registry_evidence(gate / "persisted-states.jsonl", ledger["rollback"].get("evidenceSha256"))
     qualification = ledger.get("runtimeProducerQualification", {})
     producers = ledger.get("publishedProducers", {})
     if (

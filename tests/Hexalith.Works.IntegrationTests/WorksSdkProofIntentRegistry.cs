@@ -22,7 +22,7 @@ internal sealed class WorksSdkProofIntentRegistry(bool registryProof = false) : 
                 || !(command.Domain == "work-tree" && command.AggregateId == "registry"
                 || command.Domain == "work" && command.AggregateId.StartsWith("work-sdk415-", StringComparison.Ordinal)))
                 throw new InvalidOperationException("The Registry proof target is outside the synthetic topology.");
-            var adapter = WorksCatalogAdapters.RegistryIntents().Single(a =>
+            var adapter = WorksCatalogAdapters.Create().Single(a =>
                 a.CommandType == command.CommandType && a.Declaration.Route.Domain == command.Domain);
             var intent = adapter.CreateIntent(new IdempotencyIntentCommand(command.CommandType, command.Tenant,
                 command.Domain, command.AggregateId, command.Payload, command.Extensions));

@@ -12,7 +12,13 @@ internal static class WorksEffectPurposes
     /// <summary>Restricts each Registry leg to its Platform-owned command, direction and purpose.</summary>
     internal static string ForCommand(EffectIdentity identity, string commandType)
     {
-        if (identity.EffectKind != EffectKindCatalog.Registry) return ForKind(identity.EffectKind);
+        if (identity.EffectKind != EffectKindCatalog.Registry)
+        {
+            if (identity.SourceDomain == "work-tree" || identity.TargetDomain == "work-tree"
+                || commandType is nameof(AdmitChild) or nameof(CreateWorkItem) or nameof(SpawnChild))
+                throw new InvalidOperationException("Registry commands require the Registry effect family.");
+            return ForKind(identity.EffectKind);
+        }
         if (identity.SourceEnvelopeSequence <= 0 || identity.Ordinal != EffectKindCatalog.PrimaryTargetOrdinal)
             throw new InvalidOperationException("Invalid Registry effect occurrence.");
         return (identity.SourceDomain, identity.SourceAggregate, identity.TargetDomain, identity.TargetAggregate, commandType) switch
@@ -22,7 +28,7 @@ internal static class WorksEffectPurposes
             ("work-tree", "registry", "work", _, nameof(CreateWorkItem)) => "works.registry-child-create",
             ("work", _, "work-tree", "registry", nameof(AttachWorkTreeEdge)) => "works.registry-attach",
             ("work-tree", "registry", "work", _, nameof(SpawnChild)) => "works.registry-bookkeeping",
-            // The currently published Platform grant inventory does not include AdmitChild.
+            ("work-tree", "registry", "work", _, nameof(AdmitChild)) => "works.registry-admit",
             _ => throw new InvalidOperationException("Registry command has no authorized Platform purpose."),
         };
     }

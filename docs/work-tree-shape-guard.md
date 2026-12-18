@@ -9,11 +9,11 @@ stream. It counts every reservation for ownership, cycle, subtree depth and quot
 The default maximum depth is 32 and a missing positive quota refuses the reservation. Only
 the Attached dictionary represents authoritative topology.
 
-The proposed transition order is as follows.
+The SDK dispatches these transitions in order.
 
 | Committed source | Next act | Required evidence |
 | --- | --- | --- |
-| ChildRequested | AdmitChild | Exact parent and original request key |
+| ChildRequested | AdmitChild | Original request, exact parent and stable request key |
 | ChildAdmitted | ReserveWorkTreeEdge | Caller fields, captured Unit, digest and parent envelope position |
 | EdgeReserved | AuthorizeChildCreation | Reservation occurrence on the Registry |
 | ChildCreateAuthorized | CreateWorkItem | Current Creating state plus all six creation fields, checked in EventStore |
@@ -29,24 +29,36 @@ SHA-256 and EventStore EffectIdentityCodec.RenderDigest. Exact retries reuse the
 decision and a fresh identical Attached pair needs no parent admission. A changed input under
 the original key records a refusal without copying obligation text into the refusal.
 
-**Deployment remains closed.** The domain decisions and readers do not qualify competing
-writers. The published Platform composition at e2985c46a27cc9c29fafb3fbb0ae0c231295202c
-provides five Registry command grants. It lacks a distinct trusted AdmitChild grant. The
-EventStore server at 946688d8e2aa177e9117d54c9eef52fb5dbe836a requires exactly one
-IRegistryChildCreationEvidenceAdapter on receipt misses. Platform's live qualification
-installed a fixture adapter in its test server. The deployed EventStore server still needs
-the Works RegistryChildCreationEvidenceAdapter. Registering it inside Works would leave
-the remote server without evidence. The Works provider refuses delegation for the whole
-Registry family, including retained plans. Keep the existing single-writer restriction and
-do not enable new routes until the owning hosts and tenant policy have been qualified.
+The live owner catalog declares RequestChild on work-tree. The six trusted legs use
+the same typed intent adapters as the receiving gateway. Only RequestChild and
+parentless CreateWorkItem accept ordinary input in this protocol. The Works provider
+reconstructs every retained effect before requesting delegation. Its checks bind the
+source message, envelope position, target, command type, exact bytes and deterministic
+message and idempotency keys. Platform supplies tenant depth and quota through
+`Works:WorkTree`. Only Development accepts this policy. Missing or invalid quota closes intake and delegation.
+
+The SDK's authenticated origin check binds each command to the target, payload
+digest and workload. Works checks the matching purpose and ordinal. Parent admission
+requires `works.registry-admit` for `work/AdmitChild`. Before either parent operation,
+the Works admission stage also reads the committed Registry occurrence. No Registry
+handler calls its own actor. Discovery includes the Registry for enrolled tenants
+with retained work members. Reminder discovery still returns only work items.
+
+**Deployment remains closed.** Platform `acf6764486fdfd56cb642a82f94cee33bf859546`
+provides all six purposes and installs the Works evidence adapter in the remote
+EventStore process. Its Development host requires a single writer, an exact clean
+Works gitlink and no proof runtime. The gitlink still names `4b6fd48e`, which
+predates live enrollment. Keep competing writers disabled pending joint qualification
+and tenant migration. EventStore 7.2.0 exposes one SDK subscription configuration.
+The existing work callback remains active. A second SDK receiver for
+`/work-tree/events` remains an owner integration dependency.
+
 ### Platform race proof
 
 `TwoParentsRaceThroughRegistryAndPersistOneChildAndAttachedEdge` runs in the explicit
-`WorksSdkRecoveryPipelineSmokeTests` class. It uses a fresh synthetic tenant with a
-quota of one supplied to Platform before composition. The proof startup installs the
-Works adapter in the EventStore process, uses the SDK's actor-backed retention checks
-and leaves Platform's authority rules and the server's command catalog intact. The
-offline intent adapters exercise canonical command bytes without registering routes.
+`WorksSdkRecoveryPipelineSmokeTests` class. It selects Platform Registry admission
+for a fresh synthetic tenant with a quota of one. Test startup may never supply the
+EventStore adapter, command authority, token verification or retention for this proof.
 
 Both parent process leases are acquired before submitting either request. The test
 checks the two committed admissions and Registry intake, then stops the host.
@@ -54,8 +66,10 @@ After restart, it renews both original leases before releasing them together. A 
 lease fails the proof. Only the SDK may execute the retained effects. Each observation
 replays the Registry, the child and both parents, and checks all four SDK checkpoints.
 The retained evidence contains envelope positions and event names, owner, fence
-and stream heads. Exact retries, a fresh identical pair and ordinary command denials
-must reproduce that observation. The proof needs the recovery XML and the phase
+and stream heads. Exact retries, a fresh identical pair, an ordinary caller presenting
+the consumed authorization and other ordinary denials must reproduce that observation.
+A signed first delivery after attachment with no receipt needs separate EventStore
+qualification. A genuine retry with its existing receipt must replay that receipt. The proof needs the recovery XML and the phase
 records from the same run. Test discovery alone gives no acceptance credit.
 
 ### G5 compatibility matrix for Story 6.1

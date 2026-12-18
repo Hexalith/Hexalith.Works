@@ -246,6 +246,12 @@ public sealed class WorksSdkProtectedHttpTests
         {
             var envelope = new CommandEnvelope(Actor, Tenant, "work", aggregateId, commandType, payload, Actor, null, Actor, null);
             using HttpResponseMessage response = await SendAsync(envelope, state).ConfigureAwait(true);
+            if (commandType == nameof(SpawnChild))
+            {
+                response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+                (await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(true)).ShouldBeEmpty();
+                continue;
+            }
 
             response.StatusCode.ShouldBe(HttpStatusCode.OK);
             string body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(true);
@@ -285,23 +291,13 @@ public sealed class WorksSdkProtectedHttpTests
         created.Sequence.ShouldBe(1);
         created.Obligation.Description.ShouldBe(acceptedCreateObligation);
 
-        IReadOnlyList<DomainServiceWireEvent> spawnAndSuspend = await AcceptAsync(parentItem,
-            new SpawnChild(tenant, parentItem, childItem, acceptedSpawnObligation, SuspendParentUntilChildCompletes: true),
-            activeParent).ConfigureAwait(true);
-        spawnAndSuspend.Count.ShouldBe(2);
-        DomainServiceWireEvent spawnedWire = spawnAndSuspend[0];
-        spawnedWire.EventTypeName.ShouldBe(typeof(ChildSpawned).FullName);
-        ChildSpawned spawned = JsonSerializer.Deserialize<ChildSpawned>(spawnedWire.Payload, EventStorePayloadSerialization.Options)
-            .ShouldNotBeNull();
-        spawned.Sequence.ShouldBe(4);
-        spawned.ChildWorkItemId.ShouldBe(childItem);
-        spawned.Obligation.Description.ShouldBe(acceptedSpawnObligation);
-        DomainServiceWireEvent suspensionWire = spawnAndSuspend[1];
-        suspensionWire.EventTypeName.ShouldBe(typeof(WorkItemSuspended).FullName);
-        WorkItemSuspended suspension = JsonSerializer.Deserialize<WorkItemSuspended>(
-            suspensionWire.Payload, EventStorePayloadSerialization.Options).ShouldNotBeNull();
-        suspension.Sequence.ShouldBe(5);
-        suspension.AwaitConditions.ShouldBe([new AwaitCondition(childItem)]);
+        var ordinarySpawn = new SpawnChild(tenant, parentItem, childItem, acceptedSpawnObligation, SuspendParentUntilChildCompletes: true);
+        using (var response = await SendAsync(new CommandEnvelope(Actor, Tenant, "work", parentItem.Value, nameof(SpawnChild),
+            JsonSerializer.SerializeToUtf8Bytes(ordinarySpawn), Actor, null, Actor, null), activeParent).ConfigureAwait(true))
+        {
+            response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+            (await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(true)).ShouldBeEmpty();
+        }
 
         const string mismatchDiagnostic = "CreateWorkItem payload identity does not match its command envelope.";
         var mismatch = new CommandEnvelope(
@@ -315,17 +311,24 @@ public sealed class WorksSdkProtectedHttpTests
             Actor, Tenant, "work", createItem.Value, nameof(CreateWorkItem), validJson[..^1], Actor, null, Actor, null);
         await AssertProcessFailureAsync(malformed, invalidJsonSentinel, state: null).ConfigureAwait(true);
 
-        const string spawnMismatchDiagnostic = "SpawnChild payload identity does not match the established work-item state.";
         var spawnMismatch = new CommandEnvelope(
             Actor, Tenant, "work", mismatchItem.Value, nameof(SpawnChild),
             JsonSerializer.SerializeToUtf8Bytes(new SpawnChild(tenant, mismatchItem, childItem, spawnMismatchSentinel)),
             Actor, null, Actor, null);
-        await AssertProcessFailureAsync(spawnMismatch, spawnMismatchSentinel, parentState).ConfigureAwait(true);
+        using (var response = await SendAsync(spawnMismatch, parentState).ConfigureAwait(true))
+        {
+            response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+            (await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(true)).ShouldBeEmpty();
+        }
 
         byte[] validSpawnJson = JsonSerializer.SerializeToUtf8Bytes(new SpawnChild(tenant, parentItem, childItem, spawnInvalidJsonSentinel));
         var malformedSpawn = new CommandEnvelope(
             Actor, Tenant, "work", parentItem.Value, nameof(SpawnChild), validSpawnJson[..^1], Actor, null, Actor, null);
-        await AssertProcessFailureAsync(malformedSpawn, spawnInvalidJsonSentinel, parentState).ConfigureAwait(true);
+        using (var response = await SendAsync(malformedSpawn, parentState).ConfigureAwait(true))
+        {
+            response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+            (await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(true)).ShouldBeEmpty();
+        }
 
         await app.StopAsync(ct).ConfigureAwait(true);
         var entries = logs.Entries;
@@ -333,9 +336,7 @@ public sealed class WorksSdkProtectedHttpTests
         entries.ShouldContain(entry => entry.Exception != null
             && entry.Exception.ToString().Contains(mismatchDiagnostic, StringComparison.Ordinal));
         entries.ShouldContain(entry => entry.Exception != null
-            && entry.Exception.ToString().Contains(spawnMismatchDiagnostic, StringComparison.Ordinal));
-        entries.Count(entry => entry.Exception != null
-            && entry.Exception.ToString().Contains(nameof(JsonException), StringComparison.Ordinal)).ShouldBeGreaterThanOrEqualTo(2);
+            && entry.Exception.ToString().Contains(nameof(JsonException), StringComparison.Ordinal));
         foreach (var entry in entries)
         {
             AssertNoLogEcho(entry.Message);
@@ -510,18 +511,30 @@ public sealed class WorksSdkProtectedHttpTests
             new SubmitCommandRequest(messageId, Tenant, "work", item.Value, commandType.Name,
                 JsonSerializer.SerializeToElement(command, commandType)), bearer: GatewayUiToken("ui", "command:submit"));
         using HttpResponseMessage response = await client.SendAsync(request, ct).ConfigureAwait(true);
-        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
-        response.Content.Headers.ContentType.ShouldNotBeNull().MediaType.ShouldBe("application/problem+json");
         string body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(true);
         body.Length.ShouldBeLessThan(1024);
         List<string> encodedPayloads =
         [
             Convert.ToBase64String(Encoding.UTF8.GetBytes(sentinel)),
             Convert.ToBase64String(Encoding.UTF8.GetBytes(obligation)),
-            encodedCommand.ShouldNotBeNull(),
+            Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(command, commandType)),
         ];
         if (!blank)
             encodedPayloads.Add(Convert.ToBase64String(Encoding.UTF8.GetBytes(obligation.Trim())));
+        if (spawnChild)
+        {
+            // The public gateway refuses the internal operation before payload validation or actor dispatch.
+            response.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+            encodedCommand.ShouldBeNull();
+            AssertNoRejectedContent(body);
+            await gateway.StopAsync(ct).ConfigureAwait(true);
+            AssertSafeLogs();
+            state.SpawnedChildWorkItemIds.ShouldBeEmpty();
+            return;
+        }
+        response.StatusCode.ShouldBe(HttpStatusCode.UnprocessableEntity);
+        response.Content.Headers.ContentType.ShouldNotBeNull().MediaType.ShouldBe("application/problem+json");
+        encodedPayloads.Add(encodedCommand.ShouldNotBeNull());
         AssertNoRejectedContent(body);
         using JsonDocument problem = JsonDocument.Parse(body);
         problem.RootElement.GetProperty("status").GetInt32().ShouldBe((int)HttpStatusCode.UnprocessableEntity);
@@ -556,14 +569,19 @@ public sealed class WorksSdkProtectedHttpTests
             && entry.Message.Contains("Stage=CommandReceived", StringComparison.Ordinal)
             && Equals(entry.Properties.GetValueOrDefault("CommandType"), commandType.Name));
         entries.ShouldContain(entry => entry.Message.Contains("Domain rejection returned to caller", StringComparison.Ordinal));
-        foreach (var (_, message, exception, properties, scopeValues) in entries)
+        AssertSafeLogs();
+
+        void AssertSafeLogs()
         {
-            AssertNoRejectedContent(message);
-            AssertNoRejectedContent(exception?.ToString());
-            foreach (string? rendered in properties.Keys.Cast<object?>()
-                .Concat(properties.Values).Concat(scopeValues).SelectMany(LogValueRepresentations))
+            foreach (var (_, message, exception, properties, scopeValues) in gatewayLogs.Entries)
             {
-                AssertNoRejectedContent(rendered);
+                AssertNoRejectedContent(message);
+                AssertNoRejectedContent(exception?.ToString());
+                foreach (string? rendered in properties.Keys.Cast<object?>()
+                    .Concat(properties.Values).Concat(scopeValues).SelectMany(LogValueRepresentations))
+                {
+                    AssertNoRejectedContent(rendered);
+                }
             }
         }
 
@@ -2595,6 +2613,109 @@ public sealed class WorksSdkProtectedHttpTests
                 });
                 next(app);
             };
+    }
+
+    /// <summary>Exercises each discovered Registry receiver over the protected SDK process route.</summary>
+    [Fact]
+    public async Task RegistryAdmissionRequiresExactCommittedSourceAtTheParent()
+    {
+        CancellationToken token = TestContext.Current.CancellationToken;
+        var tenant = new TenantId(Tenant);
+        var parent = new WorkItemId("parent");
+        var child = new WorkItemId("child");
+        var request = new ChildRequest(tenant, parent, child, new Obligation("Synthetic request"));
+        var registry = new WorkTreeState();
+        var item = new WorkItemState();
+        var created = new WorkItemCreated(parent.Value, 1, tenant, parent, new Obligation("Parent"));
+        item.Apply(created);
+        var history = new List<IEventPayload>();
+        var gateway = Substitute.For<IEventStoreGatewayClient>();
+        gateway.ReadWorkloadStreamAsync(Arg.Is<StreamReadRequest>(read => read.Tenant == Tenant && read.Domain == "work-tree"
+            && read.AggregateId == "registry" && read.FromSequence == 0), Arg.Any<CancellationToken>()).Returns(_ =>
+                Story48Streams.Page(Tenant, "registry", [.. history]) with { Domain = "work-tree" });
+        await using WebApplication app = BuildProtectedHost(new InMemoryReadModelStore(), "http://127.0.0.1:8999",
+            settings: [$"--Works:WorkTree:Tenants:{Tenant}:TopologyQuota=1", "--EventStore:Processes:ReconciliationEnabled=false",
+                "--EventStore:Reminders:ReconciliationEnabled=false"], configure: services => services.AddSingleton(gateway));
+        await app.StartAsync(token).ConfigureAwait(true);
+        using var client = WorksHttpCatalogFixture.Client(app, Address(app));
+
+        async Task<DomainServiceWireResult?> SendAsync(object command, string target, object? state, string? source,
+            int occurrence, string? negative = null)
+        {
+            string type = command.GetType().Name;
+            string domain = target == "registry" ? "work-tree" : "work";
+            string sourceDomain = source == "registry" ? "work-tree" : "work";
+            var identity = new EffectIdentity(Tenant, sourceDomain, source ?? parent.Value, occurrence,
+                EffectKindCatalog.Registry, domain, target, 0);
+            string message = EffectIdentityCodec.ComputeMessageId(identity);
+            string cause = negative == "message" ? "foreign" : $"message-{source}-{occurrence - 1}";
+            string workload = negative == "workload" ? "foreign" : "works";
+            byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(command, command.GetType());
+            var envelope = new CommandEnvelope(message, Tenant, domain, target, type, bytes, message, cause, workload, null);
+            var input = new DomainServiceRequest(envelope, state)
+            {
+                TrustedEffectOrigin = source is null ? null : new TrustedEffectOrigin(identity, workload,
+                    negative == "purpose" ? "works.registry-reserve" : WorksEffectPurposes.ForCommand(identity, type),
+                    cause, type, EffectIdentityCodec.RenderDigest(SHA256.HashData(bytes))),
+            };
+            using HttpResponseMessage response = await client.SendAsync(Request("/process", input, channel: true,
+                assertion: Assertion("domain-service:process")), token).ConfigureAwait(true);
+            if (negative is not null)
+            {
+                response.StatusCode.ShouldBe(HttpStatusCode.Forbidden, negative);
+                (await response.Content.ReadAsByteArrayAsync(token).ConfigureAwait(false)).ShouldBeEmpty();
+                return null;
+            }
+            response.StatusCode.ShouldBe(HttpStatusCode.OK, type);
+            return await response.Content.ReadFromJsonAsync<DomainServiceWireResult>(cancellationToken: token).ConfigureAwait(false);
+        }
+
+        async Task<T> ApplyAsync<T>(object command, string target, object? state, string? source, int occurrence)
+            where T : class, IEventPayload
+        {
+            var result = (await SendAsync(command, target, state, source, occurrence).ConfigureAwait(false)).ShouldNotBeNull();
+            var fact = result.Events.ShouldHaveSingleItem();
+            fact.EventTypeName.ShouldBe(typeof(T).FullName);
+            T payload = JsonSerializer.Deserialize<T>(fact.Payload, EventStorePayloadSerialization.Options).ShouldNotBeNull();
+            if (payload is IWorkTreeEvent edge)
+            {
+                history.Add(edge);
+                registry.Replay(edge);
+            }
+            return payload;
+        }
+
+        _ = await ApplyAsync<ChildRequested>(new RequestChild("request", request), "registry", null, null, 1);
+        var admit = new AdmitChild("request", request);
+        foreach (string negative in new[] { "workload", "purpose", "message" })
+            await SendAsync(admit, parent.Value, item, "registry", 1, negative);
+        await SendAsync(admit, parent.Value, item, null, 1, "ordinary");
+        await SendAsync(admit, "other-parent", item, "registry", 1, "target");
+        var alternate = new WorkItemId("alternate-parent");
+        var alternateState = new WorkItemState();
+        alternateState.Apply(new WorkItemCreated(alternate.Value, 1, tenant, alternate, new Obligation("Other parent")));
+        await SendAsync(admit with { Request = request with { Parent = alternate } },
+            alternate.Value, alternateState, "registry", 1, "different valid parent");
+        await SendAsync(admit, parent.Value, item, "registry", 2, "uncommitted");
+        await SendAsync(admit with { RequestId = "changed" }, parent.Value, item, "registry", 1, "request");
+        await SendAsync(admit with { Request = request with { TenantId = new TenantId("other") } },
+            parent.Value, item, "registry", 1, "tenant");
+        var admitted = await ApplyAsync<ChildAdmitted>(admit, parent.Value, item, "registry", 1);
+        item.Apply(admitted);
+        _ = await ApplyAsync<EdgeReserved>(new ReserveWorkTreeEdge(admitted.Admission, 2), "registry", registry, parent.Value, 2);
+        var authorized = await ApplyAsync<ChildCreateAuthorized>(new AuthorizeChildCreation(admitted.Admission, 2),
+            "registry", registry, "registry", 2);
+        var create = new CreateWorkItem(tenant, child, request.Obligation.Description, Parent: new(tenant, parent))
+            { Authorization = authorized.Authorization };
+        await SendAsync(create, child.Value, null, null, 1, "ordinary");
+        await SendAsync(create with { Authorization = null }, child.Value, null, "registry", 3, "missing token");
+        _ = await ApplyAsync<WorkItemCreated>(create, child.Value, null, "registry", 3);
+        _ = await ApplyAsync<EdgeAttached>(new AttachWorkTreeEdge(authorized.Authorization, 1), "registry", registry, child.Value, 1);
+        await SendAsync(create, child.Value, null, null, 1, "consumed authorization without trusted origin");
+        var spawn = new SpawnChild(tenant, parent, child, request.Obligation.Description) { Authorization = authorized.Authorization };
+        await SendAsync(spawn, parent.Value, item, null, 1, "ordinary");
+        var spawned = await ApplyAsync<ChildSpawned>(spawn, parent.Value, item, "registry", 4);
+        spawned.Authorization.ShouldBe(authorized.Authorization);
     }
 
     private static WebApplication BuildProtectedHost(IReadModelStore store, string partiesAddress,

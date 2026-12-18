@@ -112,8 +112,15 @@ public sealed class LinkConversationRuntimeAdapterTests
                 valid with { TenantId = "tenants" }, valid with { AggregateId = "foreign" },
                 DataContractRoundTripWithTenant(valid, null) })
             {
-                await Should.ThrowAsync<InvalidOperationException>(() =>
-                    aggregate.ProcessAsync(envelope, currentState: null, TestContext.Current.CancellationToken));
+                if (type == typeof(AdmitChild))
+                {
+                    var error = await Should.ThrowAsync<TargetInvocationException>(() =>
+                        aggregate.ProcessAsync(envelope, currentState: null, TestContext.Current.CancellationToken));
+                    error.InnerException.ShouldBeOfType<UnauthorizedAccessException>();
+                }
+                else
+                    await Should.ThrowAsync<InvalidOperationException>(() =>
+                        aggregate.ProcessAsync(envelope, currentState: null, TestContext.Current.CancellationToken));
             }
         }
     }
@@ -456,6 +463,13 @@ public sealed class LinkConversationRuntimeAdapterTests
         ArgumentNullException.ThrowIfNull(command);
         commandName.ShouldBe(command.GetType().Name);
         var aggregate = new WorkItemEventStoreAggregate();
+        if (command is SpawnChild)
+        {
+            var error = await Should.ThrowAsync<TargetInvocationException>(() => aggregate.ProcessAsync(
+                CommandFor(command, Tenant.Value), currentState: null, TestContext.Current.CancellationToken));
+            error.InnerException.ShouldBeOfType<UnauthorizedAccessException>();
+            return;
+        }
         DomainResult expected = InvokeKernel(command);
 
         DomainResult actual = await aggregate.ProcessAsync(

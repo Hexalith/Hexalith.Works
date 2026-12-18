@@ -296,13 +296,12 @@ public sealed class WorksSdkRecoveryPipelineSmokeTests
         Task StartAsync(Func<DistributedApplication, HttpClient, HttpClient, CancellationToken, Task> body)
             => WorksAppHostSmokeHarness.WithAppHostAsync(ct, body, builder =>
             {
-                Configure(builder, key, digestKey, isolation.ComponentPath, isolation.RedisEndpoint, sources, identity: identity);
+                Configure(builder, key, digestKey, isolation.ComponentPath, isolation.RedisEndpoint, sources, identity: identity, registryAdmission: true);
                 foreach (ProjectResource resource in builder.Resources.OfType<ProjectResource>())
                 {
-                    if (resource.Name is "eventstore" or "works" or "works-ha")
-                        builder.CreateResourceBuilder(resource).WithEnvironment("WORKS_SDK_REGISTRY_PROOF", "1");
                     if (resource.Name is "works" or "works-ha")
-                        builder.CreateResourceBuilder(resource).WithEnvironment("WORKS_SDK_PROOF_CALLBACKS", "1");
+                        builder.CreateResourceBuilder(resource).WithEnvironment("WORKS_SDK_REGISTRY_PROOF", "1")
+                            .WithEnvironment("WORKS_SDK_PROOF_CALLBACKS", "1");
                 }
             }, schedulerVolumeName: isolation.SchedulerVolumeName, certificateDirectory: isolation.CertificateDirectory,
                 developmentCatalogProfilePath: isolation.DevelopmentCatalogProfilePath, registryTenant: tenant);
@@ -397,6 +396,22 @@ public sealed class WorksSdkRecoveryPipelineSmokeTests
             RequestChild winner = requests.Single(r => r.Request.Parent.Value == baseline.Winner);
             await SubmitAsync(client, Submission(winner with { RequestId = "fresh-" + suffix }), token).ConfigureAwait(false);
             (await ObserveAsync("registry-fresh-pair").ConfigureAwait(false)).ShouldBe(baseline);
+            // Copy the exact consumed authorization out of the committed child stream. This ordinary
+            // submission has no trusted origin and cannot use the successful SDK receipt for the effect.
+            var childAddress = new AggregateIdentity(tenant, "work", child.Value);
+            var (_, childHistory) = await WorksAppHostSmokeHarness.ReadStreamAsync(client, childAddress, token).ConfigureAwait(false);
+            var childEnvelope = childHistory.ShouldHaveSingleItem();
+            var committedChild = Recovery.WorksRecoveryEventDecoder.Decode(childEnvelope.EventTypeName, childEnvelope.Payload)
+                .ShouldBeOfType<WorkItemCreated>();
+            var consumed = committedChild.Authorization.ShouldNotBeNull();
+            consumed.ReservationId.ShouldBe(baseline.ReservationId);
+            consumed.FencingToken.ShouldBe(baseline.FencingToken);
+            var stale = new CreateWorkItem(scope, child, committedChild.Obligation.Description, committedChild.InitialEffort,
+                committedChild.Schedule, committedChild.Parent, committedChild.ExecutorBinding, committedChild.ConversationCorrelationId)
+                { Authorization = consumed };
+            consumed.Matches(stale).ShouldBeTrue();
+            await WorksAppHostSmokeHarness.RequireDeniedAsync(client, childAddress, stale, token).ConfigureAwait(false);
+            (await ObserveAsync("registry-consumed-authorization-denied").ConfigureAwait(false)).ShouldBe(baseline);
             var loser = new WorkItemId(baseline.Loser);
             await WorksAppHostSmokeHarness.RequireDeniedAsync(client, new AggregateIdentity(tenant, "work", child.Value),
                 new CreateWorkItem(scope, child, "Synthetic child", Parent: new(scope, loser)), token).ConfigureAwait(false);
@@ -943,7 +958,8 @@ public sealed class WorksSdkRecoveryPipelineSmokeTests
     internal const int SupportedCandidates = 12;
 
     internal static void Configure(IDistributedApplicationTestingBuilder builder, string key, string digestKey, string componentPath, string redisEndpoint,
-        IReadOnlyList<ProcessSource> recoveryGrants, Uri? telemetryEndpoint = null, WorksPlatformIdentityFixture? identity = null)
+        IReadOnlyList<ProcessSource> recoveryGrants, Uri? telemetryEndpoint = null, WorksPlatformIdentityFixture? identity = null,
+        bool registryAdmission = false)
     {
         bool retainedRollback = WorksAppHostSelection.IsPlatform && Environment.GetEnvironmentVariable("WORKS_PLATFORM_ROOT") is { Length: > 0 } selectedPlatform
             && Path.GetFullPath(builder.AppHostDirectory) != Path.GetFullPath(selectedPlatform);
@@ -1075,6 +1091,8 @@ public sealed class WorksSdkRecoveryPipelineSmokeTests
         foreach (ProjectResource resource in builder.Resources.OfType<ProjectResource>()
             .Where(resource => resource.Name is "works" or "works-ha" or "eventstore" or "eventstore-operations"))
         {
+            // The remote Registry actor host must own the SDK admission chain, retention and evidence adapter.
+            if (registryAdmission && resource.Name == "eventstore") continue;
             IResourceBuilder<ProjectResource> target = builder.CreateResourceBuilder(resource);
             target.WithEnvironment("HexalithEventStoreVersion", WorksSdkProofProducer.Version);
             if (WorksSdkProofProducer.Version.Contains("-story415.", StringComparison.Ordinal))

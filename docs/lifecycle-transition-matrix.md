@@ -4,6 +4,14 @@ A Registry-created child can carry a captured Unit before its first estimate. Re
 This validation leaves the status transition table unchanged. An omitted estimate creates no effort or artificial zero.
 Parent admission records a unit choice without changing status. Only matching Attached evidence can install a child wait.
 
+The SDK entry point denies ordinary parented CreateWorkItem and SpawnChild before any
+event append. The SpawnChild column below describes the historical kernel policy.
+The current public entry is RequestChild on the tenant Registry. A committed request
+authorizes AdmitChild on the exact live parent. A flagged request needs an InProgress
+or Suspended parent. Matching Attached bookkeeping records ChildSpawned once in any
+status, preserves terminal status and appends the wait only to InProgress or Suspended
+parents that lack it. Existing wait order is preserved. See the [Registry protocol](work-tree-shape-guard.md).
+
 > **Single source of truth.** This document enumerates every legal, illegal, and idempotent outcome
 > of the work-item lifecycle state machine across all 15 v1 commands and all 10 `WorkItemStatus`
 > values (including the pre-creation `Unknown` sentinel). It mirrors the pure executable policy in

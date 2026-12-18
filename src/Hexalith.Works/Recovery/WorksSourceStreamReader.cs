@@ -5,6 +5,8 @@ using Hexalith.EventStore.Client.Gateway;
 using Hexalith.EventStore.Client.Processes;
 using Hexalith.EventStore.Client.Streams;
 using Hexalith.EventStore.Contracts.Events;
+using Hexalith.EventStore.Contracts.Effects;
+using Hexalith.EventStore.Contracts.Processes;
 using Hexalith.EventStore.Contracts.Security;
 using Hexalith.EventStore.Contracts.Streams;
 using Hexalith.Works.Projections;
@@ -21,6 +23,20 @@ internal sealed class WorksSourceStreamReader(
 {
     private readonly IEventStoreGatewayClient _gateway = gateway ?? throw new ArgumentNullException(nameof(gateway));
     private readonly WorksRecoveryOptions _options = (options ?? throw new ArgumentNullException(nameof(options))).Value;
+
+    /// <summary>Rebuilds one Registry effect from its authoritative source, including for a retained SDK plan.</summary>
+    internal async Task<bool> MatchesEffectAsync(EffectIdentity identity, string causationId, string commandType,
+        byte[] payload, CancellationToken cancellationToken)
+    {
+        var history = await ReadAsync(identity.Tenant, identity.SourceAggregate, cancellationToken,
+            identity.SourceDomain).ConfigureAwait(false);
+        var fact = history.SingleOrDefault(e => e.Envelope.SequenceNumber == identity.SourceEnvelopeSequence);
+        if (fact is null || fact.Envelope.MessageId != causationId) return false;
+        ProcessEffect? expected = WorksProcessTranslator.TranslateTree(fact).SingleOrDefault();
+        return expected is not null && expected.Kind == identity.EffectKind && expected.Ordinal == identity.Ordinal
+            && expected.TargetDomain == identity.TargetDomain && expected.TargetAggregate == identity.TargetAggregate
+            && expected.CommandType == commandType && expected.CommandPayload.AsSpan().SequenceEqual(payload);
+    }
 
     /// <summary>Reads and validates every committed envelope under one SDK admission/deadline before returning any domain context.</summary>
     internal async Task<IReadOnlyList<WorksCommittedEvent>> ReadAsync(

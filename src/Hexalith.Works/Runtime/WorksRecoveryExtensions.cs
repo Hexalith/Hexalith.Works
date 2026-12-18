@@ -81,7 +81,7 @@ public static class WorksRecoveryExtensions
         if (!string.IsNullOrWhiteSpace(configuration["EventStore:Authentication:Authority"]))
             _ = gateway.AddEventStoreGatewayAuthorityTransport(configuration);
         else
-            _ = gateway.AddEventStoreGatewayWorkloadTransport("work");
+            _ = gateway.AddEventStoreGatewayMultiDomainWorkloadTransport(["work", "work-tree"]);
         if (!string.IsNullOrWhiteSpace(daprHttpEndpoint))
             _ = gateway.AddEventStoreDaprServiceInvocation("eventstore", configuration["DAPR_API_TOKEN"]);
         services.TryAddScoped<WorksSourceStreamReader>();

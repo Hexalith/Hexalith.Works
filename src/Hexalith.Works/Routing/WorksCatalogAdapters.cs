@@ -13,17 +13,11 @@ public static class WorksCatalogAdapters
         Adapter<CreateWorkItem>(), Adapter<SpawnChild>(), Adapter<AssignWorkItem>(), Adapter<QueueWorkItem>(),
         Adapter<ClaimWorkItem>(), Adapter<SuspendWorkItem>(), Adapter<ResumeWorkItem>(), Adapter<CompleteWorkItem>(),
         Adapter<ReportProgress>(), Adapter<ReEstimate>(), Adapter<RescheduleWorkItem>(), Adapter<LinkConversation>(),
-        Adapter<CancelWorkItem>(), Adapter<RejectWorkItem>(), Adapter<ExpireWorkItem>()]);
+        Adapter<CancelWorkItem>(), Adapter<RejectWorkItem>(), Adapter<ExpireWorkItem>(), Adapter<AdmitChild>(),
+        Adapter<RequestChild>(), Adapter<ReserveWorkTreeEdge>(), Adapter<AuthorizeChildCreation>(), Adapter<AttachWorkTreeEdge>()]);
 
-    /// <summary>Offline only. The compiled adapter source continues to return just the live inventory.</summary>
-    internal static IReadOnlyList<IDeclaredIdempotencyIntentAdapter> RegistryIntents() =>
-        [Adapter<RequestChild>("work-tree"), Adapter<AdmitChild>("work"), Adapter<ReserveWorkTreeEdge>("work-tree"),
-            Adapter<AuthorizeChildCreation>("work-tree"), Adapter<AttachWorkTreeEdge>("work-tree"), Adapter<CreateWorkItem>(), Adapter<SpawnChild>()];
-
-    private static DeclaredIdempotencyIntentAdapter<T> Adapter<T>(string? offlineDomain = null) => new(
-        offlineDomain is null
-            ? WorksCatalogDeclarations.Commands.Single(command => command.Route.Execution!.HandlerType == typeof(T).FullName)
-            : WorksCatalogDeclarations.Command(typeof(T), offlineDomain),
+    private static DeclaredIdempotencyIntentAdapter<T> Adapter<T>() => new(
+        WorksCatalogDeclarations.Commands.Single(command => command.Route.Execution!.HandlerType == typeof(T).FullName),
         payload => new Dictionary<string, object?> { ["payload-sha256"] = CanonicalIntentPayload.Sha256(payload) },
         completePayloadFields: payload => new Dictionary<string, object?> { ["payload-sha256"] = CanonicalIntentPayload.Sha256CanonicalJson(payload) });
 }

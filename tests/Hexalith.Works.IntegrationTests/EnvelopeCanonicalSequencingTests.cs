@@ -8,6 +8,8 @@ using System.Text.Json;
 using Hexalith.EventStore.Client.Aggregates;
 using Hexalith.EventStore.Client.Gateway;
 using Hexalith.EventStore.Client.Processes;
+using Hexalith.EventStore.Client.Handlers;
+using Hexalith.Works.Server.Aggregates;
 using Hexalith.EventStore.Client.Projections;
 using Hexalith.EventStore.Contracts.Commands;
 using Hexalith.EventStore.Contracts.Events;
@@ -963,9 +965,16 @@ public sealed class EnvelopeCanonicalSequencingTests
     }
 
     private static Task<DomainResult> ProcessAsync(object command, string messageId, RehydrationResult? currentStream)
-        => new WorkItemEventStoreAggregate().ProcessAsync(
-            CommandFor(command, messageId),
-            currentStream is null ? null : ToDomainServiceCurrentState(currentStream));
+    {
+        var current = currentStream is null ? null : ToDomainServiceCurrentState(currentStream);
+        // Recreate pre-cutover history for sequencing tests. No ordinary child command is admitted by the host.
+        return command switch
+        {
+            SpawnChild legacy => Task.FromResult(WorkItemAggregate.Handle(legacy, DomainStateReplay.Rehydrate<WorkItemState>(current))),
+            CreateWorkItem { Parent: not null } legacy => Task.FromResult(WorkItemAggregate.Handle(legacy, DomainStateReplay.Rehydrate<WorkItemState>(current))),
+            _ => new WorkItemEventStoreAggregate().ProcessAsync(CommandFor(command, messageId), current),
+        };
+    }
 
     private static async Task CommitAsync(
         InMemoryStateManager stateManager,

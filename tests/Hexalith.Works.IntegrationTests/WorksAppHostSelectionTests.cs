@@ -45,6 +45,7 @@ public sealed class WorksAppHostSelectionTests
     {
         (Type TestClass, string Method)[] platformParity =
         [
+            (typeof(WorksSdkRecoveryPipelineSmokeTests), nameof(WorksSdkRecoveryPipelineSmokeTests.TwoParentsRaceThroughRegistryAndPersistOneChildAndAttachedEdge)),
             (typeof(WorksSdkRecoveryPipelineSmokeTests), nameof(WorksSdkRecoveryPipelineSmokeTests.SuccessfulCallbacksRegisterSdkReminderAndProcessWithoutPeriodicRecovery)),
             (typeof(WorksSdkRecoveryPipelineSmokeTests), nameof(WorksSdkRecoveryPipelineSmokeTests.SdkRemindersAndCascadeConvergeThroughPersistedReceiptsAcrossRestart)),
             (typeof(WorksPlatformHistoricalPipelineSmokeTests), nameof(WorksPlatformHistoricalPipelineSmokeTests.PlatformLifecycleTreeClaimFilteringAndSecuritySurviveRestart)),

@@ -93,6 +93,7 @@ internal static class WorksDomainAdapters
         _ = services.AddEventStoreDomainEventHandler<ChildSpawned, WorksRecoveryWakeupHandler<ChildSpawned>>();
         _ = services.AddEventStoreDomainEventHandler<ConversationLinked, WorksRecoveryWakeupHandler<ConversationLinked>>();
         _ = services.AddWorksReminderAndCascadeRecovery(configuration);
+        _ = services.AddEventStoreDomainAdmissionStage<WorksRegistryAdmission>();
         return services;
     }
 

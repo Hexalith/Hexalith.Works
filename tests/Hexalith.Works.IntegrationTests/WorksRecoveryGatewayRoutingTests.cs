@@ -5,12 +5,14 @@ using System.Text.Json;
 using Hexalith.EventStore.Client.Gateway;
 using Hexalith.EventStore.Contracts.Commands;
 using Hexalith.EventStore.Contracts.Streams;
+using Hexalith.EventStore.ServiceDefaults.Authentication;
 
 using Hexalith.Works.Runtime;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.IdentityModel.JsonWebTokens;
 
 using NSubstitute;
 
@@ -156,6 +158,17 @@ public sealed class WorksRecoveryGatewayRoutingTests
         streamAssertion.Single().ShouldNotBeNullOrWhiteSpace();
         streamAssertion.ShouldNotBe(commandAssertion);
         capture.Headers.ShouldNotContainKey("Authorization");
+
+        capture.Stream = new StreamReadPage("tenant-a", "work-tree", "registry", [], new(0, null, null, 0, 0, false, null));
+        CancellationToken token = TestContext.Current.CancellationToken;
+        _ = await client.ReadWorkloadStreamAsync(new StreamReadRequest("tenant-a", "work-tree", "registry"), token);
+        var assertion = new JsonWebToken(capture.Headers["X-Hexalith-Workload-Assertion"].Single());
+        assertion.GetClaim(EventStoreWorkloadAuthenticationDefaults.DomainBindingClaimType).Value.ShouldBe("work-tree");
+        assertion.GetClaim(EventStoreWorkloadAuthenticationDefaults.TenantBindingClaimType).Value.ShouldBe("tenant-a");
+        int calls = capture.Paths.Count;
+        await Should.ThrowAsync<InvalidOperationException>(() =>
+            client.ReadWorkloadStreamAsync(new StreamReadRequest("tenant-a", "other", "registry"), token));
+        capture.Paths.Count.ShouldBe(calls);
     }
 
     private static ServiceProvider BuildProvider(Dictionary<string, string?> settings, CapturingHandler capturing, HttpMessageHandler? tokenHandler = null)
@@ -187,6 +200,7 @@ public sealed class WorksRecoveryGatewayRoutingTests
         // disposed by the caller before they run, and IHttpClientFactory owns this handler's lifetime.
         internal Dictionary<string, string[]>? Headers { get; private set; }
         internal List<string> Paths { get; } = [];
+        internal StreamReadPage Stream { get; set; } = new("tenant-a", "work", "item", [], new(0, null, null, 0, 0, false, null));
 
         protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
@@ -202,7 +216,7 @@ public sealed class WorksRecoveryGatewayRoutingTests
             {
                 Content = Paths[^1].Contains("commands", StringComparison.Ordinal)
                     ? JsonContent.Create(new SubmitCommandResponse("correlation", MessageId: "message"))
-                    : JsonContent.Create(new StreamReadPage("tenant-a", "work", "item", [], new(0, null, null, 0, 0, false, null))),
+                    : JsonContent.Create(Stream),
             });
         }
     }

@@ -96,7 +96,7 @@ public sealed class WorksAppHostSmokeHarnessTests
     }
 
     [Fact]
-    public void RegistryHostUsesServerRetentionAndPreservesTheComposedGrantSet()
+    public void RegistryHostForbidsProofStartupInjection()
     {
         using RSA rsa = RSA.Create(2048);
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
@@ -105,14 +105,12 @@ public sealed class WorksAppHostSmokeHarnessTests
         TrustedEffectAuthorityRule[] rules = [new("works", "works.registry-child-create", "work", nameof(CreateWorkItem))];
         var services = new ServiceCollection();
         services.Configure<TrustedEffectAuthorityOptions>(options => options.Rules = rules);
-        WorksSdkProofHostingStartup.ConfigureProofServices(context, services, "eventstore", Convert.ToBase64String(rsa.ExportPkcs8PrivateKey()));
+        Should.Throw<InvalidOperationException>(() => WorksSdkProofHostingStartup.ConfigureProofServices(
+            context, services, "eventstore", Convert.ToBase64String(rsa.ExportPkcs8PrivateKey())));
         using var provider = services.BuildServiceProvider();
         provider.GetRequiredService<IOptions<TrustedEffectAuthorityOptions>>().Value.Rules.ShouldBe(rules);
-        provider.GetServices<IRegistryChildCreationEvidenceAdapter>().ShouldHaveSingleItem()
-            .ShouldBeOfType<Hexalith.Works.Server.Aggregates.RegistryChildCreationEvidenceAdapter>();
-        services.Single(s => s.ServiceType == typeof(ITrustedEffectRetentionGate)).ImplementationType.ShouldBe(typeof(TrustedEffectRetentionGate));
-        services.Single(s => s.ServiceType == typeof(ITrustedEffectSourceFloorProvider)).ImplementationType.ShouldBe(typeof(ActorTrustedEffectSourceFloorProvider));
-        services.Single(s => s.ServiceType == typeof(ITrustedEffectJointRetentionPolicy)).ImplementationType.ShouldBe(typeof(ActorTrustedEffectJointRetentionPolicy));
+        provider.GetServices<IRegistryChildCreationEvidenceAdapter>().ShouldBeEmpty();
+        services.Any(s => s.ServiceType == typeof(ITrustedEffectRetentionGate)).ShouldBeFalse();
         services.Any(s => s.ServiceType == typeof(IIdempotencyIntentAdapterRegistry)).ShouldBeFalse();
     }
 
@@ -557,8 +555,9 @@ public sealed class WorksAppHostSmokeHarnessTests
         {
             if (request.RequestUri!.AbsolutePath == "/v1.0/healthz")
             {
-                probes++;
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError));
+                // A failed app channel must force another poll even when all metadata is ready.
+                return Task.FromResult(new HttpResponseMessage(++probes == 1
+                    ? HttpStatusCode.InternalServerError : HttpStatusCode.NoContent));
             }
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
@@ -571,10 +570,9 @@ public sealed class WorksAppHostSmokeHarnessTests
             });
         });
         using var client = new HttpClient(handler) { BaseAddress = new Uri("http://127.0.0.1/") };
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        deadline.CancelAfter(TimeSpan.FromMilliseconds(100));
-        await Should.ThrowAsync<OperationCanceledException>(() => WorksAppHostTestReadiness.WaitForWorksActorRuntimeAsync(client, deadline.Token)).ConfigureAwait(true);
-        probes.ShouldBeGreaterThan(0);
+        await WorksAppHostTestReadiness.WaitForWorksActorRuntimeAsync(client, TestContext.Current.CancellationToken)
+            .ConfigureAwait(true);
+        probes.ShouldBe(2);
     }
 
     /// <summary>Real redirected pipe reads settle when the production probe terminates its child.</summary>

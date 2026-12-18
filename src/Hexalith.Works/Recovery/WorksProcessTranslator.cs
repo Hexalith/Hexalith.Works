@@ -246,7 +246,7 @@ internal sealed partial class WorksProcessTranslator(WorksSourceStreamReader str
 
     // This method is reached only after the SDK stream reader has verified the source bytes,
     // message and occurrence against contiguous committed history, including the complete Registry fold.
-    private static IReadOnlyList<ProcessEffect> TranslateTree(WorksCommittedEvent fact)
+    internal static IReadOnlyList<ProcessEffect> TranslateTree(WorksCommittedEvent fact)
     {
         long occurrence = fact.Envelope.SequenceNumber;
         return fact.Payload switch

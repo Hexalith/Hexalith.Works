@@ -17,6 +17,9 @@ using Hexalith.Works.Runtime;
 using Hexalith.Works.Server.Aggregates;
 
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
+using Hexalith.EventStore.Client.Reminders;
 
 using NSubstitute;
 using Shouldly;
@@ -192,7 +195,7 @@ public sealed class WorkTreeGoldenTests
         Should.Throw<InvalidOperationException>(() => intents.Resolve(submitted with { Domain = "foreign" }));
         Should.Throw<InvalidOperationException>(() => intents.Resolve(submitted with { Tenant = "foreign" }));
         if (command == nameof(AdmitChild))
-            Should.Throw<InvalidOperationException>(() => WorksEffectPurposes.ForCommand(identity, command));
+            WorksEffectPurposes.ForCommand(identity, command).ShouldBe("works.registry-admit");
         else
             WorksEffectPurposes.ForCommand(identity, command).ShouldStartWith("works.registry-");
         var authority = Substitute.For<Hexalith.EventStore.Client.Reminders.IReminderDelegationTokenProvider>();
@@ -200,6 +203,39 @@ public sealed class WorkTreeGoldenTests
         await Should.ThrowAsync<InvalidOperationException>(() => new WorksProcessDelegationProvider(authority)
             .CreateAsync(submission, envelope.MessageId!, token));
         authority.ReceivedCalls().ShouldBeEmpty();
+        var policy = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            { [$"Works:WorkTree:Tenants:{tenant}:TopologyQuota"] = "1" }).Build();
+        var environment = Substitute.For<IHostEnvironment>();
+        environment.EnvironmentName.Returns(Environments.Production);
+        var streams = new WorksSourceStreamReader(gateway, Options.Create(new WorksRecoveryOptions()));
+        var provider = new WorksProcessDelegationProvider(authority, streams, policy, environment);
+        // A tenant quota alone cannot enable either public intake or signing retained plans outside the preview.
+        await Should.ThrowAsync<InvalidOperationException>(() => provider.CreateAsync(submission, envelope.MessageId!, token));
+        var request = new RequestChild("request", WorkItemV1Catalog.Admission.Request);
+        var intake = new Hexalith.EventStore.Contracts.Commands.CommandEnvelope("request", tenant, "work-tree", "registry",
+            nameof(RequestChild), JsonSerializer.SerializeToUtf8Bytes(request), "correlation", null, "user", null);
+        var aggregate = new WorkTreeEventStoreAggregate(policy, environment);
+        Should.Throw<UnauthorizedAccessException>(() => aggregate.Handle(request, null, intake));
+        environment.EnvironmentName.Returns(Environments.Development);
+        aggregate.Handle(request, null, intake).IsSuccess.ShouldBeTrue();
+        await Should.ThrowAsync<InvalidOperationException>(() => provider.CreateAsync(submission, "wrong-message", token));
+        await Should.ThrowAsync<InvalidOperationException>(() => provider.CreateAsync(submission with
+            { CommandPayload = [.. effect.CommandPayload, 32] }, envelope.MessageId!, token));
+        await Should.ThrowAsync<InvalidOperationException>(() => provider.CreateAsync(submission with
+            { IdempotencyKey = "different" }, envelope.MessageId!, token));
+        foreach (var other in new[] { identity with { Ordinal = 1 }, identity with { TargetAggregate = "other" },
+            identity with { Tenant = "other" }, identity with { SourceEnvelopeSequence = 99 } })
+        {
+            string key = EffectIdentityCodec.ComputeMessageId(other);
+            await Should.ThrowAsync<InvalidOperationException>(() => provider.CreateAsync(submission with
+                { Identity = other, MessageId = key, IdempotencyKey = key }, envelope.MessageId!, token));
+        }
+        authority.ReceivedCalls().ShouldBeEmpty();
+        var expectedRequest = new ReminderDelegationRequest(submission, "works", WorksEffectPurposes.ForCommand(identity, command), envelope.MessageId!);
+        authority.GetDelegationTokenAsync(expectedRequest, token).Returns("proof");
+        (await provider.CreateAsync(submission, envelope.MessageId!, token)).ShouldBe(
+            new TrustedEffectContext("works", expectedRequest.Purpose, envelope.MessageId!, "proof"));
+        await authority.Received(1).GetDelegationTokenAsync(expectedRequest, token);
         if (command == nameof(CreateWorkItem)) effect.CommandPayload.ShouldBe(Bytes<CreateWorkItem>());
         if (command == nameof(SpawnChild)) effect.CommandPayload.ShouldBe(Bytes<SpawnChild>());
         if (command == nameof(ReserveWorkTreeEdge))

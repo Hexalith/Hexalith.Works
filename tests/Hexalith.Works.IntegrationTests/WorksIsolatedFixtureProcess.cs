@@ -116,7 +116,7 @@ internal sealed class WorksIsolatedFixtureProcess(string directory, string assem
             {
                 await (Task)harness.GetMethod("WithAppHostAsync", BindingFlags.Static | BindingFlags.Public)!
                     .Invoke(null, [canceled.Token, body, configure, "WorksSdkReminderActor", false,
-                        "works-sdk416-isolated", Path.GetFullPath("owned-certificates"), false, null])!;
+                        "works-sdk416-isolated", Path.GetFullPath("owned-certificates"), false, null, null])!;
             }
             catch (InvalidOperationException error) when (error.Message ==
                 "The canonical Platform proof requires its owned catalog profile before composition.")
