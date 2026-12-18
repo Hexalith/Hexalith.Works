@@ -2,7 +2,7 @@
 type: epic
 title: Assign, Discover, and Operate Work Reliably
 parent: initiative-works
-status: in-progress
+status: done
 refined: true
 covers:
 - R17
@@ -66,3 +66,4 @@ This epic owns its mapped Works coordination requirements. Historical scope and 
 
 - Preserve original build acceptance as historical evidence. Parent requirements describe the forward target, not a retroactive acceptance test.
 - Retrospective: `_bmad-output/initiative-works/tickets/epic-assign-discover-and-operate-work-reliably/epic-assign-discover-and-operate-work-reliably-retrospective.md`
+- Decision: 2026-12-08 — Close Epic 4 as `accepted-with-open-items` for the delivered Development scope. The [retrospective](epic-assign-discover-and-operate-work-reliably-retrospective.md) covers Stories 4.7–4.16 and preserves 4.1–4.6. Binding and Claim, qualified delegated queue serving, durable recovery, and Platform cutover and fleet rollback were demonstrated. Closure does not waive the open caller-authority gap, prove live coordinator admission or gateway Abort, or qualify production. The [initiative decision](../../initiative-works.md#completion-decision-for-2026-12-08) retains the forward requirements.
