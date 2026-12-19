@@ -44,14 +44,16 @@ the Works admission stage also reads the committed Registry occurrence. No Regis
 handler calls its own actor. Discovery includes the Registry for enrolled tenants
 with retained work members. Reminder discovery still returns only work items.
 
-**Deployment remains closed.** Platform `acf6764486fdfd56cb642a82f94cee33bf859546`
-provides all six purposes and installs the Works evidence adapter in the remote
-EventStore process. Its Development host requires a single writer, an exact clean
-Works gitlink and no proof runtime. The gitlink still names `4b6fd48e`, which
-predates live enrollment. Keep competing writers disabled pending joint qualification
-and tenant migration. EventStore 7.2.0 exposes one SDK subscription configuration.
-The existing work callback remains active. A second SDK receiver for
-`/work-tree/events` remains an owner integration dependency.
+**Deployment remains closed.** Works uses EventStore 7.4.0 to subscribe to
+`work.events` at `/work/events` and `work-tree.events` at `/work-tree/events`.
+The SDK checks each CloudEvent against its subscription and scopes delivery
+markers by subscription. Both callbacks use `WorksRecoveryWakeupHandler`.
+Registry events wake the process without scheduling work item reminders.
+
+Platform must pin the reviewed Works commit, provide all six purposes and install
+the Works evidence adapter in the remote EventStore process. The Development host
+requires a single writer, an exact clean Works gitlink and no proof runtime.
+Keep competing writers disabled pending joint qualification and tenant migration.
 
 ### Platform race proof
 

@@ -863,14 +863,7 @@ public sealed class WorksSdkProtectedHttpTests
         var store = new InMemoryReadModelStore();
         var markers = new InMemoryEventStoreDomainEventMarkerStore();
         IReminderRegistrar reminders = Substitute.For<IReminderRegistrar>();
-        await using WebApplication app = BuildProtectedHost(store, "http://127.0.0.1:8999", settings:
-            ["--EventStore:Reminders:ReconciliationEnabled=false", "--EventStore:Processes:ReconciliationEnabled=false"], configure: services =>
-        {
-            services.RemoveAll<IEventStoreDomainEventMarkerStore>();
-            services.AddSingleton<IEventStoreDomainEventMarkerStore>(markers);
-            services.RemoveAll<IReminderRegistrar>();
-            services.AddSingleton(reminders);
-        });
+        await using WebApplication app = BuildWakeupHost(store, markers, reminders);
         await app.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(true);
         string tenant = scenario == "reserved-tenant" ? "tenants" : Tenant;
         var created = new WorkItemCreated("wakeup", 1, new TenantId(tenant), new WorkItemId("wakeup"), new Obligation("synthetic"));
@@ -882,14 +875,17 @@ public sealed class WorksSdkProtectedHttpTests
         using var client = WorksHttpCatalogFixture.Client(app, Address(app));
         for (int attempt = 0; attempt < 2; attempt++)
         {
-            using HttpResponseMessage response = await client.SendAsync(Request("/work/events", envelope, channel: true, assertion: null),
+            using HttpResponseMessage response = await client.SendAsync(Delivery("work", envelope),
                 TestContext.Current.CancellationToken).ConfigureAwait(true);
-            response.StatusCode.ShouldBe(attempt == 0 ? HttpStatusCode.InternalServerError : HttpStatusCode.ServiceUnavailable);
+            // The SDK rejects a mismatched domain before acquiring a delivery marker.
+            response.StatusCode.ShouldBe(scenario == "foreign-domain" || attempt > 0
+                ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.InternalServerError);
             store.Count.ShouldBe(0);
             reminders.ReceivedCalls().ShouldBeEmpty();
         }
         (await markers.TryAcquireContentAsync(envelope.MessageId, EventStorePayloadFingerprint.ComputeDelivery(envelope),
-            TestContext.Current.CancellationToken)).Result.ShouldBe(EventStoreDomainEventMarkerAcquisitionResult.InProgress);
+            TestContext.Current.CancellationToken)).Result.ShouldBe(scenario == "foreign-domain"
+                ? EventStoreDomainEventMarkerAcquisitionResult.Acquired : EventStoreDomainEventMarkerAcquisitionResult.InProgress);
 
         // Positive control on the same host: a matching committed fact is accepted and commits its discovery effect.
         var valid = new WorkItemCreated("wakeup", 1, new TenantId(Tenant), new WorkItemId("wakeup"), new Obligation("synthetic"));
@@ -897,7 +893,7 @@ public sealed class WorksSdkProtectedHttpTests
             typeof(WorkItemCreated).FullName!, 1, DateTimeOffset.UnixEpoch, "wakeup-control", "json",
             JsonSerializer.SerializeToUtf8Bytes(valid))
         { Domain = "work" };
-        using (HttpResponseMessage accepted = await client.SendAsync(Request("/work/events", validEnvelope, channel: true, assertion: null),
+        using (HttpResponseMessage accepted = await client.SendAsync(Delivery("work", validEnvelope),
             TestContext.Current.CancellationToken).ConfigureAwait(true))
         {
             accepted.IsSuccessStatusCode.ShouldBeTrue($"A matching wakeup must be accepted; got {(int)accepted.StatusCode}.");
@@ -911,6 +907,74 @@ public sealed class WorksSdkProtectedHttpTests
         _ = await reminders.Received(1).ConvergeAsync(new ReminderTarget(Tenant, "work", "wakeup"), Arg.Any<CancellationToken>()).ConfigureAwait(true);
         (await markers.TryAcquireContentAsync(validEnvelope.MessageId, EventStorePayloadFingerprint.ComputeDelivery(validEnvelope),
             TestContext.Current.CancellationToken)).Result.ShouldBe(EventStoreDomainEventMarkerAcquisitionResult.Completed);
+    }
+
+    /// <summary>Both topics can deliver the same message ID without losing Registry discovery or scheduling Registry reminders.</summary>
+    [Fact]
+    public async Task WorkAndRegistryWakeupsHaveSeparateDeliveryMarkers()
+    {
+        var store = new InMemoryReadModelStore();
+        IReminderRegistrar reminders = Substitute.For<IReminderRegistrar>();
+        await using WebApplication app = BuildWakeupHost(store, new InMemoryEventStoreDomainEventMarkerStore(), reminders);
+        await app.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(true);
+        using var client = WorksHttpCatalogFixture.Client(app, Address(app));
+        string tenant = WorkItemV1Catalog.Tenant.Value;
+        var created = new WorkItemCreated("wakeup", 1, WorkItemV1Catalog.Tenant, new WorkItemId("wakeup"), new Obligation("synthetic"));
+        var requested = new ChildRequested("registry", 1, WorkItemV1Catalog.Tenant, WorkItemV1Catalog.Registry, "request-1", WorkItemV1Catalog.Request);
+        foreach (var envelope in new[]
+        {
+            new EventStoreDomainEventEnvelope(Actor, "wakeup", tenant, typeof(WorkItemCreated).FullName!, 1,
+                DateTimeOffset.UnixEpoch, "work-control", "json", JsonSerializer.SerializeToUtf8Bytes(created)) { Domain = "work" },
+            new EventStoreDomainEventEnvelope(Actor, "registry", tenant, typeof(ChildRequested).FullName!, 1,
+                DateTimeOffset.UnixEpoch, "tree-control", "json", JsonSerializer.SerializeToUtf8Bytes(requested)) { Domain = "work-tree" },
+        })
+        {
+            using HttpRequestMessage delivery = Delivery(envelope.Domain!, envelope);
+            using HttpResponseMessage response = await client.SendAsync(delivery, TestContext.Current.CancellationToken).ConfigureAwait(true);
+            response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+
+        using IServiceScope scope = app.Services.CreateScope();
+        var processes = scope.ServiceProvider.GetRequiredService<ProcessCheckpointStore>();
+        foreach (ProcessSource source in new[] { new ProcessSource(tenant, "work", "wakeup"), new ProcessSource(tenant, "work-tree", "registry") })
+        {
+            (await processes.ContainsCandidateAsync(source, TestContext.Current.CancellationToken).ConfigureAwait(true)).ShouldBeTrue();
+        }
+
+        reminders.ReceivedCalls().Count().ShouldBe(1);
+        _ = await reminders.Received(1).ConvergeAsync(new ReminderTarget(tenant, "work", "wakeup"), Arg.Any<CancellationToken>()).ConfigureAwait(true);
+    }
+
+    private static WebApplication BuildWakeupHost(InMemoryReadModelStore store, InMemoryEventStoreDomainEventMarkerStore markers,
+        IReminderRegistrar reminders)
+        => BuildProtectedHost(store, "http://127.0.0.1:8999", settings:
+            ["--EventStore:Reminders:ReconciliationEnabled=false", "--EventStore:Processes:ReconciliationEnabled=false"], configure: services =>
+        {
+            services.RemoveAll<IEventStoreDomainEventMarkerStore>();
+            services.AddSingleton<IEventStoreDomainEventMarkerStore>(markers);
+            services.RemoveAll<IReminderRegistrar>();
+            services.AddSingleton(reminders);
+        });
+
+    private static HttpRequestMessage Delivery(string domain, EventStoreDomainEventEnvelope envelope)
+    {
+        var cloudEvent = new
+        {
+            specversion = "1.0",
+            id = envelope.MessageId,
+            source = $"hexalith-eventstore/{envelope.TenantId}/{envelope.Domain}",
+            type = envelope.EventTypeName,
+            topic = $"{domain}.events",
+            pubsubname = "pubsub",
+            datacontenttype = "application/json",
+            data = envelope,
+        };
+        var request = new HttpRequestMessage(HttpMethod.Post, $"/{domain}/events")
+        {
+            Content = JsonContent.Create(cloudEvent, new MediaTypeHeaderValue("application/cloudevents+json"), JsonSerializerOptions.Web),
+        };
+        request.Headers.Add(DaprAppChannelToken.HeaderName, ChannelToken);
+        return request;
     }
 
     [Fact]
@@ -1749,7 +1813,8 @@ public sealed class WorksSdkProtectedHttpTests
                 .ShouldContain(EventStoreDomainServicePolicies.SidecarChannel);
         }
 
-        foreach ((HttpMethod method, string route) in new[] { (HttpMethod.Post, "/work/events"), (HttpMethod.Get, "/dapr/config"),
+        foreach ((HttpMethod method, string route) in new[] { (HttpMethod.Post, "/work/events"), (HttpMethod.Post, "/work-tree/events"),
+            (HttpMethod.Get, "/dapr/config"),
             (HttpMethod.Delete, "/actors/WorksSdkReminderActor/unused-synthetic-actor") })
         {
             using var missing = new HttpRequestMessage(method, route);
