@@ -33,7 +33,7 @@ using Shouldly;
 
 namespace Hexalith.Works.IntegrationTests;
 
-/// <summary>Real Redis/Dapr Works SDK recovery with an explicitly synthetic asymmetric authority.</summary>
+/// <summary>Real SDK recovery with separate Platform Registry and fixture authority paths.</summary>
 [Collection(WorksAppHostTestCollection.Name)]
 public sealed class WorksSdkRecoveryPipelineSmokeTests
 {
@@ -257,7 +257,8 @@ public sealed class WorksSdkRecoveryPipelineSmokeTests
         WorksAppHostSelection.IsPlatform.ShouldBeTrue("This proof requires the qualified Platform host.");
         (await WorksAppHostSmokeHarness.PrerequisiteGapAsync(ct).ConfigureAwait(true)).ShouldBeNull();
         string suffix = Guid.NewGuid().ToString("N")[..10];
-        string tenant = "sdk415-tree-" + suffix;
+        string tenant = Environment.GetEnvironmentVariable("WORKS_REGISTRY_TENANT")
+            ?? throw new InvalidOperationException("Platform must select the synthetic Registry tenant.");
         var scope = new TenantId(tenant);
         var child = new WorkItemId("work-sdk415-child-" + suffix);
         var registry = new AggregateIdentity(tenant, "work-tree", "registry");
@@ -276,15 +277,11 @@ public sealed class WorksSdkRecoveryPipelineSmokeTests
         }
 
         SubmitCommandRequest[] submissions = [.. requests.Select(Submission)];
-        using RSA rsa = RSA.Create(2048);
-        string key = Convert.ToBase64String(rsa.ExportPkcs8PrivateKey());
-        string digestKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
         var isolation = await WorksSdkProofRedis.StartAsync(ct, activateSdkWriter: true).ConfigureAwait(true);
         await using var cleanup = isolation.ConfigureAwait(false);
-        await isolation.CaptureDevelopmentCatalogProfileAsync(digestKey, ct).ConfigureAwait(true);
-        var identity = await WorksPlatformIdentityFixture.StartAsync(tenant, binding.PartyId.Value,
-            WorksPlatformIdentityFixture.SyntheticExecutorActor, ct).ConfigureAwait(true);
-        await using var identityCleanup = identity.ConfigureAwait(false);
+        // Only catalog custody is run-local. Platform owns signing, identities, channels and callbacks.
+        await isolation.CaptureDevelopmentCatalogProfileAsync(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)), ct)
+            .ConfigureAwait(true);
 
         async Task SubmitAsync(HttpClient client, SubmitCommandRequest request, CancellationToken token)
         {
@@ -294,16 +291,8 @@ public sealed class WorksSdkRecoveryPipelineSmokeTests
         }
 
         Task StartAsync(Func<DistributedApplication, HttpClient, HttpClient, CancellationToken, Task> body)
-            => WorksAppHostSmokeHarness.WithAppHostAsync(ct, body, builder =>
-            {
-                Configure(builder, key, digestKey, isolation.ComponentPath, isolation.RedisEndpoint, sources, identity: identity, registryAdmission: true);
-                foreach (ProjectResource resource in builder.Resources.OfType<ProjectResource>())
-                {
-                    if (resource.Name is "works" or "works-ha")
-                        builder.CreateResourceBuilder(resource).WithEnvironment("WORKS_SDK_REGISTRY_PROOF", "1")
-                            .WithEnvironment("WORKS_SDK_PROOF_CALLBACKS", "1");
-                }
-            }, schedulerVolumeName: isolation.SchedulerVolumeName, certificateDirectory: isolation.CertificateDirectory,
+            => WorksAppHostSmokeHarness.WithAppHostAsync(ct, body,
+                schedulerVolumeName: isolation.SchedulerVolumeName, certificateDirectory: isolation.CertificateDirectory,
                 developmentCatalogProfilePath: isolation.DevelopmentCatalogProfilePath, registryTenant: tenant);
 
         static ProcessCheckpointStore Checkpoints(DaprClient dapr) => new(new OpenCircuitRetryStore(new DaprReadModelStore(dapr)),
@@ -958,8 +947,7 @@ public sealed class WorksSdkRecoveryPipelineSmokeTests
     internal const int SupportedCandidates = 12;
 
     internal static void Configure(IDistributedApplicationTestingBuilder builder, string key, string digestKey, string componentPath, string redisEndpoint,
-        IReadOnlyList<ProcessSource> recoveryGrants, Uri? telemetryEndpoint = null, WorksPlatformIdentityFixture? identity = null,
-        bool registryAdmission = false)
+        IReadOnlyList<ProcessSource> recoveryGrants, Uri? telemetryEndpoint = null, WorksPlatformIdentityFixture? identity = null)
     {
         bool retainedRollback = WorksAppHostSelection.IsPlatform && Environment.GetEnvironmentVariable("WORKS_PLATFORM_ROOT") is { Length: > 0 } selectedPlatform
             && Path.GetFullPath(builder.AppHostDirectory) != Path.GetFullPath(selectedPlatform);
@@ -974,7 +962,14 @@ public sealed class WorksSdkRecoveryPipelineSmokeTests
                 .SelectMany(project => project.Annotations.OfType<DaprSidecarAnnotation>().Select(annotation => annotation.Sidecar)))
             {
                 DaprSidecarOptionsAnnotation original = sidecar.Annotations.OfType<DaprSidecarOptionsAnnotation>().Single();
-                string restoredPolicy = Path.Combine(platformRoot, "DaprComponents", Path.GetFileName(original.Options.Config!));
+                string policyName = Path.GetFileName(original.Options.Config!);
+                // The archived fleet on SDK 7.2.0 has only one authenticated replay receiver.
+                // Granting its Operations caller a second, nonexistent receiver blocks catalog activation.
+                bool singleSubscriber = policyName == "accesscontrol.works.yaml"
+                    && typeof(Hexalith.EventStore.Client.Subscriptions.EventStoreDomainEventsOptions).Assembly.GetName().Version == new Version(7, 2, 0, 0);
+                string restoredPolicy = singleSubscriber
+                    ? Path.Combine(platformRoot, "DaprComponents", "retained", policyName)
+                    : Path.Combine(platformRoot, "DaprComponents", policyName);
                 File.Exists(restoredPolicy).ShouldBeTrue();
                 sidecar.Annotations.Remove(original);
                 sidecar.Annotations.Add(new DaprSidecarOptionsAnnotation(original.Options with { Config = restoredPolicy }));
@@ -1091,8 +1086,6 @@ public sealed class WorksSdkRecoveryPipelineSmokeTests
         foreach (ProjectResource resource in builder.Resources.OfType<ProjectResource>()
             .Where(resource => resource.Name is "works" or "works-ha" or "eventstore" or "eventstore-operations"))
         {
-            // The remote Registry actor host must own the SDK admission chain, retention and evidence adapter.
-            if (registryAdmission && resource.Name == "eventstore") continue;
             IResourceBuilder<ProjectResource> target = builder.CreateResourceBuilder(resource);
             target.WithEnvironment("HexalithEventStoreVersion", WorksSdkProofProducer.Version);
             if (WorksSdkProofProducer.Version.Contains("-story415.", StringComparison.Ordinal))

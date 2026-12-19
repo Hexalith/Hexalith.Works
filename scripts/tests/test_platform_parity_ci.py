@@ -86,6 +86,37 @@ def bootstrap_fixture(directory):
 
 
 class PlatformParityBootstrapTests(unittest.TestCase):
+    def test_registry_requires_clean_coordinator_with_the_deployed_product(self):
+        with tempfile.TemporaryDirectory() as directory:
+            platform = Path(directory) / "platform"
+            works = platform / "references/Hexalith.Works"
+            (works / "src").mkdir(parents=True)
+            product = works / "src/Owner.cs"
+            product.write_text("// deployed")
+            commit(works)
+            commit(platform)
+            deployed = PARITY.git(works, "rev-parse", "HEAD").decode().strip()
+            (works / "coordinator.md").write_text("later coordinator")
+            commit(works)
+            self.assertEqual(PARITY.registry_revision(works, platform), deployed)
+            link = platform / "linked"
+            link.symlink_to(works)
+            with self.assertRaisesRegex(ValueError, "physical Works"):
+                PARITY.registry_revision(link, platform)
+            (works / "untracked").touch()
+            with self.assertRaisesRegex(ValueError, "clean physical"):
+                PARITY.registry_revision(works, platform)
+            product.write_text("// different")
+            commit(works)
+            with self.assertRaisesRegex(ValueError, "reviewed product"):
+                PARITY.registry_revision(works, platform)
+
+    def test_registry_does_not_accept_bootstrap_links_without_a_deployed_gitlink(self):
+        with tempfile.TemporaryDirectory() as directory:
+            works, _, _ = bootstrap_fixture(directory)
+            with self.assertRaisesRegex(ValueError, "committed Works gitlink"):
+                PARITY.bootstrap(works, Path(directory) / "attempt", registry=True)
+
     def test_real_snapshot_helper_and_local_git_bootstrap_use_only_root_sources(self):
         with tempfile.TemporaryDirectory() as directory:
             works, sdk, platform = bootstrap_fixture(directory)
@@ -136,6 +167,27 @@ class PlatformParityBootstrapTests(unittest.TestCase):
                     self.assertEqual(record["worksRoot"], str(works.resolve()))
                     self.assertEqual(record["status"], "bootstrap-validated; parity-incomplete")
                     self.assertFalse((artifacts / "gate").exists())
+
+    def test_registry_shell_accepts_parent_traversal_only_through_physical_directories(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            works, _, _ = bootstrap_fixture(root)
+            scripts = works / "scripts"
+            scripts.mkdir()
+            for name in PARITY.COORDINATORS:
+                shutil.copyfile(ROOT / "scripts" / name, scripts / name)
+            (root / "alias").symlink_to(scripts.parent)
+            (root / "linked-scripts").symlink_to(scripts)
+            for path in ("works/scripts", "alias/scripts", "linked-scripts"):
+                with self.subTest(path=path):
+                    command = ["bash", path + "/verify-platform-parity-ci.sh", "--artifacts-path", "attempt"]
+                    result = subprocess.run(command, cwd=root, capture_output=True, text=True)
+                    self.assertNotEqual(result.returncode, 0)
+                    if path == "works/scripts":
+                        self.assertNotIn("physical Works coordinator", result.stderr)
+                        self.assertIn("committed Works gitlink", result.stderr)
+                    else:
+                        self.assertIn("physical Works coordinator", result.stderr)
 
     def test_explicit_sdk_export_needs_no_local_tag_and_retains_unqualified_origin(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -349,7 +401,14 @@ class PlatformParityAcceptanceTests(unittest.TestCase):
                              for index, phase in enumerate(phases)]
         self.evidence = self.gate / "persisted-states.jsonl"
         self.evidence.write_text("".join(json.dumps(record) + "\n" for record in self.observations))
+        callbacks = {"pid": 42, "tenant": "fixture", "topics": ["work.events", "work-tree.events"],
+                     "routes": ["/work/events", "/work-tree/events"]}
+        self.callback = self.gate / "registry-callbacks/42.json"
+        self.callback.parent.mkdir()
+        self.callback.write_text(json.dumps(callbacks))
         self.ledger = {
+            "registryStarts": [{"hostingStartups": {"works": {"pid": pid, "tenant": "fixture"}}} for pid in (42, 43)],
+            "registryDeployment": {"tenant": "fixture", "owner": {"commit": "deployed"}, "callbacks": [callbacks]},
             "profile": {"name": "ci", "consumerConfigurations": ["Release"], "agentsConfiguration": "Release"},
             "status": "passed-disposable-synthetic-parity-and-rollback",
             "rollback": {"complete": True, "evidenceSha256": hashlib.sha256(self.evidence.read_bytes()).hexdigest()},
@@ -385,6 +444,44 @@ class PlatformParityAcceptanceTests(unittest.TestCase):
                 path.write_text(f"<assemblies><assembly>{record}</assembly></assemblies>")
                 self.ledger["checks"]["liveRecovery"]["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
                 self.require(self.ledger)
+
+    def test_registry_race_cannot_also_run_in_the_fixture_lane(self):
+        path = self.gate / PARITY.REQUIRED_CHECKS["liveRecoveryFixtures"]
+        path.write_bytes((self.gate / PARITY.REQUIRED_CHECKS["liveRecovery"]).read_bytes())
+        self.ledger["checks"]["liveRecoveryFixtures"]["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+        with self.assertRaisesRegex(ValueError, "Registry race"):
+            self.require(self.ledger)
+
+    def test_completed_registry_deliveries_must_share_a_deployed_writer(self):
+        for mutation in ({"pid": 123}, {"tenant": "other"}, {"topics": ["work.events"]},
+                         {"routes": ["/work-tree/events", "/work/events"]}):
+            with self.subTest(mutation=mutation):
+                ledger = copy.deepcopy(self.ledger)
+                observation = ledger["registryDeployment"]["callbacks"][0]
+                observation.update(mutation)
+                self.callback.write_text(json.dumps(observation))
+                with self.assertRaisesRegex(ValueError, "same deployed Works"):
+                    self.require(ledger)
+
+    def test_both_registry_callbacks_require_independent_physical_evidence(self):
+        self.callback.unlink()
+        with self.assertRaisesRegex(ValueError, "physical Registry callback"):
+            self.require(self.ledger)
+        self.callback.write_text("{}")
+        with self.assertRaisesRegex(ValueError, "deployment ledger"):
+            self.require(self.ledger)
+
+    def test_deployment_tenant_must_match_the_observed_race(self):
+        self.ledger["registryDeployment"]["tenant"] = "other"
+        with self.assertRaisesRegex(ValueError, "deployed tenant"):
+            self.require(self.ledger)
+
+    def test_unknown_registry_phase_cannot_be_ignored(self):
+        with self.evidence.open("a") as stream:
+            stream.write(json.dumps({"phase": "registry-repeated-run"}) + "\n")
+        self.ledger["rollback"]["evidenceSha256"] = hashlib.sha256(self.evidence.read_bytes()).hexdigest()
+        with self.assertRaisesRegex(ValueError, "Missing or repeated"):
+            self.require(self.ledger)
 
     def test_consistent_registry_evidence_must_match_the_same_run_ledger(self):
         self.evidence.write_bytes(self.evidence.read_bytes().replace(b"fixture", b"other"))
@@ -511,6 +608,8 @@ class PlatformParityAcceptanceTests(unittest.TestCase):
         record = {
             "status": "bootstrap-validated; parity-incomplete",
             "coordinatorSha256": PARITY.coordinator_hashes(),
+            "coordinatorCommit": "coordinator",
+            "registryOwner": {"commit": "deployed"},
             "platformOrigin": str(origin),
             "platformRoot": str(selected),
             "sdkRoot": str(self.artifacts / "sdk"),
@@ -519,6 +618,7 @@ class PlatformParityAcceptanceTests(unittest.TestCase):
         }
         snapshot = Mock()
         snapshot.origin_files.return_value = record["platformSourceFiles"]
+        snapshot.verify.return_value = {"registryOwner": record["registryOwner"]}
         bootstrap = self.artifacts / "bootstrap.json"
         bootstrap.write_text(json.dumps(record, indent=2) + "\n")
         return record, snapshot, bootstrap
@@ -545,12 +645,29 @@ class PlatformParityAcceptanceTests(unittest.TestCase):
                     PARITY.main()
                 self.assertEqual(bootstrap.read_bytes(), original)
 
-    def test_main_accepts_complete_gate_using_the_bootstrapped_platform_pin(self):
+    def test_main_rejects_ledger_from_a_different_deployed_commit(self):
         record, snapshot, bootstrap = self.main_fixture()
+        original = bootstrap.read_bytes()
+        self.ledger["registryDeployment"]["owner"] = {"commit": "foreign"}
         (self.gate / "ledger.json").write_text(json.dumps(self.ledger))
         with (
             patch("sys.argv", ["parity", "--artifacts-path", str(self.artifacts)]),
             patch.object(PARITY, "bootstrap", return_value=({}, record, snapshot)),
+            patch.object(PARITY.subprocess, "run"),
+            self.assertRaisesRegex(ValueError, "Registry inputs changed"),
+        ):
+            PARITY.main()
+        self.assertEqual(bootstrap.read_bytes(), original)
+
+    def test_main_accepts_complete_gate_using_the_bootstrapped_platform_pin(self):
+        record, snapshot, bootstrap = self.main_fixture()
+        (self.gate / "ledger.json").write_text(json.dumps(self.ledger))
+        with (
+            patch("sys.argv", ["parity", "--works-root", str(ROOT / "scripts/.."),
+                               "--artifacts-path", str(self.artifacts)]),
+            patch.object(PARITY, "bootstrap", return_value=({}, record, snapshot)),
+            patch.object(PARITY, "registry_revision", return_value="deployed"),
+            patch.object(PARITY, "git", return_value=b"coordinator"),
             patch.object(PARITY.subprocess, "run") as run,
         ):
             PARITY.main()

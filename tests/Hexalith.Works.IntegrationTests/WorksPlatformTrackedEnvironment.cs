@@ -5,7 +5,7 @@ namespace Hexalith.Works.IntegrationTests;
 internal static class WorksPlatformTrackedEnvironment
 {
     /// <summary>Exact tracked keys.</summary>
-    internal static readonly string[] Keys = ["DOTNET_ENVIRONMENT", "Works__Recovery__UseSdkRuntime", "Works__Projection__UseSdkDelivery"];
+    internal static readonly string[] Keys = ["DOTNET_ENVIRONMENT", "DOTNET_ROLL_FORWARD", "Works__Recovery__UseSdkRuntime", "Works__Projection__UseSdkDelivery"];
 
     /// <summary>Tracked key prefixes.</summary>
     internal static readonly string[] Prefixes = ["EventStore__RateLimiting__", "Authentication__Workload__AllowedCallers__"];

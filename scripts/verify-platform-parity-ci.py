@@ -35,6 +35,7 @@ REQUIRED_CHECKS = {
     "supportingConsumer": "works-consumer-supporting.xml",
     "retainedStartupPreflight": "retained-preflight.xml",
     "liveRecovery": "platform-recovery.xml",
+    "liveRecoveryFixtures": "platform-recovery-fixtures.xml",
     "liveHistorical": "platform-historical.xml",
     "liveHa": "platform-ha.xml",
     "liveMtls": "platform-mtls.xml",
@@ -89,7 +90,24 @@ def link_roots(destination, sources, declarations):
         target.symlink_to(source, target_is_directory=True)
 
 
-def bootstrap(works, artifacts, runtime_sdk_root=None):
+def registry_revision(works, platform):
+    """The coordinator may select a later Platform pin but cannot change deployed product inputs."""
+    link = git(platform, "ls-tree", "HEAD", "--", "references/Hexalith.Works").decode().split()
+    if len(link) != 4 or link[:2] != ["160000", "commit"] or link[3] != "references/Hexalith.Works":
+        raise ValueError("Platform requires a committed Works gitlink")
+    if works.resolve() != works or git(
+        works, "status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none"
+    ):
+        raise ValueError("Registry requires a clean physical Works coordinator")
+    deployed = link[2]
+    if git(works, "diff", "--name-only", deployed, "HEAD", "--", "src", "tests", "Directory.*", "global.json",
+           "tools/source-debug-dependencies.json", "eng/published-builds.json", ".config", "references",
+           ":(exclude)references/Hexalith.Platform"):
+        raise ValueError("Platform's Works gitlink differs from the reviewed product inputs")
+    return deployed
+
+
+def bootstrap(works, artifacts, runtime_sdk_root=None, *, registry=False):
     coordinators = coordinator_hashes()
     paths = declared(works)
     sources = {}
@@ -99,6 +117,7 @@ def bootstrap(works, artifacts, runtime_sdk_root=None):
             raise ValueError("Initialize the root-declared dependency before parity: references/" + name)
         sources[name] = path.resolve()
     platform = sources["Hexalith.Platform"]
+    deployed = registry_revision(works, platform) if registry else None
     snapshot = load_snapshot(platform)
     original = snapshot.origin_files(platform)
     commit = snapshot.revision(platform)
@@ -153,7 +172,8 @@ def bootstrap(works, artifacts, runtime_sdk_root=None):
     (workspace / "works").symlink_to(works, target_is_directory=True)
     execution_root = workspace / "platform"
     binding = artifacts / "platform-source-binding.json"
-    snapshot.create(selected_platform, execution_root, binding, upstream_origin=platform)
+    options = {"registry_owner": works} if registry else {}
+    snapshot.create(selected_platform, execution_root, binding, upstream_origin=platform, **options)
     # Schema 2 recorded_gitlink reads 160000 gitlinks from the Platform tree. The snapshot
     # export has no Git index; attach the origin clone's owning index without changing
     # snapshot bytes or dependency symlinks. The verifier still runs from this root so
@@ -178,6 +198,12 @@ def bootstrap(works, artifacts, runtime_sdk_root=None):
         "platformSourceBinding": str(binding),
         "rootDependencies": {name: str(path) for name, path in sources.items()},
     }
+    if registry:
+        owner = snapshot.verify(binding, execution_root)["registryOwner"]
+        if owner["commit"] != deployed or owner["root"] != str(execution_root / "references/Hexalith.Works"):
+            raise ValueError("The Platform snapshot did not select the deployed Works checkout")
+        record["registryOwner"] = owner
+        record["coordinatorCommit"] = git(works, "rev-parse", "HEAD").decode().strip()
     (artifacts / "bootstrap.json").write_text(json.dumps(record, indent=2) + "\n")
     environment = os.environ.copy()
     # Shared prepare may export Configuration=Release and a Dapr init receipt into the
@@ -261,7 +287,7 @@ def require_registry_evidence(path, expected_digest):
     if hashlib.sha256(evidence).hexdigest() != expected_digest:
         raise ValueError("Persisted Registry evidence does not match the Platform ledger")
     observations = [record for line in evidence.splitlines()
-                    if line.strip() and (record := json.loads(line)).get("phase") in phases]
+                    if line.strip() and (record := json.loads(line)).get("phase", "").startswith("registry-")]
     if [record["phase"] for record in observations] != phases:
         raise ValueError("Missing or repeated Registry race observations")
     barrier, settled, *retries = [record["state"] for record in observations]
@@ -297,6 +323,31 @@ def require_registry_evidence(path, expected_digest):
         or any(observation != settled for observation in retries)
     ):
         raise ValueError("The four Registry race streams do not agree across restart, retries and denials")
+    return settled["Tenant"]
+
+
+def require_registry_callbacks(gate, ledger, tenant):
+    """Require both completed deliveries on one actual Works boot, independently of reconciliation."""
+    starts = ledger.get("registryStarts", [])
+    writers = [record["hostingStartups"]["works"] for record in starts]
+    pids = {writer["pid"] for writer in writers if writer.get("tenant") == tenant}
+    if (len(writers) != 2 or len(pids) != 2
+            or any(type(pid) is not int or pid <= 0 for pid in pids)):
+        raise ValueError("Registry requires two distinct Works starts for this tenant")
+    directory = gate / "registry-callbacks"
+    files = sorted(directory.glob("*.json"))
+    if directory.is_symlink() or not files or any(path.is_symlink() for path in files):
+        raise ValueError("Missing physical Registry callback observations")
+    callbacks = [json.loads(path.read_bytes()) for path in files]
+    if callbacks != ledger["registryDeployment"].get("callbacks"):
+        raise ValueError("Registry callbacks differ from the deployment ledger")
+    for path, observed in zip(files, callbacks, strict=True):
+        pid = observed.get("pid")
+        if (type(pid) is not int or pid not in pids or path.name != f"{pid}.json"
+                or observed.get("tenant") != tenant
+                or observed.get("topics") != ["work.events", "work-tree.events"]
+                or observed.get("routes") != ["/work/events", "/work-tree/events"]):
+            raise ValueError("Both SDK callbacks must complete in the same deployed Works process")
 
 
 def require_complete_gate(artifacts, pinned_runtime_sha256):
@@ -342,9 +393,15 @@ def require_complete_gate(artifacts, pinned_runtime_sha256):
     recovery = ET.parse(gate / REQUIRED_CHECKS["liveRecovery"])
     race = [test for test in recovery.iter("test")
             if test.get("type") == REGISTRY_CLASS and test.get("method") == REGISTRY_TEST]
-    if len(race) != 1 or race[0].get("result") != "Pass":
+    fixtures = ET.parse(gate / REQUIRED_CHECKS["liveRecoveryFixtures"])
+    if (len(race) != 1 or race[0].get("result") != "Pass" or len(list(recovery.iter("test"))) != 1
+            or ledger["checks"]["liveRecovery"]["total"] != 1
+            or any(t.get("method") == REGISTRY_TEST for t in fixtures.iter("test"))):
         raise ValueError("The live Registry race must execute and pass exactly once")
-    require_registry_evidence(gate / "persisted-states.jsonl", ledger["rollback"].get("evidenceSha256"))
+    tenant = require_registry_evidence(gate / "persisted-states.jsonl", ledger["rollback"].get("evidenceSha256"))
+    if not tenant or tenant != ledger.get("registryDeployment", {}).get("tenant"):
+        raise ValueError("Registry evidence differs from the deployed tenant")
+    require_registry_callbacks(gate, ledger, tenant)
     qualification = ledger.get("runtimeProducerQualification", {})
     producers = ledger.get("publishedProducers", {})
     if (
@@ -378,11 +435,13 @@ def main():
     )
     args = parser.parse_args()
     artifacts = args.artifacts_path.resolve()
-    works = args.works_root.resolve()
-    if args.runtime_sdk_root is None:
-        environment, record, snapshot = bootstrap(works, artifacts)
-    else:
-        environment, record, snapshot = bootstrap(works, artifacts, args.runtime_sdk_root)
+    # Check the shell entry point’s scripts/.. path component by component before resolving
+    # the parent traversal so a linked directory cannot disappear during normalization.
+    supplied = args.works_root.absolute()
+    if not args.bootstrap_only and any(part.is_symlink() for part in (supplied, *supplied.parents)):
+        raise ValueError("Registry requires a clean physical Works coordinator")
+    works = supplied.resolve()
+    environment, record, snapshot = bootstrap(works, artifacts, args.runtime_sdk_root, registry=not args.bootstrap_only)
     platform = Path(record["platformRoot"])
     arguments = ["--help"] if args.bootstrap_only else [
         "--profile", "ci",
@@ -396,10 +455,16 @@ def main():
         print("Bootstrap validated; parity remains incomplete.")
         return
     runtime_digest = toolchain_runtime_sha256(platform, environment.get("HexalithBuildsRoot"))
-    require_complete_gate(artifacts, runtime_digest)
+    ledger = require_complete_gate(artifacts, runtime_digest)
     if snapshot.origin_files(Path(record["platformOrigin"])) != record["platformSourceFiles"]:
         raise ValueError("Canonical Platform inputs changed after bootstrap")
     require_unchanged_coordinators(record["coordinatorSha256"])
+    deployed = record["registryOwner"]
+    if (ledger["registryDeployment"].get("owner") != deployed
+            or snapshot.verify(Path(record["platformSourceBinding"]), platform)["registryOwner"] != deployed
+            or git(works, "rev-parse", "HEAD").decode().strip() != record["coordinatorCommit"]
+            or registry_revision(works, platform) != record["registryOwner"]["commit"]):
+        raise ValueError("Registry inputs changed during parity")
     record["status"] = "passed-disposable-synthetic-parity-and-rollback"
     (artifacts / "bootstrap.json").write_text(json.dumps(record, indent=2) + "\n")
 

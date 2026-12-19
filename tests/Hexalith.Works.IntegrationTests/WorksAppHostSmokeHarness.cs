@@ -501,6 +501,36 @@ internal static class WorksAppHostSmokeHarness
             throw new InvalidOperationException("Platform live proofs require explicit owned SDK configuration, Scheduler volume and certificates.");
     }
 
+    private static void VerifyRegistryComposition(IDistributedApplicationTestingBuilder builder)
+    {
+        if (builder.Configuration["Platform:Works:RegistryAdmission"] != "true"
+            || builder.Configuration["Platform:Works:ProofRuntimeManifest"] is not null
+            || builder.Configuration["Works:Authentication:DevSigningKey"] is not null
+            || builder.Resources.OfType<ProjectResource>().Count(p => p.Name == "works") != 1
+            || builder.Resources.Any(p => p.Name == "works-ha"))
+            throw new InvalidOperationException("Registry requires a single Platform writer without proof injection.");
+    }
+
+    private static async Task<Dictionary<string, JsonElement?>> RegistryHostingEvidenceAsync(
+        DistributedApplication app, string tenant, CancellationToken token)
+    {
+        var records = new Dictionary<string, JsonElement?>(StringComparer.Ordinal);
+        foreach (string resource in new[] { "works", "eventstore" })
+        {
+            if (!app.ResourceNotifications.TryGetCurrentState(resource, out ResourceEvent? current)
+                || current.Snapshot.EnvironmentVariables.Single(v => v.Name == "Platform__Works__DelegationDirectory").Value
+                    is not { Length: > 0 } directory)
+                throw new InvalidOperationException("Missing Platform Registry observation directory.");
+            string path = Path.Combine(directory, "registry-" + resource + ".json");
+            JsonElement record = JsonSerializer.Deserialize<JsonElement>(await File.ReadAllBytesAsync(path, token).ConfigureAwait(false));
+            if (record.GetProperty("resource").GetString() != resource || record.GetProperty("tenant").GetString() != tenant)
+                throw new InvalidOperationException("Registry startup does not match the selected resource and tenant.");
+            records.Add(resource, record);
+        }
+
+        return records;
+    }
+
     /// <summary>Starts the owned SDK topology, verifies readiness, runs the proof and disposes it for a genuine restart.</summary>
     public static async Task WithAppHostAsync(
         CancellationToken cancellationToken,
@@ -515,10 +545,13 @@ internal static class WorksAppHostSmokeHarness
         string? registryTenant = null)
     {
         ArgumentNullException.ThrowIfNull(body);
-        if (registryTenant is not null && (useRetainedHost || !WorksAppHostSelection.IsPlatform
+        if (registryTenant is not null && (useRetainedHost || !WorksAppHostSelection.IsPlatform || configure is not null
+            || registryTenant != Environment.GetEnvironmentVariable("WORKS_REGISTRY_TENANT")
+            || string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("WORKS_REGISTRY_BEARER_FILE"))
             || !registryTenant.StartsWith("sdk415-tree-", StringComparison.Ordinal)
             || registryTenant.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-')))
             throw new InvalidOperationException("The Registry proof requires an isolated Platform tenant.");
+        if (registryTenant is not null) configure = VerifyRegistryComposition;
         RequireOwnedPlatformFixture(WorksAppHostSelection.IsPlatform, configure is not null, schedulerVolumeName, certificateDirectory);
         if (WorksAppHostSelection.IsPlatform && !useRetainedHost && string.IsNullOrWhiteSpace(developmentCatalogProfilePath))
             throw new InvalidOperationException("The canonical Platform proof requires its owned catalog profile before composition.");
@@ -541,7 +574,7 @@ internal static class WorksAppHostSmokeHarness
         IDistributedApplicationTestingBuilder builder = await DistributedApplicationTestingBuilder
             .CreateAsync(useRetainedHost ? WorksAppHostSelection.RetainedEntryPoint() : WorksAppHostSelection.EntryPoint(),
                 [
-                    "--EnableKeycloak=false",
+                    .. (registryTenant is null ? new[] { "--EnableKeycloak=false" } : Array.Empty<string>()),
                     .. (registryTenant is null ? Array.Empty<string>()
                         : new[] { "--Platform:Works:RegistryAdmission=true", $"--Platform:Works:SyntheticTenantId={registryTenant}",
                             $"--Platform:Works:WorkTree:Tenants:{registryTenant}:TopologyQuota=1" }),
@@ -550,7 +583,7 @@ internal static class WorksAppHostSmokeHarness
                     .. (certificateDirectory is null ? Array.Empty<string>() : new[] { $"--Dapr:Mtls:CertificateDirectory={certificateDirectory}" }),
                     .. (developmentCatalogProfilePath is null || useRetainedHost ? Array.Empty<string>()
                         : new[] { $"--Platform:Works:DevelopmentCatalogProfile={developmentCatalogProfilePath}" }),
-                    $"--Works:Authentication:DevSigningKey={DevSigningKey}",
+                    .. (registryTenant is null ? new[] { $"--Works:Authentication:DevSigningKey={DevSigningKey}" } : Array.Empty<string>()),
                     // These acceptance facts share fixed localhost control-plane addresses and are serialized by
                     // WorksAppHostTestCollection. Preserve those ports instead of the testing builder's default
                     // randomization so daprd reaches the AppHost-owned placement and scheduler proxies.
@@ -565,7 +598,8 @@ internal static class WorksAppHostSmokeHarness
             .ConfigureAwait(true);
 
         await WithCreatedAppHostAsync(builder, cancellationToken, startupCts.Token, body, configure,
-            actorTypeName, expectWorksReadinessDegraded, schedulerVolumeName, useRetainedHost).ConfigureAwait(true);
+            actorTypeName, expectWorksReadinessDegraded, schedulerVolumeName, useRetainedHost,
+            registryTenant: registryTenant).ConfigureAwait(true);
     }
 
     /// <summary>Owns a created testing builder through configuration, execution and bounded cleanup.</summary>
@@ -580,7 +614,8 @@ internal static class WorksAppHostSmokeHarness
         string? schedulerVolumeName = null,
         bool useRetainedHost = false,
         Func<CancellationToken, Task>? waitForRelease = null,
-        Action<Exception>? reportCleanupFailure = null)
+        Action<Exception>? reportCleanupFailure = null,
+        string? registryTenant = null)
     {
         DistributedApplication? app = null;
         Exception? primaryException = null;
@@ -628,7 +663,7 @@ internal static class WorksAppHostSmokeHarness
             IsolateApplicationPorts(builder, discoveryDirectory, WorksAppHostSelection.IsPlatform,
                 WorksAppHostSelection.ControlPlanePorts, Environment.GetEnvironmentVariable("WORKS_PLATFORM_DAPRD_RUNTIME_PATH"),
                 preserveGatewayHttpPort: useRetainedHost);
-            Dictionary<string, string> hostingEvidence = WorksAppHostSelection.IsPlatform
+            Dictionary<string, string> hostingEvidence = WorksAppHostSelection.IsPlatform && registryTenant is null
                 ? AssignHostingEvidence(builder, discoveryDirectory) : [];
             if (WorksAppHostSelection.IsPlatform)
             {
@@ -721,7 +756,7 @@ internal static class WorksAppHostSmokeHarness
                     assembly = hostAssembly,
                     sha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(hostAssembly))),
                     directory = builder.AppHostDirectory,
-                    role = useRetainedHost ? "retained-rollback" : "platform-target",
+                    role = useRetainedHost ? "retained-rollback" : registryTenant is null ? "platform-target" : "platform-registry",
                     schedulerVolume = schedulerVolumeName,
                     controlPlanePorts = new
                     {
@@ -750,7 +785,9 @@ internal static class WorksAppHostSmokeHarness
                     runtimeModules = RuntimeModules(builder),
                     managedRuntime = WorksManagedRuntimeEvidence.Capture(app, builder.Resources.OfType<ProjectResource>(),
                         builder.AppHostAssembly!.GetCustomAttribute<AssemblyConfigurationAttribute>()!.Configuration),
-                    hostingStartups = await ReadHostingEvidenceAsync(hostingEvidence, cancellationToken).ConfigureAwait(false),
+                    hostingStartups = registryTenant is null
+                        ? await ReadHostingEvidenceAsync(hostingEvidence, cancellationToken).ConfigureAwait(false)
+                        : await RegistryHostingEvidenceAsync(app, registryTenant, startupToken).ConfigureAwait(false),
                     // Platform's composed values (evaluated from its own callbacks before the fixture ran), the keys the
                     // fixture wrote, and each module's effective launched environment, for independent comparison.
                     compositionGuard,
@@ -1003,7 +1040,7 @@ internal static class WorksAppHostSmokeHarness
         ArgumentNullException.ThrowIfNull(target);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pageSize);
         var events = new List<StreamReadEvent>();
-        string token = MintToken(target.TenantId, target.Domain);
+        string token = GatewayBearer(target.TenantId, target.Domain);
         long cursor = 0;
         long observedHead = 0;
         for (int pageIndex = 0; pageIndex < MaxEvidencePages; pageIndex++)
@@ -1043,6 +1080,34 @@ internal static class WorksAppHostSmokeHarness
         }
 
         throw new InvalidOperationException("[stream] Evidence exceeded the proof harness page limit.");
+    }
+
+    // Registry requests use only the ordinary user credential supplied by Platform. Re-read it
+    // for each command and poll so a restart never requires the harness to issue a fresh token.
+    private static string GatewayBearer(string tenant, string domain)
+    {
+        if (!tenant.StartsWith("sdk415-tree-", StringComparison.Ordinal)) return MintToken(tenant, domain);
+        if (!WorksAppHostSelection.IsPlatform || tenant != Environment.GetEnvironmentVariable("WORKS_REGISTRY_TENANT")
+            || domain is not ("work" or "work-tree") || PlatformCommandSigningKey.Value is not null)
+            throw new InvalidOperationException("Registry gateway access requires the selected Platform tenant.");
+        return ReadRegistryBearer(Environment.GetEnvironmentVariable("WORKS_REGISTRY_BEARER_FILE"));
+    }
+
+    /// <summary>Reads the private, short-lived ordinary caller credential without disclosing its contents.</summary>
+    internal static string ReadRegistryBearer(string? path)
+    {
+        const string failure = "Registry requires a private Platform caller credential.";
+        if (!OperatingSystem.IsLinux() || string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path)
+            || new FileInfo(path) is not { Exists: true, LinkTarget: null, Length: > 0 and <= 32768 })
+            throw new InvalidOperationException(failure);
+        using var input = File.OpenRead(path);
+        if ((File.GetUnixFileMode(input.SafeFileHandle) & ~(UnixFileMode.UserRead | UnixFileMode.UserWrite)) != 0)
+            throw new InvalidOperationException(failure);
+        using var reader = new StreamReader(input);
+        string bearer = reader.ReadToEnd().Trim();
+        if (bearer.Length == 0 || bearer.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('.' or '-' or '_')))
+            throw new InvalidOperationException(failure);
+        return bearer;
     }
 
     /// <summary>Mints a development bearer token scoped to one tenant and domain.</summary>
@@ -1096,7 +1161,7 @@ internal static class WorksAppHostSmokeHarness
         var submission = new SubmitCommandRequest(Guid.NewGuid().ToString(), target.TenantId, target.Domain,
             target.AggregateId, typeof(T).Name, JsonSerializer.SerializeToElement(command));
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/commands") { Content = JsonContent.Create(submission) };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", MintToken(target.TenantId, target.Domain));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", GatewayBearer(target.TenantId, target.Domain));
         using var response = await client.SendAsync(request, token).ConfigureAwait(false);
         if (response.StatusCode == HttpStatusCode.Forbidden) return;
         if (response.StatusCode != HttpStatusCode.Accepted)
@@ -1119,7 +1184,7 @@ internal static class WorksAppHostSmokeHarness
         {
             Content = JsonContent.Create(command),
         };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", MintToken(command.Tenant, command.Domain));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", GatewayBearer(command.Tenant, command.Domain));
 
         using HttpResponseMessage response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
         response.StatusCode.ShouldBe(HttpStatusCode.Accepted, $"[submission] {command.CommandType} must return 202 Accepted.");
@@ -1145,7 +1210,7 @@ internal static class WorksAppHostSmokeHarness
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/commands/status/{Uri.EscapeDataString(messageId)}");
             request.Headers.Add("X-Hexalith-Tenant", target.TenantId);
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", MintToken(target.TenantId, target.Domain));
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", GatewayBearer(target.TenantId, target.Domain));
 
             using HttpResponseMessage response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
             if (response.StatusCode == HttpStatusCode.OK)

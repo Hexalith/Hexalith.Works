@@ -85,6 +85,8 @@ All three stories bind INV-1–3. The supporting FR-10 cascade, FR-12 Unit, and 
 
 ## Notes
 
+- [Current Story 6.1 owner handoffs and live qualification gate](#story-61-owner-handoffs-after-verification) supersede the earlier assignments below.
+
 - Decision: 2026-12-08 — Approved Epic 6 and the three story acceptance checks for a ticket-only commit. Implementation requires separate approval.
 - Decision: 2026-12-08 — one serial lane, 6.1 → 6.2 → 6.3. 6.1 supplies the persisted edge, fence and basic parent bookkeeping that 6.2 needs.
 - Decision: 2026-12-08 — 6.2 first uses the shared Registry topology reader for its cascade and closes incomplete admissions. 6.3 reuses that reader for child recovery and proves consumer migration, attach replay and occurrence-bound Resume.
@@ -147,3 +149,237 @@ The [verification report](../../../../.artifacts/story-6-1-verification/RESULTS.
 Resume `bmad-build 6.1` from the existing plan once the above evidence agrees on one candidate and the owners record joint protocol review. Reconcile the Works EventStore and Platform gitlinks with the qualified sources, manifest, Release defaults and revision markers. The Architecture check still sees committed EventStore `148b89c7`. Recheck G5, readers, validators and catalogs before enrolling routes and trusted effects for synthetic proof. Keep the single-writer restriction in deployment.
 
 For acceptance, run the plan’s full Debug, Release, four test projects and [Platform race procedure](../../../../docs/work-tree-shape-guard.md#platform-race-proof). Require `TwoParentsRaceThroughRegistryAndPersistOneChildAndAttachedEdge` to pass in `gate/platform-recovery.xml` with the same run’s ledger and `gate/persisted-states.jsonl`. Verify both admissions across restart, four drained streams, one reservation, authorization, creation, attachment and winning spawn/wait, and a durable refusal with no loser bookkeeping or wait. Exact retries, a fresh identical pair and ordinary denials must leave all four heads unchanged. Independently replay the parents and rebuild the Registry to confirm the same owner.
+
+### Story 6.1 owner handoffs after verification
+
+- Decision: 2026-12-18 — Keep **6.1 One Parent Wins the Child** in progress. Resume live qualification only after the owner evidence below agrees on the same inputs. **6.2 Termination drain** stays on hold behind 6.1 and **6.3 Recovery** stays behind 6.2. Keep competing writers disabled. The [approved plan](tickets/story-one-parent-wins-the-child-plan.md), [verification matrix](tickets/story-one-parent-wins-the-child.md#verification), requirements and scope stand. No story was added, dropped or reopened.
+
+#### What the evidence changes
+
+The [resume report](../../../../.artifacts/story-6-1-resume-20261218-205220/RESULTS.md) and [Registry admission report](../../../../.artifacts/registry-admission-20261218/RESULTS.md) cover different snapshots. The [earlier hosted checks](https://github.com/Hexalith/Hexalith.Platform/actions/runs/50315197555) qualify five upstream cases on Platform `e2985c46` and EventStore 7.2.0. Preserve that evidence within its original scope.
+
+| Earlier handoff | Verified progress | Remaining acceptance |
+| --- | --- | --- |
+| Release and checkout alignment | Works now records Builds 6.22.0 `b3f1e2a9c67a0c974a022697707aab8cfb7a3247`, EventStore 7.2.0 `946688d8e2aa177e9117d54c9eef52fb5dbe836a` and Platform `acf6764486fdfd56cb642a82f94cee33bf859546`. Isolated preparation, source Debug, Release and ordinary suites passed. G5 ran separately. | Leave the shared Builds checkout `bfa77871` untouched. Verify the exact clean candidate, published inputs and downstream pin. No further CiCd repair follows from these reports. |
+| Admission grant and enrollment | Platform now has six purposes. Works has 20 typed intents, including public `RequestChild` and six trusted legs. Protected HTTP tests used substituted history. | Prove fresh trusted issuance, committed-source validation, persisted `ChildAdmitted` and denials against the real host. Seeded history and synthetic delegation carry no acceptance credit. |
+| Remote actor | The [separate actor startup](../../../../.artifacts/registry-admission-20261218/actor-policy/actor-startup.json) verified the catalog and one Works adapter, liveness and sidecar health with offline issuer settings. | Prove authenticated dispatch and receipt behavior. The actor had no Works peer or accepted commands. |
+| Subscription | Platform declares the route. Works has Registry wakeup handlers and retained-item reconciliation. The pinned SDK configures one callback. | Observe both real SDK callbacks in the same Works process. Reconciliation can mask a missing callback. |
+
+The ordinary suites passed 904 Unit, 512 Architecture, 3 Property and 1,758 Integration cases. The ordinary runner excluded 25 explicit cases, including the race.
+
+Both invocations of `bash scripts/verify-platform-parity-ci.sh --artifacts-path "$TMPDIR/proof"` exited 1. The [resume ledger](../../../../.artifacts/story-6-1-resume-20261218-205220/parity/gate/ledger.json) and [admission ledger](../../../../.artifacts/registry-admission-20261218/qualified-inputs/gate/ledger.json) each bind 240 Platform passes, 458 supporting passes and the binary and telemetry checks. Both stopped at [archived Works readiness](../../../../.artifacts/registry-admission-20261218/qualified-inputs/gate/retained-preflight.xml). Only the binary inventory persisted. Neither produced recovery XML. The separate [physical owner refusal](../../../../.artifacts/story-6-1-resume-20261218-205220/parity/diagnostic-race.xml) and [proof runtime refusal](../../../../.artifacts/registry-admission-20261218/qualified-inputs/focused-race.xml) occurred before dispatch. No race, restart, retry or denial outcome can be inferred.
+
+#### Order of work
+
+Start with [Works source review](#1-works-source-review). [EventStore delivery](#2-eventstore-delivery), [Platform Identity](#3-platform-identity-and-hosting) and the [Platform readiness investigation](#5-platform-composition-and-readiness) can proceed independently. Agree the SDK and host interfaces before [freezing Works](#4-works-candidate-for-platform). Platform then pins that candidate and proves the composed path. [Resume Works](#6-works-live-qualification) only after joint review.
+
+Use each block in its owning repository. Preserve existing work and all guards. Use `run-with-temp` for disposable jobs, with copies, feeds and build outputs under `$TMPDIR`. Keep sanitized evidence outside scratch. Follow each owner's Git and CiCd rules. These prompts grant no permission to change shared indexes, push, publish, update nested submodules or edit centrally owned files.
+
+#### 1. Works source review
+
+```text
+Hexalith.Works — Prepare the review base for Story 6.1. Keep competing writers off.
+Read the approved story-one-parent-wins-the-child-plan.md (baseline
+6a9e57ee7f0504ea452c3f534b97b115d1548caf) and both December 18
+RESULTS.md reports under .artifacts/registry-admission-20261218 and
+.artifacts/story-6-1-resume-20261218-205220. Preserve the plan and all existing work.
+
+Inspect local commit e8ed7e438837fbb6a9227d01375d6bff188b3d9f, tree
+2d6e336894fe83b50045810ffbdf1ab1f0afb4bd, against parent
+4b6fd48e5a1b866329f4afc7e584fa9e0a0bcd94. At review it was one commit ahead
+of local origin/main. The captured diagnostic 723e02dc7e1ad0bf36165bd77983981ab9fbbd44
+used tree f98a041bf32aa218dbd6ea946ebfc202077b4dec. HEAD adds later verifier
+and test changes plus plan notes. Relative to 576fdd01599989e960a02626bb0e56d68c26f138
+only the notes differ. Preserve those changes. Do not apply the old bundle over HEAD.
+
+Reproduce the candidate in a clean isolated checkout with committed direct inputs,
+including Builds 6.22.0 and FrontComposer. Leave shared Builds and the index alone.
+Return the base, commit, tree, scoped diff, clean status including untracked files,
+direct gitlinks, package and catalog provenance, exact commands and results.
+Identify what Platform can actually resolve. A local commit alone proves no delivery.
+```
+
+#### 2. EventStore delivery
+
+```text
+Hexalith.EventStore — Qualify two SDK subscriptions in one Works host for Story 6.1.
+Start at 7.2.0 (946688d8e2aa177e9117d54c9eef52fb5dbe836a). Inspect
+EventStoreDomainEventsOptions, service registration, endpoint mapping and markers.
+Demonstrate an existing supported path or add backward-compatible SDK support for
+work.events → /work/events and work-tree.events → /work-tree/events together.
+Preserve the single-subscription API, trusted ingress, catalog validation, durable
+acknowledgement, retry and poison handling. Keep competing writers disabled.
+
+Return the supported registration example, exact source and published package
+identity, commands, test output and persisted sidecar evidence. Prove each route
+delivers to the right handler, duplicate delivery across restart is idempotent,
+markers cannot suppress the other route, failures retry and wrong-scope deliveries
+cannot advance work. Include the existing single-route regression.
+
+Preserve G1 and return exact-version receipt and fence evidence. On a signed first
+delivery with no receipt, check current Creating, tenant, parent, child, reservation
+ID, fencing token and reserved payload digest immediately before dispatch.
+Prove Reserved-only, released, superseded and stale post-attachment deliveries
+cannot invoke or append. Fail closed if authoritative evidence is unavailable.
+Separately replay a successful receipt after attachment and restart without
+reinvocation. Verify atomic target events, metadata and receipt, lost-ack replay
+of success, refusal and no-op, retained-floor refusal and same-key tuple or digest
+conflict quarantine with original receipt and target intact. Supply vectors and
+run links for joint review. Flag any required package change before adoption.
+```
+
+#### 3. Platform Identity and hosting
+
+```text
+Hexalith.Platform — Identity/hosting owner, implement the AD-23 Workload Delegation
+Service path for Story 6.1. Supply the real IReminderDelegationTokenProvider behind
+WorksProcessDelegationProvider and configure the remote EventStore JWT verifier.
+Use attested works workload identity, a single Development writer and a synthetic
+tenant. Keep test issuers, proof startup and caller-selected purposes out of this path.
+
+Require committed occurrence verification for each fresh delegation, including
+retained retries. Bind the short-lived asymmetric JWT to issuer, eventstore-gateway
+audience, lifetime, workload, tenant, exact purpose, source domain/id and envelope
+sequence, source message as causation, Registry kind, ordinal zero, target domain/id,
+command type, digest and effect identity. Verify SDK message and idempotency keys,
+exact payload and child creation digest. Preserve all six purpose mappings.
+Match WorksEffectPurposes.ForCommand to WorksTrustedEffectPolicy for admission,
+reservation, authorization, creation, attachment and bookkeeping.
+Only works.registry-admit may carry work/AdmitChild from work-tree/registry
+ChildRequested to the exact same-tenant parent with the original request.
+
+Return issuer and host revisions, redacted effective policy, commands and run links.
+Show real issuance and verification, fresh retry with stable effect identity, then
+jointly demonstrate one persisted ChildAdmitted. Exercise missing authority, invalid
+signature, expiry, wrong audience, workload, purpose, tenant, target including another
+valid parent, altered request, message, sequence, ordinal or digest, and missing or
+gapped source. Fail closed with no unauthorized target change. Show empty 403s at
+protected ingress where applicable. Never include tokens, keys or raw payloads.
+```
+
+#### 4. Works candidate for Platform
+
+```text
+Hexalith.Works — Finalize the reviewed Story 6.1 candidate once EventStore supplies
+the supported dual subscription and Platform agrees the delegation and host inputs.
+Keep competing writers disabled. Use WorksDomainAdapters and the SDK to enroll
+work-tree.events → /work-tree/events alongside work.events → /work/events.
+Preserve WorksRecoveryWakeupHandler and gap-free reconciliation. No custom Dapr
+endpoint, second dispatcher, local issuer or Works-owned host.
+
+Coordinate scripts/verify-platform-parity-ci.py and the Registry path in
+WorksSdkRecoveryPipelineSmokeTests.Configure with Platform. Provide a real clean
+Works checkout for the Registry lane. Remove its reliance on linked consumer roots,
+proof assembly/startup, injected keys and proof callbacks. Keep the SDK lease
+barrier, exact named test, all six observations, evidence validation and other lanes.
+Keep the 20 typed intents, committed source reconstruction, retained-plan checks,
+parent re-read and all purpose and fence denials.
+
+Retain EventStore 7.2.0 unless a reviewed successor is required and approved.
+For a change, reconcile published package, source gitlink, tools/source-debug-dependencies.json,
+Directory.Build.props, Directory.Packages.props, both API/boundary revision markers
+and compatible released Builds inputs with their owners. No private override.
+
+Return one clean, reviewable, independently resolvable Works commit and tree,
+diff from the review base, dependency manifest, Works.Server and catalog hashes.
+Include commands and logs for source Debug, Release restore/build, all four suites,
+parity verifier tests, protected ingress and all six golden occurrence vectors.
+Before any new writer, rerun G5 N↔N+1 for the four historical shapes and eleven new
+types, validators and catalogs. Preserve frozen bytes and reject incomplete fences.
+Keep older readers out of Registry operations. Record joint candidate selection
+with Platform. If the deployed inputs change, re-pin and repeat affected checks.
+```
+
+#### 5. Platform composition and readiness
+
+```text
+Hexalith.Platform — Starting from the evidence at acf6764486fdfd56cb642a82f94cee33bf859546,
+repair Story 6.1 qualification. Investigate retained readiness immediately. Both
+canonical attempts failed WorksPlatformRetainedHostPreflightTests.ArchivedTopologyReachesHealthyReadiness.
+The archived host passed liveness but WaitForRetainedWorksReadinessAsync exceeded
+180 seconds on /ready. Catalog readback refusals are a lead. Establish the cause
+with bounded startup, probe, catalog and sidecar evidence and fix it with the owner.
+Return the reproducer, fix revision, both retained starts, passing retained-preflight.xml
+and timings under the existing budget. Preserve archived binaries and rollback checks.
+
+After Works supplies its reviewed candidate, replace the pre-enrollment gitlink
+4b6fd48e5a1b866329f4afc7e584fa9e0a0bcd94. Prove a physical, clean direct
+references/Hexalith.Works checkout with HEAD equal to the committed gitlink.
+Keep WorksPreviewModel.RequireRegistryOwner and RequireRegistryDeclarations.
+In eng/verify_works_host.py and the host launcher provide one Development Works
+writer with no proof runtime manifest, injected assembly, fixture startup or test
+authority for Registry. Isolate existing fixture-dependent tests from this path.
+Coordinate the real consumer path with Works. Keep every
+existing parity, provenance, isolation, readiness, security and rollback check.
+Require negative tests for linked, dirty, wrong-revision, multi-writer, injected
+and incomplete-catalog inputs. Keep competing writers disabled.
+
+Compose the actual remote EventStoreHost with exactly one revision-matched
+RegistryChildCreationEvidenceAdapter, verified catalog, retention, six grants and
+trusted JWT verification. Supply exact Platform and Works SHAs, package and binary
+hashes, effective broker scopes, routes, tenant policy and redacted host observations.
+Demonstrate both callbacks in the Works process, committed ChildRequested →
+ChildAdmitted, one authorized create and no target mutation on wrong authority.
+Show missing/duplicate adapters cause retryable unavailability without terminal
+receipts. Verify signed stale receipt misses and successful receipt replay with
+EventStore against this host. Prove
+tenant isolation, default depth 32, depth overrides and mandatory positive quota.
+Return the passing preparation, readiness and integration commands, XML and
+persisted evidence. Preserve canonical recording of the named race exactly once
+in gate/platform-recovery.xml. Works owns final race acceptance.
+```
+
+#### 6. Works live qualification
+
+The owners must record joint review of admission, effect identity, receipts and wait occurrence on the selected inputs. Record the deployed Works SHA first, then the Platform SHA that pins it. If a later Works coordinator revision selects that Platform SHA, record it separately and verify the deployed Works checkout and binaries still match the approved candidate. Do not require circular gitlinks or silently substitute a different build.
+
+```text
+bmad-build 6.1 — Resume One Parent Wins the Child in Hexalith.Works from the existing
+approved plan only after checking the Epic 6 owner evidence and joint review.
+If any prerequisite is missing or inconsistent, report the exact gap and stop
+before live dispatch. Keep 6.1 in progress, 6.2 on hold and competing writers off.
+Preserve the shared index, all work, CiCd inputs and every Registry guard.
+
+Use run-with-temp in clean isolated copies with committed dependencies. Export
+HexalithBuildsRoot="$PWD/references/Hexalith.Builds", unset HEXALITH_SOURCE_MAPPING_HASH
+and HexalithSourceMappingMode, and run the plan's source Debug, Release restore,
+build with -warnaserror -m:1 and per-project Unit, Architecture, Property and
+Integration tests. Confirm G1, G5 and the full story verification matrix.
+Run bash scripts/verify-platform-parity-ci.sh --artifacts-path "$TMPDIR/proof"
+inside the wrapper. Save sanitized results outside scratch before exit, including
+on failure. Use a fresh run directory. Record commands, revisions, hashes and exits.
+
+Use one synthetic tenant, quota one, two distinct InProgress parents requesting
+the same new child with suspension via concurrent public RequestChild. Hold both
+SDK process leases. Verify two committed ChildRequested and two ChildAdmitted,
+restart, renew both leases and release together. Drain all four checkpoints.
+Page tenant-scoped gap-free streams using envelope SequenceNumber and exclusive
+LastSequenceReturned. Independently replay both parents and rebuild the Registry.
+
+Require one EdgeReserved, ChildCreateAuthorized, WorkItemCreated and EdgeAttached
+matching tenant, parent, child, ReservationId, FencingToken and reserved payload
+digest. Only then may the winner record one ChildSpawned and one WorkItemSuspended
+with one ChildCompleted(child) wait. Require durable EdgeRefused and no losing
+spawn or wait. Verify stable original input and resolved Unit across effort changes,
+changed input conflict, shape refusals, every fence mismatch, invalid attachment
+and parentless root control in the approved matrix.
+
+Require one passing WorksSdkRecoveryPipelineSmokeTests method named
+TwoParentsRaceThroughRegistryAndPersistOneChildAndAttachedEdge in gate/platform-recovery.xml.
+Verify that same run's gate/ledger.json binds the XML and gate/persisted-states.jsonl
+by SHA-256, with all R1–R11 checks and complete fleet rollback passing.
+Require exactly these observations once in order
+  registry-before-restart
+  registry-race-after-restart
+  registry-exact-retries
+  registry-fresh-pair
+  registry-consumed-authorization-denied
+  registry-ordinary-denials
+Compare all four histories, heads, owner and fence to the drained post-restart
+baseline after each subsequent phase. Ordinary reuse of consumed authorization
+cannot substitute for signed stale first delivery on a receipt miss or successful
+receipt replay. Require those distinct actor proofs on the same candidate.
+Report each criterion and artifact path. Never combine attempts or count discovery,
+supporting suites or standalone diagnostics as live proof. Do not enable writers,
+start 6.2 or authorize tenant cutover.
+```

@@ -14,6 +14,7 @@ using Hexalith.Works.Contracts.Events;
 using Hexalith.Works.Contracts.ValueObjects;
 using Hexalith.Works.Reactor;
 using Hexalith.Works.Runtime;
+using Hexalith.Works.Server.Aggregates;
 
 using Microsoft.Extensions.Logging;
 
@@ -247,43 +248,7 @@ internal sealed partial class WorksProcessTranslator(WorksSourceStreamReader str
     // This method is reached only after the SDK stream reader has verified the source bytes,
     // message and occurrence against contiguous committed history, including the complete Registry fold.
     internal static IReadOnlyList<ProcessEffect> TranslateTree(WorksCommittedEvent fact)
-    {
-        long occurrence = fact.Envelope.SequenceNumber;
-        return fact.Payload switch
-        {
-            ChildRequested request => [Tree("work", request.Request.Parent.Value, new AdmitChild(request.RequestId, request.Request))],
-            ChildAdmitted admitted => [Tree("work-tree", "registry", new ReserveWorkTreeEdge(admitted.Admission, occurrence))],
-            EdgeReserved reserved => [Tree("work-tree", "registry", new AuthorizeChildCreation(reserved.Admission, occurrence))],
-            ChildCreateAuthorized authorized => [Create(authorized.Authorization)],
-            WorkItemCreated { Authorization: { } proof } created when proof.Matches(created)
-                => [Tree("work-tree", "registry", new AttachWorkTreeEdge(proof, occurrence))],
-            EdgeAttached attached => [Bookkeeping(attached.Authorization)],
-            EdgeRefused => [],
-            _ => throw new InvalidOperationException("Unsupported work-tree effect source."),
-        };
-
-        static ProcessEffect Tree<T>(string domain, string target, T command)
-            => new(EffectKindCatalog.Registry, domain, target, EffectKindCatalog.PrimaryTargetOrdinal,
-                typeof(T).Name, JsonSerializer.SerializeToUtf8Bytes(command));
-
-        static ProcessEffect Create(ChildAuthorization authorization)
-        {
-            ChildRequest request = authorization.Admission.Request;
-            return Tree("work", request.Child.Value, new CreateWorkItem(request.TenantId, request.Child,
-                request.Obligation.Description, authorization.Admission.InitialEffort(), request.Schedule,
-                new ParentWorkItemReference(request.TenantId, request.Parent), request.ExecutorBinding,
-                request.ConversationCorrelationId) { Authorization = authorization });
-        }
-
-        static ProcessEffect Bookkeeping(ChildAuthorization authorization)
-        {
-            ChildRequest request = authorization.Admission.Request;
-            return Tree("work", request.Parent.Value, new SpawnChild(request.TenantId, request.Parent,
-                request.Child, request.Obligation.Description, authorization.Admission.InitialEffort(), request.Schedule,
-                request.ExecutorBinding, request.ConversationCorrelationId, request.SuspendParentUntilChildCompletes)
-                { Authorization = authorization });
-        }
-    }
+        => RegistryEffectEvidence.Translate(fact.Payload, fact.Envelope.SequenceNumber);
 
     private static ProcessEffect Effect<TCommand>(string kind, string target, string type, TCommand command)
         => new(kind, "work", target, EffectKindCatalog.PrimaryTargetOrdinal, type, JsonSerializer.SerializeToUtf8Bytes(command));

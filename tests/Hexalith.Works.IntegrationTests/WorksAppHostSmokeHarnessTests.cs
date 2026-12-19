@@ -37,6 +37,15 @@ namespace Hexalith.Works.IntegrationTests;
 /// </summary>
 public sealed class WorksAppHostSmokeHarnessTests
 {
+    /// <summary>The Registry startup report and the launcher must compare the same public runtime settings.</summary>
+    [Fact]
+    public void RegistryTracksManagedRuntimeSelectionWithoutCredentials()
+    {
+        WorksPlatformTrackedEnvironment.IsTracked("DOTNET_ROLL_FORWARD").ShouldBeTrue();
+        WorksPlatformTrackedEnvironment.IsTracked("WORKS_REGISTRY_BEARER_FILE").ShouldBeFalse();
+        WorksPlatformTrackedEnvironment.IsTracked("Authentication__WorkloadIssuer__ClientSecret").ShouldBeFalse();
+    }
+
     private const string SchedulerVolume = "works-sdk416-harness-probe";
     private static readonly (int Sentry, int Placement, int Scheduler) SelectedPorts = (61001, 61005, 61006);
 
@@ -93,6 +102,44 @@ public sealed class WorksAppHostSmokeHarnessTests
         statusReads.ShouldBe(2);
         submissions.Count.ShouldBe(2);
         submissions[1].ShouldBe(submissions[0]);
+    }
+
+    [Fact]
+    public async Task RegistryCallsNeverFallBackToFixtureSigning()
+    {
+        using var handler = new WorksSdkHttpEvidenceHandler((_, _) =>
+            throw new InvalidOperationException("The request reached transport."));
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("http://127.0.0.1/") };
+        var address = new AggregateIdentity("sdk415-tree-unselected", "work-tree", "registry");
+        var error = await Should.ThrowAsync<InvalidOperationException>(() =>
+            WorksAppHostSmokeHarness.ReadStreamAsync(client, address, TestContext.Current.CancellationToken));
+        error.Message.ShouldContain("selected Platform tenant");
+    }
+
+    [Fact]
+    public void RegistryCallerRequiresAPrivateRegularFile()
+    {
+        Should.Throw<InvalidOperationException>(() => WorksAppHostSmokeHarness.ReadRegistryBearer(null));
+        Should.Throw<InvalidOperationException>(() => WorksAppHostSmokeHarness.ReadRegistryBearer("relative"));
+        if (!OperatingSystem.IsLinux()) return;
+        DirectoryInfo directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            string path = Path.Combine(directory.FullName, "caller");
+            File.WriteAllText(path, "opaque.value");
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.OtherRead);
+            Should.Throw<InvalidOperationException>(() => WorksAppHostSmokeHarness.ReadRegistryBearer(path));
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            WorksAppHostSmokeHarness.ReadRegistryBearer(path).ShouldBe("opaque.value");
+            string link = File.CreateSymbolicLink(path + ".link", path).FullName;
+            Should.Throw<InvalidOperationException>(() => WorksAppHostSmokeHarness.ReadRegistryBearer(link));
+            File.WriteAllText(path, "two\nlines");
+            Should.Throw<InvalidOperationException>(() => WorksAppHostSmokeHarness.ReadRegistryBearer(path));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
     }
 
     [Fact]

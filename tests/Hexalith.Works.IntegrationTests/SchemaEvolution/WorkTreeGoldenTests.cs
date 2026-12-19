@@ -200,6 +200,24 @@ public sealed class WorkTreeGoldenTests
             WorksEffectPurposes.ForCommand(identity, command).ShouldStartWith("works.registry-");
         var authority = Substitute.For<Hexalith.EventStore.Client.Reminders.IReminderDelegationTokenProvider>();
         var submission = new TrustedEffectSubmission(identity, command, effect.CommandPayload, messageId, messageId);
+        RegistryEffectEvidence.Matches(envelope, submission, envelope.MessageId!).ShouldBeTrue();
+        RegistryEffectEvidence.Matches(envelope, submission, "wrong-message").ShouldBeFalse();
+        RegistryEffectEvidence.Matches(envelope, submission with { MessageId = "other" }, envelope.MessageId!).ShouldBeFalse();
+        RegistryEffectEvidence.Matches(envelope, submission with { IdempotencyKey = "other" }, envelope.MessageId!).ShouldBeFalse();
+        RegistryEffectEvidence.Matches(envelope, submission with { CommandType = "other" }, envelope.MessageId!).ShouldBeFalse();
+        RegistryEffectEvidence.Matches(envelope, submission with { CommandPayload = [.. effect.CommandPayload, 32] }, envelope.MessageId!).ShouldBeFalse();
+        RegistryEffectEvidence.Matches(envelope with { EventTypeName = "foreign." + envelope.EventTypeName }, submission, envelope.MessageId!).ShouldBeFalse();
+        RegistryEffectEvidence.Matches(envelope with { Payload = [] }, submission, envelope.MessageId!).ShouldBeFalse();
+        RegistryEffectEvidence.Matches(envelope with { PayloadVersion = 2 }, submission, envelope.MessageId!).ShouldBeFalse();
+        foreach (EffectIdentity changed in new[] { identity with { Tenant = "other" }, identity with { SourceAggregate = "other" },
+            identity with { SourceDomain = "foreign" }, identity with { SourceEnvelopeSequence = position + 1 },
+            identity with { Ordinal = 1 }, identity with { TargetDomain = "foreign" }, identity with { TargetAggregate = "other" },
+            identity with { EffectKind = EffectKindCatalog.Expiry } })
+        {
+            string changedKey = EffectIdentityCodec.ComputeMessageId(changed);
+            RegistryEffectEvidence.Matches(envelope, submission with
+                { Identity = changed, MessageId = changedKey, IdempotencyKey = changedKey }, envelope.MessageId!).ShouldBeFalse();
+        }
         await Should.ThrowAsync<InvalidOperationException>(() => new WorksProcessDelegationProvider(authority)
             .CreateAsync(submission, envelope.MessageId!, token));
         authority.ReceivedCalls().ShouldBeEmpty();
