@@ -2,8 +2,6 @@
 
   <PropertyGroup>
     <IsPackable>false</IsPackable>
-    <!-- Qualification uses the catalog-aligned .NET 11 target and shared runtime. -->
-    <RuntimeFrameworkVersion>11.0.0</RuntimeFrameworkVersion>
     <WorksPlatformTestRoot Condition="'$(PlatformWorksRuntimeRoot)' != ''">$(PlatformWorksRuntimeRoot)</WorksPlatformTestRoot>
     <WorksPlatformTestRoot Condition="'$(WorksPlatformTestRoot)' == ''">$(HexalithPlatformRoot)</WorksPlatformTestRoot>
   </PropertyGroup>

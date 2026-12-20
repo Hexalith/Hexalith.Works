@@ -32,7 +32,7 @@ public sealed class WorksSdkProofPreparationTests
             string project = Path.Combine(driverSource, "WorksSdkProofQualification.csproj");
             await File.WriteAllTextAsync(project, $"""
                 <Project Sdk="Microsoft.NET.Sdk">
-                  <PropertyGroup><TargetFramework>net11.0</TargetFramework><RuntimeFrameworkVersion>11.0.0</RuntimeFrameworkVersion>
+                  <PropertyGroup><TargetFramework>net11.0</TargetFramework>
                     <OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
                   </PropertyGroup>
                   <ItemGroup><FrameworkReference Include="Microsoft.AspNetCore.App" />
