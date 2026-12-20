@@ -501,6 +501,10 @@ internal static class WorksAppHostSmokeHarness
             throw new InvalidOperationException("Platform live proofs require explicit owned SDK configuration, Scheduler volume and certificates.");
     }
 
+    // Check both the explicit entry point and independent harness callers before preparing resources.
+    internal static void RequireRegistryServer() =>
+        throw new InvalidOperationException("Registry access requires the confidential Platform server.");
+
     private static void VerifyRegistryComposition(IDistributedApplicationTestingBuilder builder)
     {
         if (builder.Configuration["Platform:Works:RegistryAdmission"] != "true"
@@ -547,11 +551,10 @@ internal static class WorksAppHostSmokeHarness
         ArgumentNullException.ThrowIfNull(body);
         if (registryTenant is not null && (useRetainedHost || !WorksAppHostSelection.IsPlatform || configure is not null
             || registryTenant != Environment.GetEnvironmentVariable("WORKS_REGISTRY_TENANT")
-            || string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("WORKS_REGISTRY_BEARER_FILE"))
             || !registryTenant.StartsWith("sdk415-tree-", StringComparison.Ordinal)
             || registryTenant.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-')))
             throw new InvalidOperationException("The Registry proof requires an isolated Platform tenant.");
-        if (registryTenant is not null) configure = VerifyRegistryComposition;
+        if (registryTenant is not null) RequireRegistryServer();
         RequireOwnedPlatformFixture(WorksAppHostSelection.IsPlatform, configure is not null, schedulerVolumeName, certificateDirectory);
         if (WorksAppHostSelection.IsPlatform && !useRetainedHost && string.IsNullOrWhiteSpace(developmentCatalogProfilePath))
             throw new InvalidOperationException("The canonical Platform proof requires its owned catalog profile before composition.");
@@ -625,6 +628,11 @@ internal static class WorksAppHostSmokeHarness
         string? fleetOwnerPath = null;
         try
         {
+            if (registryTenant is not null)
+            {
+                VerifyRegistryComposition(builder);
+                RequireRegistryServer();
+            }
             // On an actual Platform start, capture Platform's own composition before the fixture configures the builder,
             // and the fixture's additions immediately after, before the harness adds its isolation and evidence wiring.
             Dictionary<ProjectResource, EnvironmentCallbackAnnotation[]>? platformComposition = WorksAppHostSelection.IsPlatform && !useRetainedHost
@@ -1040,7 +1048,7 @@ internal static class WorksAppHostSmokeHarness
         ArgumentNullException.ThrowIfNull(target);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pageSize);
         var events = new List<StreamReadEvent>();
-        string token = GatewayBearer(target.TenantId, target.Domain);
+        string token = MintToken(target.TenantId, target.Domain);
         long cursor = 0;
         long observedHead = 0;
         for (int pageIndex = 0; pageIndex < MaxEvidencePages; pageIndex++)
@@ -1082,37 +1090,14 @@ internal static class WorksAppHostSmokeHarness
         throw new InvalidOperationException("[stream] Evidence exceeded the proof harness page limit.");
     }
 
-    // Registry requests use only the ordinary user credential supplied by Platform. Re-read it
-    // for each command and poll so a restart never requires the harness to issue a fresh token.
-    private static string GatewayBearer(string tenant, string domain)
-    {
-        if (!tenant.StartsWith("sdk415-tree-", StringComparison.Ordinal)) return MintToken(tenant, domain);
-        if (!WorksAppHostSelection.IsPlatform || tenant != Environment.GetEnvironmentVariable("WORKS_REGISTRY_TENANT")
-            || domain is not ("work" or "work-tree") || PlatformCommandSigningKey.Value is not null)
-            throw new InvalidOperationException("Registry gateway access requires the selected Platform tenant.");
-        return ReadRegistryBearer(Environment.GetEnvironmentVariable("WORKS_REGISTRY_BEARER_FILE"));
-    }
-
-    /// <summary>Reads the private, short-lived ordinary caller credential without disclosing its contents.</summary>
-    internal static string ReadRegistryBearer(string? path)
-    {
-        const string failure = "Registry requires a private Platform caller credential.";
-        if (!OperatingSystem.IsLinux() || string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path)
-            || new FileInfo(path) is not { Exists: true, LinkTarget: null, Length: > 0 and <= 32768 })
-            throw new InvalidOperationException(failure);
-        using var input = File.OpenRead(path);
-        if ((File.GetUnixFileMode(input.SafeFileHandle) & ~(UnixFileMode.UserRead | UnixFileMode.UserWrite)) != 0)
-            throw new InvalidOperationException(failure);
-        using var reader = new StreamReader(input);
-        string bearer = reader.ReadToEnd().Trim();
-        if (bearer.Length == 0 || bearer.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('.' or '-' or '_')))
-            throw new InvalidOperationException(failure);
-        return bearer;
-    }
-
     /// <summary>Mints a development bearer token scoped to one tenant and domain.</summary>
     public static string MintToken(string tenantId, string domain = "work")
     {
+        if (tenantId.Trim().StartsWith("sdk415-tree-", StringComparison.OrdinalIgnoreCase)
+            || Environment.GetEnvironmentVariable("WORKS_REGISTRY_TENANT") is not null
+            || Environment.GetEnvironmentVariable("WORKS_REGISTRY_BEARER_FILE") is not null)
+            throw new InvalidOperationException("Registry access requires the confidential Platform server.");
+
         ClaimsIdentity subject = new(
         [
             new Claim("sub", "works-reminder-recovery-user"),
@@ -1161,7 +1146,7 @@ internal static class WorksAppHostSmokeHarness
         var submission = new SubmitCommandRequest(Guid.NewGuid().ToString(), target.TenantId, target.Domain,
             target.AggregateId, typeof(T).Name, JsonSerializer.SerializeToElement(command));
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/commands") { Content = JsonContent.Create(submission) };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", GatewayBearer(target.TenantId, target.Domain));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", MintToken(target.TenantId, target.Domain));
         using var response = await client.SendAsync(request, token).ConfigureAwait(false);
         if (response.StatusCode == HttpStatusCode.Forbidden) return;
         if (response.StatusCode != HttpStatusCode.Accepted)
@@ -1184,7 +1169,7 @@ internal static class WorksAppHostSmokeHarness
         {
             Content = JsonContent.Create(command),
         };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", GatewayBearer(command.Tenant, command.Domain));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", MintToken(command.Tenant, command.Domain));
 
         using HttpResponseMessage response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
         response.StatusCode.ShouldBe(HttpStatusCode.Accepted, $"[submission] {command.CommandType} must return 202 Accepted.");
@@ -1210,7 +1195,7 @@ internal static class WorksAppHostSmokeHarness
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/commands/status/{Uri.EscapeDataString(messageId)}");
             request.Headers.Add("X-Hexalith-Tenant", target.TenantId);
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", GatewayBearer(target.TenantId, target.Domain));
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", MintToken(target.TenantId, target.Domain));
 
             using HttpResponseMessage response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
             if (response.StatusCode == HttpStatusCode.OK)
