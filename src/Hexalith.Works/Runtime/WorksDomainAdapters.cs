@@ -69,6 +69,7 @@ internal static class WorksDomainAdapters
         {
             options.TopicName = "work.events";
             options.SubscriptionRoute = "/work/events";
+            options.AddDomainSubscription("work-tree");
         });
         _ = services.AddDaprEventStoreDomainEventMarkerStore();
         _ = services.AddEventStoreDomainEventHandler<WorkItemCreated, WorksRecoveryWakeupHandler<WorkItemCreated>>();

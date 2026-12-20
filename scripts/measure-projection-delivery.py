@@ -3,27 +3,35 @@
 
 import argparse
 import json
-from contextlib import ExitStack
 import os
-from pathlib import Path
 import subprocess
-from tempfile import TemporaryDirectory
 import time
+from contextlib import ExitStack
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from urllib.error import URLError
 from urllib.request import ProxyHandler, build_opener
 from uuid import uuid4
 from xml.etree import ElementTree
 
-
 WORKSPACE = Path(__file__).resolve().parents[1]
 METHODS = {
-    "ordinary-delivery": "WorksProjectionDeliveryMeasurementTests.OrdinaryDeliveryMeasuresRealStoreCostNearHistoryLimits",
+    "ordinary-delivery": (
+        "WorksProjectionDeliveryMeasurementTests."
+        "OrdinaryDeliveryMeasuresRealStoreCostNearHistoryLimits"
+    ),
     "recovery-catalog": "WorksRecoveryCatalogMeasurementTests.CatalogSweepMeasuresRealStoreCost",
     "terminal-queue": "WorksQueueMeasurementTests.WhatsNextMeasuresRetainedTerminalMembershipCost",
     "sharded-reads": "WorksQueueMeasurementTests.ShardedProjectionReadsMeasureDetailAndRecoveryDeadlines",
     "unpaged-queue": "WorksQueueMeasurementTests.WhatsNextMeasuresUnpagedEligibleResponses",
-    "sweep-serialization": "WorksProcessSweepSerializationTests.CustomDaprSerializerPreservesProcessSweepClaimsAcrossClients",
-    "aborted-rebuild": "WorksRealStoreRebuildAbortTests.AbortedRebuildUnderConcurrentDeliveryKeepsTheServedGenerationOnTheRealStore",
+    "sweep-serialization": (
+        "WorksProcessSweepSerializationTests."
+        "CustomDaprSerializerPreservesProcessSweepClaimsAcrossClients"
+    ),
+    "aborted-rebuild": (
+        "WorksRealStoreRebuildAbortTests."
+        "AbortedRebuildUnderConcurrentDeliveryKeepsTheServedGenerationOnTheRealStore"
+    ),
 }
 # Seeding the 10,000-owner admitted queue cap on real Redis takes minutes; other scenarios fit the default.
 TIMEOUTS = {"unpaged-queue": 2_400}
@@ -34,7 +42,9 @@ def docker(*arguments):
 
 
 def cleanup_container(name):
-    subprocess.run(("docker", "container", "rm", "--force", "--volumes", name), timeout=30, check=True, stdout=subprocess.DEVNULL)
+    subprocess.run(
+        ("docker", "container", "rm", "--force", "--volumes", name), timeout=30, check=True, stdout=subprocess.DEVNULL
+    )
 
 
 def wait_for_sidecar(address):
@@ -123,7 +133,8 @@ scopes:
 
 def validate_report(result, scenario, method, runtime_id, redis_id):
     cases = ElementTree.parse(result).findall(".//test")
-    if not cases or any(case.get("result") != "Pass" or case.get("method") != method.rsplit(".", 1)[1] for case in cases):
+    method_name = method.rsplit(".", 1)[1]
+    if not cases or any(case.get("result") != "Pass" or case.get("method") != method_name for case in cases):
         raise RuntimeError("The measurement requires all selected cases to pass.")
     if scenario == "sweep-serialization":
         if len(cases) != 1:
@@ -136,21 +147,34 @@ def validate_report(result, scenario, method, runtime_id, redis_id):
            or sample["runtimeImage"] != runtime_id or sample["redisImage"] != redis_id for sample in samples):
         raise RuntimeError("The report must retain the timing samples and the selected images.")
     if scenario == "ordinary-delivery":
-        observed = {(sample["ownerCount"], sample["largeHistories"], len(sample["samplesMilliseconds"])) for sample in samples}
+        observed = {
+            (sample["ownerCount"], sample["largeHistories"], len(sample["samplesMilliseconds"]))
+            for sample in samples
+        }
         expected = {(32, False, 5), (32, True, 5), (512, False, 5)}
     elif scenario == "recovery-catalog":
-        observed = {(sample["candidates"], sample["multiPage"], len(sample["samplesMilliseconds"])) for sample in samples}
+        observed = {
+            (sample["candidates"], sample["multiPage"], len(sample["samplesMilliseconds"]))
+            for sample in samples
+        }
         expected = {(6, False, 5), (45, True, 15)}
     elif scenario == "terminal-queue":
-        observed = {(sample["terminalOwners"], sample["activeOwners"], len(sample["samplesMilliseconds"])) for sample in samples}
+        observed = {
+            (sample["terminalOwners"], sample["activeOwners"], len(sample["samplesMilliseconds"]))
+            for sample in samples
+        }
         expected = {(0, 8, 3), (1_024, 8, 3), (4_096, 8, 3)}
     elif scenario == "aborted-rebuild":
-        observed = {(sample["realDigest"] == sample["referenceDigest"], sample["servedGeneration"], len(sample["samplesMilliseconds"]))
-                    for sample in samples}
+        observed = {
+            (sample["realDigest"] == sample["referenceDigest"], sample["servedGeneration"],
+             len(sample["samplesMilliseconds"]))
+            for sample in samples
+        }
         expected = {(True, 1, 1)}
     elif scenario == "unpaged-queue":
         if any(sample["unpagedPayloadBytes"] <= 0 or sample["unpagedWireBytes"] <= sample["unpagedPayloadBytes"]
-               or len(sample["responseBytes"]) != sample["successful"] or len(sample["responseWireBytes"]) != sample["successful"]
+               or len(sample["responseBytes"]) != sample["successful"]
+               or len(sample["responseWireBytes"]) != sample["successful"]
                or (sample["eligibleOwners"] <= 256 and sample["successful"] != 3) for sample in samples):
             raise RuntimeError("The unpaged report must retain payload and wire sizes for every successful read.")
         observed = {(sample["eligibleOwners"], len(sample["samplesMilliseconds"])) for sample in samples}

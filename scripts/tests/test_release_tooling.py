@@ -125,14 +125,16 @@ class ConsumerIsolationTests(unittest.TestCase):
             )
 
     def test_isolation_boundaries_fail_closed_without_a_repository_sdk_pin(self) -> None:
-        with tempfile.TemporaryDirectory() as repository, tempfile.TemporaryDirectory() as temporary:
-            with unittest.mock.patch.object(CONSUMERS, "ROOT", Path(repository)):
-                with self.assertRaises(FileNotFoundError):
-                    CONSUMERS.write_isolation_boundaries(Path(temporary))
+        with (
+            tempfile.TemporaryDirectory() as repository,
+            tempfile.TemporaryDirectory() as temporary,
+            unittest.mock.patch.object(CONSUMERS, "ROOT", Path(repository)),
+        ):
+            with self.assertRaises(FileNotFoundError):
+                CONSUMERS.write_isolation_boundaries(Path(temporary))
             (Path(repository) / "global.json").write_text('{"test": {}}', encoding="utf-8")
-            with unittest.mock.patch.object(CONSUMERS, "ROOT", Path(repository)):
-                with self.assertRaises(ValueError):
-                    CONSUMERS.write_isolation_boundaries(Path(temporary))
+            with self.assertRaises(ValueError):
+                CONSUMERS.write_isolation_boundaries(Path(temporary))
 
     @unittest.skipUnless(shutil.which("dotnet"), "dotnet is required to resolve SDKs")
     def test_consumer_directory_resolves_the_repository_sdk(self) -> None:

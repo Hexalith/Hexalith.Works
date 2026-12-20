@@ -2,12 +2,12 @@
 """Bind Platform's test-only build dependency to its verified published archive."""
 
 import os
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 
 def prepare(root):
@@ -64,7 +64,7 @@ def prepare(root):
 
         export = os.environ.get("GITHUB_ENV")
         if export:
-            with open(export, "ab") as output:
+            with Path(export).open("ab") as output:
                 output.write(b"HexalithBuildsPublishedToolRoot=" + published + b"\n")
         sys.stdout.buffer.write(published + b"\n")
     finally:
@@ -75,10 +75,10 @@ if __name__ == "__main__":
     try:
         prepare(Path(__file__).absolute().parent.parent)
     except subprocess.CalledProcessError as error:
-        raise SystemExit(error.returncode if error.returncode >= 0 else 128 - error.returncode)
+        raise SystemExit(error.returncode if error.returncode >= 0 else 128 - error.returncode) from error
     except FileNotFoundError as error:
         print(error, file=sys.stderr)
-        raise SystemExit(127)
+        raise SystemExit(127) from error
     except (OSError, ValueError) as error:
         print(error, file=sys.stderr)
-        raise SystemExit(1)
+        raise SystemExit(1) from error
