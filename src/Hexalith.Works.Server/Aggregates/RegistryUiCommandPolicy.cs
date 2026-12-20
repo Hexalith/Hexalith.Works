@@ -16,11 +16,29 @@ public static class RegistryUiCommandPolicy
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
     };
 
+    /// <summary>Checks the protected status address before loading an enrolled command.</summary>
+    public static bool AllowsAddress(string domain, string aggregateId, string commandType)
+    {
+        if (domain == "work-tree")
+            return aggregateId == WorkTreeState.Registry && commandType == nameof(RequestChild);
+        if (domain != "work" || commandType is not (nameof(CreateWorkItem) or nameof(AssignWorkItem) or nameof(ClaimWorkItem))
+            || string.IsNullOrWhiteSpace(aggregateId) || aggregateId.Any(char.IsControl))
+            return false;
+        try
+        {
+            return new WorkItemId(aggregateId).Value == aggregateId;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>Checks an authenticated envelope against the exact options-free Works wire contract.</summary>
     public static bool Allows(string tenant, string domain, string aggregateId, string commandType, JsonElement payload)
     {
         if (payload.ValueKind != JsonValueKind.Object || string.IsNullOrWhiteSpace(tenant)
-            || string.IsNullOrWhiteSpace(aggregateId))
+            || !AllowsAddress(domain, aggregateId, commandType))
         {
             return false;
         }

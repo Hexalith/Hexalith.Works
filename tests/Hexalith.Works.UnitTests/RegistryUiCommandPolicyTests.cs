@@ -14,6 +14,17 @@ public sealed class RegistryUiCommandPolicyTests
     private static readonly WorkItemId Root = new("root");
     private static readonly CreateWorkItem Create = new(Scope, Root, "Synthetic root", new WorkItemEffort(3, new Unit("point")));
 
+    [Theory]
+    [InlineData("work", "root", "CreateWorkItem", true)]
+    [InlineData("work-tree", "registry", "RequestChild", true)]
+    [InlineData("work-tree", "other", "RequestChild", false)]
+    [InlineData("work", "root", "RequestChild", false)]
+    [InlineData("work", "root", "SpawnChild", false)]
+    [InlineData("work", "invalid:target", "ClaimWorkItem", false)]
+    [InlineData("work", "root\n", "AssignWorkItem", false)]
+    public void ChecksAddressBeforePayload(string domain, string aggregate, string type, bool allowed) =>
+        RegistryUiCommandPolicy.AllowsAddress(domain, aggregate, type).ShouldBe(allowed);
+
     [Fact]
     public void AllowsOnlyPublicShapesOnTheirExactTargets()
     {
