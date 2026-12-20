@@ -105,6 +105,13 @@ public sealed class WorksAppHostSmokeHarnessTests
     }
 
     [Fact]
+    public void RegistryPrerequisiteRefusesBeforePreparingResources()
+    {
+        Should.Throw<InvalidOperationException>(WorksAppHostSmokeHarness.RequireRegistryServer)
+            .Message.ShouldBe("Registry access requires the confidential Platform server.");
+    }
+
+    [Fact]
     public async Task RegistryCallsNeverFallBackToFixtureSigning()
     {
         using var handler = new WorksSdkHttpEvidenceHandler((_, _) =>
@@ -113,33 +120,15 @@ public sealed class WorksAppHostSmokeHarnessTests
         var address = new AggregateIdentity("sdk415-tree-unselected", "work-tree", "registry");
         var error = await Should.ThrowAsync<InvalidOperationException>(() =>
             WorksAppHostSmokeHarness.ReadStreamAsync(client, address, TestContext.Current.CancellationToken));
-        error.Message.ShouldContain("selected Platform tenant");
+        error.Message.ShouldContain("confidential Platform server");
     }
 
-    [Fact]
-    public void RegistryCallerRequiresAPrivateRegularFile()
+    [Theory]
+    [InlineData("sdk415-tree-selected")]
+    [InlineData(" SDK415-TREE-selected ")]
+    public void RegistryCallerCannotUseTheFixtureIssuer(string tenant)
     {
-        Should.Throw<InvalidOperationException>(() => WorksAppHostSmokeHarness.ReadRegistryBearer(null));
-        Should.Throw<InvalidOperationException>(() => WorksAppHostSmokeHarness.ReadRegistryBearer("relative"));
-        if (!OperatingSystem.IsLinux()) return;
-        DirectoryInfo directory = Directory.CreateTempSubdirectory();
-        try
-        {
-            string path = Path.Combine(directory.FullName, "caller");
-            File.WriteAllText(path, "opaque.value");
-            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.OtherRead);
-            Should.Throw<InvalidOperationException>(() => WorksAppHostSmokeHarness.ReadRegistryBearer(path));
-            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-            WorksAppHostSmokeHarness.ReadRegistryBearer(path).ShouldBe("opaque.value");
-            string link = File.CreateSymbolicLink(path + ".link", path).FullName;
-            Should.Throw<InvalidOperationException>(() => WorksAppHostSmokeHarness.ReadRegistryBearer(link));
-            File.WriteAllText(path, "two\nlines");
-            Should.Throw<InvalidOperationException>(() => WorksAppHostSmokeHarness.ReadRegistryBearer(path));
-        }
-        finally
-        {
-            directory.Delete(recursive: true);
-        }
+        Should.Throw<InvalidOperationException>(() => WorksAppHostSmokeHarness.MintToken(tenant));
     }
 
     [Fact]

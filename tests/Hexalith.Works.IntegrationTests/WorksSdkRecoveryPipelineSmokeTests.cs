@@ -253,6 +253,7 @@ public sealed class WorksSdkRecoveryPipelineSmokeTests
     [Fact(Explicit = true)]
     public async Task TwoParentsRaceThroughRegistryAndPersistOneChildAndAttachedEdge()
     {
+        WorksAppHostSmokeHarness.RequireRegistryServer();
         CancellationToken ct = TestContext.Current.CancellationToken;
         WorksAppHostSelection.IsPlatform.ShouldBeTrue("This proof requires the qualified Platform host.");
         (await WorksAppHostSmokeHarness.PrerequisiteGapAsync(ct).ConfigureAwait(true)).ShouldBeNull();
