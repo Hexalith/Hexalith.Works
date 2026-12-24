@@ -24,7 +24,7 @@ RECORDED = "3dd0b2970434a6a6735e341c42f008a3eb5db688"
 REHEARSAL = "bfa7787108f7abf82c518681b70740e893147e99"
 DIRECT = {
     "Builds": ("7077a301e6156e21f0f5fdf74d9cc3c6e8a2ac73", "f7aeeefe1017a02739c63aa3018425bc968d92b3"),
-    "Platform": ("a5c7d1dc35f0c4d9e964023d9f29fb9944163b95", "58336b963621863f7290237cc6fa4958222c59de"),
+    "Platform": ("870c4470f5be9f973b0b45c181c77ed5ed66149c", "a19536179f95d626cd2428056756337a2a0523ee"),
     "Parties": ("fbc5c0c231b844b1336c9ce89f08afccdd01fa59", "c2cde41b0a0c56b5f03e492b3e378c5665238256"),
 }
 TESTS = Path("tests/Hexalith.Works.IntegrationTests")
