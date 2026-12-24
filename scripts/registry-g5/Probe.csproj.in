@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <!-- Use the existing friend boundary to exercise each host's real recovery decoder. -->
+    <AssemblyName>Hexalith.Works.IntegrationTests</AssemblyName>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <DefineConstants Condition="'$(Successor)' == 'true'">$(DefineConstants);SUCCESSOR</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(Owner)/src/Hexalith.Works/Hexalith.Works.csproj" />
+    <Compile Include="$(Owner)/tests/Hexalith.Works.IntegrationTests/WorkItemV1Catalog.cs" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+</Project>

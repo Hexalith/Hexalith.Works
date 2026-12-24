@@ -3,6 +3,11 @@ using System.Text.Json.Nodes;
 
 using Hexalith.EventStore.Client.Gateway;
 using Hexalith.EventStore.Client.Processes;
+using Hexalith.EventStore.Contracts.Commands;
+using Hexalith.EventStore.Contracts.Events;
+using Hexalith.EventStore.Contracts.Results;
+using Hexalith.EventStore.DomainService;
+using Hexalith.Works.Routing;
 using Hexalith.EventStore.Contracts.Processes;
 using Hexalith.EventStore.Contracts.Streams;
 using Hexalith.EventStore.Contracts.Effects;
@@ -276,5 +281,152 @@ public sealed class WorkTreeGoldenTests
         T value = JsonSerializer.Deserialize<T>(bytes, EventStorePayloadSerialization.Options).ShouldNotBeNull();
         JsonSerializer.SerializeToUtf8Bytes(value).ShouldBe(bytes);
         return value;
+    }
+
+    [Fact]
+    public void FencedCorpusHasExactlyFourSourceAndCopiedFixtures() =>
+        GoldenCorpusFiles.AssertMatches(["CreateWorkItem.v1.json", "SpawnChild.v1.json", "WorkItemCreated.v1.json",
+            "ChildSpawned.v1.json"], GoldenCorpusFiles.SourceDirectory("WorkTreeGolden"),
+            Path.Combine(AppContext.BaseDirectory, "SchemaEvolution", "WorkTreeGolden"));
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void CallerCasesExerciseEveryDeclaredAdapter(int start)
+    {
+        var cases = new RegistryUiCallerCases("ordinary").ForStart(start);
+        var adapters = WorksCatalogAdapters.Create();
+        cases.Select(c => c.Command.GetType()).Distinct().ShouldBe(WorksCatalogDeclarations.CommandTypes, ignoreOrder: true);
+        adapters.Count.ShouldBe(20);
+        WorksCatalogDeclarations.Commands.Count.ShouldBe(20);
+        foreach (var input in cases)
+        {
+            CommandEnvelope envelope = input.Envelope();
+            var declaration = WorksCatalogDeclarations.Commands.Single(c => c.Route.MessageType == envelope.CommandType);
+            declaration.Route.Domain.ShouldBe(envelope.Domain);
+            declaration.Route.Execution!.HandlerType.ShouldBe(input.Command.GetType().FullName);
+            var adapter = adapters.Single(a => a.CommandType == envelope.CommandType);
+            JsonSerializer.Serialize(adapter.Declaration).ShouldBe(JsonSerializer.Serialize(declaration));
+            adapter.CreateIntent(new IdempotencyIntentCommand(envelope.CommandType, envelope.TenantId,
+                envelope.Domain, envelope.AggregateId, envelope.Payload, null)).ShouldNotBeNull();
+        }
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void OrdinarySequenceAndSeparateTrustedReplayAttachOnlyTheRequestedChild(int start)
+    {
+        const string tenant = "sdk415-tree-q131-01";
+        string prefix = $"q131-s{start}-";
+        var cases = new RegistryUiCallerCases("ordinary").ForStart(start);
+        var steps = cases.Where(c => c.ExpectedDispatch).Select(c => c.Envelope()).ToArray();
+        steps.Select(e => e.AggregateId).ShouldBe([prefix + "task", prefix + "task", prefix + "task", prefix + "parent", "registry"]);
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [$"Works:WorkTree:Tenants:{tenant}:TopologyQuota"] = "1",
+            [$"Works:WorkTree:Tenants:{tenant}:MaxDepth"] = "32",
+        }).Build();
+        var environment = Substitute.For<IHostEnvironment>();
+        environment.EnvironmentName.Returns(Environments.Development);
+        var tree = new WorkTreeEventStoreAggregate(config, environment);
+        var limits = WorkTreeEventStoreAggregate.Limits(config, environment, tenant);
+        limits.Quota.ShouldBe(1);
+        limits.Depth.ShouldBe(32);
+
+        var task = new WorkItemState();
+        var parent = new WorkItemState();
+        var child = new WorkItemState();
+        var registry = new WorkTreeState();
+        var parentHistory = new List<IEventPayload>();
+        var childHistory = new List<IEventPayload>();
+        var history = new List<IWorkTreeEvent>();
+
+        task.Apply(Fact<WorkItemCreated>(WorkItemEventStoreAggregate.Handle(Payload<CreateWorkItem>(steps[0]), task, steps[0])));
+        task.Apply(Fact<WorkItemAssigned>(WorkItemEventStoreAggregate.Handle(Payload<AssignWorkItem>(steps[1]), task, steps[1])));
+        task.Apply(Fact<WorkItemClaimed>(WorkItemEventStoreAggregate.Handle(Payload<ClaimWorkItem>(steps[2]), task, steps[2])));
+        task.Status.ShouldBe(WorkItemStatus.InProgress);
+        task.ExecutorBinding.ShouldBe(new ExecutorBinding(new PartyId("ordinary"), Channel.Cli, AuthorityLevel.Contribute));
+        var root = Fact<WorkItemCreated>(WorkItemEventStoreAggregate.Handle(Payload<CreateWorkItem>(steps[3]), parent, steps[3]));
+        parentHistory.Add(root);
+        parent.Apply(root);
+        parent.Status.ShouldBe(WorkItemStatus.Created);
+        parent.Parent.ShouldBeNull();
+        var request = Payload<RequestChild>(steps[4]);
+        request.RequestId.ShouldBe(steps[4].MessageId);
+        request.Request.Parent.ShouldBe(parent.WorkItemId);
+        request.Request.Child.Value.ShouldBe(prefix + "child");
+        request.Request.SuspendParentUntilChildCompletes.ShouldBeFalse();
+        Record<ChildRequested>(tree.Handle(request, registry, steps[4]));
+
+        var admitted = Fact<ChildAdmitted>(Leg<AdmitChild>(history,
+            (c, e) => WorkItemEventStoreAggregate.Handle(c, parent, e), c => WorkItemAggregate.Admit(c, parent)));
+        parentHistory.Add(admitted);
+        parent.Apply(admitted);
+        Record<EdgeReserved>(Leg<ReserveWorkTreeEdge>(parentHistory,
+            (c, e) => tree.Handle(c, registry, e), c => WorkTreeAggregate.Reserve(c, registry, limits.Quota, limits.Depth)));
+        Record<ChildCreateAuthorized>(Leg<AuthorizeChildCreation>(history,
+            (c, e) => WorkTreeEventStoreAggregate.Handle(c, registry, e), c => WorkTreeAggregate.Authorize(c, registry)));
+        var created = Fact<WorkItemCreated>(Leg<CreateWorkItem>(history,
+            (c, e) => WorkItemEventStoreAggregate.Handle(c, child, e), c => WorkItemAggregate.CreateAuthorized(c, child)));
+        childHistory.Add(created);
+        child.Apply(created);
+        child.Parent.ShouldBe(new ParentWorkItemReference(request.Request.TenantId, request.Request.Parent));
+        registry.Attached.ShouldBeEmpty();
+        Record<EdgeAttached>(Leg<AttachWorkTreeEdge>(childHistory,
+            (c, e) => WorkTreeEventStoreAggregate.Handle(c, registry, e), c => WorkTreeAggregate.Attach(c, registry)));
+        parent.Apply(Fact<ChildSpawned>(Leg<SpawnChild>(history,
+            (c, e) => WorkItemEventStoreAggregate.Handle(c, parent, e), c => WorkItemAggregate.Bookkeep(c, parent))));
+        parent.Status.ShouldBe(WorkItemStatus.Created);
+        parent.SpawnedChildWorkItemIds.ShouldHaveSingleItem().ShouldBe(request.Request.Child);
+        parent.AwaitConditions.ShouldBeEmpty();
+        task.Status.ShouldBe(WorkItemStatus.InProgress);
+        task.SpawnedChildWorkItemIds.ShouldBeEmpty();
+
+        var replay = new WorkTreeState();
+        foreach (var fact in history)
+            replay.Replay(fact);
+        replay.Creating.ShouldBeEmpty();
+        var edge = replay.Attached.ShouldHaveSingleItem();
+        edge.Key.ShouldBe(prefix + "child");
+        edge.Value.Authorization.Admission.Request.ShouldBe(request.Request);
+
+        void Record<T>(DomainResult result) where T : class, IWorkTreeEvent
+        {
+            var fact = Fact<T>(result);
+            history.Add(fact);
+            registry.Replay(fact);
+        }
+
+        // Use the stream's envelope count, independently of any domain payload Sequence.
+        DomainResult Leg<T>(IReadOnlyList<IEventPayload> stream, Func<T, CommandEnvelope, DomainResult> ordinary,
+            Func<T, DomainResult> trusted) where T : class
+        {
+            var effect = RegistryEffectEvidence.Translate(stream[^1], stream.Count).ShouldHaveSingleItem();
+            var test = cases.Single(c => c.Command is T && (c.Command is not CreateWorkItem create || create.Authorization != null));
+            var envelope = test.Envelope();
+            effect.CommandType.ShouldBe(envelope.CommandType);
+            effect.TargetDomain.ShouldBe(envelope.Domain);
+            effect.TargetAggregate.ShouldBe(envelope.AggregateId);
+            effect.CommandPayload.ShouldBe(envelope.Payload);
+            var command = Payload<T>(envelope);
+            byte[] Snapshot() => JsonSerializer.SerializeToUtf8Bytes(new { task, parent, child, registry });
+            byte[] before = Snapshot();
+            Should.Throw<UnauthorizedAccessException>(() => ordinary(command, envelope));
+            Snapshot().ShouldBe(before);
+            return trusted(JsonSerializer.Deserialize<T>(effect.CommandPayload, EventStorePayloadSerialization.Options).ShouldNotBeNull());
+        }
+    }
+
+    private static T Payload<T>(CommandEnvelope envelope) where T : class
+    {
+        envelope.CommandType.ShouldBe(typeof(T).Name);
+        return JsonSerializer.Deserialize<T>(envelope.Payload, EventStorePayloadSerialization.Options).ShouldNotBeNull();
+    }
+
+    private static T Fact<T>(DomainResult result) where T : class, IEventPayload
+    {
+        var fact = result.Events.ShouldHaveSingleItem().ShouldBeOfType<T>();
+        return WorksRecoveryEventDecoder.Decode(typeof(T).Name, JsonSerializer.SerializeToUtf8Bytes(fact)).ShouldBeOfType<T>();
     }
 }

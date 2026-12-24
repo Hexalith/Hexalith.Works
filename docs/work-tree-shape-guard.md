@@ -76,14 +76,16 @@ records from the same run. Test discovery alone gives no acceptance credit.
 
 ### G5 compatibility matrix for Story 6.1
 
-The mixed-binary rehearsal used the Works contracts at 7e7d622e746625ea7df54068b8acf1de0dd7a47a
-with EventStore 7.0.1 from the local Builds checkout and the Story 6.1 overlay with EventStore 7.2.0 on
-Builds v6.22.0 (`b3f1e2a9c67a0c974a022697707aab8cfb7a3247`) in a disposable copy. Both directions passed for the
-four additive shapes. The 11 new types were confined to the newer assembly. The local
-script and run log are under `.artifacts/story-6-1-verification/v6.22.0/`. New golden
-fixtures include reserved payload digests, exact options-free writer bytes, Web-reader
-samples and all six SDK effect identities. Rollback must retain the newer readers as
-soon as any Registry records exist.
+Run [the offline G5 driver](../scripts/verify-registry-g5.py) from a clean, explicit
+successor of Works `56ec483194a6efc7481c750fb8d1a88c7e24e5c7`, tree
+`c62691883b626344174f9bec94fe8536ea1ff193`. Its direct Builds 6.22.4 catalog selects
+EventStore 7.4.0. The historical Works input is `7e7d622e746625ea7df54068b8acf1de0dd7a47a`,
+tree `c41b46eacf559ff591ef993316c224c1c6badb29`. Its recorded Builds gitlink
+`3dd0b2970434a6a6735e341c42f008a3eb5db688` selects 7.1.0. For the historical
+rehearsal only, G5 places Builds `bfa7787108f7abf82c518681b70740e893147e99`
+in the historical copy's direct Builds path to reproduce 7.0.1. It checks the
+loaded Works revisions and SDK versions in separate Release processes. Neither
+host starts. No subject, command or event bytes belong in the retained report.
 
 | Writer | Reader | Expected result |
 | --- | --- | --- |
@@ -92,9 +94,80 @@ soon as any Registry records exist.
 | N+1 | N+1 | Accept unknown metadata on known facts. Require complete evidence for fenced operations, including the suspend choice and an explicit, possibly null, resolved Unit. |
 | Unknown state transition or enum | N+1 | Stop the fold or delivery. Never substitute a default status, priority or topology decision. |
 
-The golden tests exercise the reader and refusal paths. Production rollout also needs
-the delivered build catalog, host grants, server adapter and live stream proof described
-above. A rollback can stop new writes while keeping the N+1 readers in place.
+The historical writer generates its four samples from its own `WorkItemV1Catalog`.
+The driver compares exact command and EventPersister bytes, Web samples,
+discriminators, both compiled route catalogs, adapters and recovery validators.
+All 15 prior intent declarations must survive in the 20-intent catalog.
+`RequestChild` is public. `SpawnChild` joins four new internal commands. Fenced
+`CreateWorkItem` shares a public type, so address checks alone cannot admit it.
+
+Use .NET SDK 11.0.100 with the cached Release packages for both versions,
+including Platform's locked Builds tool 6.22.0. Have the direct Builds, Platform
+and Parties checkouts at their recorded revisions with the historical Git objects
+available locally. From that clean Works checkout, set `EVIDENCE` to a fresh,
+private external directory and run the following. G5 makes isolated copies, uses
+a local restore source, verifies the tool archive against the Platform lock and
+sets the Builds, published tool and golden source roots in scratch.
+
+```bash
+export EVIDENCE="$(mktemp -d "$HOME/works-g5.XXXXXXXX")"
+run-with-temp bash -eu <<'JOB'
+# Select only SDK 11.0.100 under the disposable Linux .NET root.
+installed="$(dirname "$(realpath "$(command -v dotnet)")")"
+export DOTNET_ROOT="$TMPDIR/sdkroot"
+mkdir -p "$DOTNET_ROOT/sdk"
+cp "$installed/dotnet" "$DOTNET_ROOT/"
+ln -s "$installed"/{host,shared,packs,sdk-manifests,templates} "$DOTNET_ROOT/"
+ln -s "$installed/sdk/11.0.100" "$DOTNET_ROOT/sdk/"
+export PATH="$DOTNET_ROOT:$PATH"
+test "$(dotnet --version)" = 11.0.100
+python3 -B -m unittest discover -s scripts/tests -p test_verify_registry_g5.py
+status=0
+python3 -B scripts/verify-registry-g5.py --offline --candidate "$(git rev-parse HEAD)" --output "$TMPDIR/g5" || status=$?
+cp "$TMPDIR/g5/report.json" "$EVIDENCE/"
+exit "$status"
+JOB
+```
+
+`RegistryUiCallerCases` binds one ordinary subject to two isolated starts in
+`sdk415-tree-q131-01`. Use `ForStart(1)` and `ForStart(2)` in memory. The five
+public steps use its party ID with the existing Cli and Contribute binding. This
+binding confers no caller authority. The steps leave each independent task InProgress and its separate parent
+Created. Only the trusted replay attaches the requested child. G5 requires
+15 policy, 22 golden and four harness-refusal rows with zero skips, including
+six missing-field refusals, six occurrence identities and protected ingress.
+Any discrepancy fails the rehearsal. Keep older readers excluded and retain
+successor readers during rollback.
+
+**Repeat G5 on the final released inputs before any new writer.** An offline pass
+leaves writer clearance withheld. Package rehearsal (13.11), caller execution
+(13.12), CI and live acceptance remain separate. Story 6.1 stays in progress,
+6.2 and 13.2 stay on hold and Step 5b remains NO-GO.
+
+#### Successor source delta
+
+The engineering base is Works `56ec483194a6efc7481c750fb8d1a88c7e24e5c7`,
+tree `c62691883b626344174f9bec94fe8536ea1ff193`. Relative to the detached
+Epic 13 source `a1c880c9e57913fe6792e041f0d6c36a9072453e`, product and
+golden sources match. CI configuration and the CI and release workflows
+advance Builds 6.22.2 to 6.22.4. The EventStore constraints guide clarifies
+the Release selection. ArchitectureTests, IntegrationTests and the generated
+SDK proof project drop explicit runtime 11.0.0 pins. The ten changed
+gitlinks are listed below. The direct Platform and Parties inputs stay at
+`5c9e5cabe0d923a0bc2187c0567e0effe203d9d7` and `48760d1d822e7b7d8fc817e9addb87adb7eea314`.
+
+| Owner | Detached | Base |
+| --- | --- | --- |
+| AI.Tools | 22a9db454b9b6e3a31a4ead2194ac1ce960de731 | 0b545601916d085ffc938d12f165572269533af5 |
+| Builds | 13b0e048675ee8e3aa2a97eaa9e322d87bad680c | 27a6f6b1123fdc961388b149a0145ffa406a9f97 |
+| Chatbot | ba4be34ceca3e2a054adc97a4a8a179bf87e1983 | aad8f0825198a7aebd83bdc7a08445e21288dfe4 |
+| CiCd | fe6187f85361b703eba7962c66f0c0a3ba5974e0 | 22d62df6ce9fc4a7816c70e97b8132be537571fe |
+| Conversations | 898b7960c9122a9035e1d60b8c8f9f852db61b31 | db19d906b238107cffbe35fce7584163421bc194 |
+| FrontComposer | 60d6248f3e5e05becc0e279068920b8064d6f70f | 355ebc88ee24190901f5caa564d031f258c1abda |
+| McpCli | b2962ecae7691a0275bda1a092b980ae600384bd | cccec2e227a7c9949d4f01a1995bf7c2f9048447 |
+| Memories | f9cdd3fdd33796254aae4853b7e9429a16bb5829 | 6ddef1e46ad2e7b260f3f43603598fcb28859b2f |
+| Projects | d29c3433de107791df58eb703c5d7062fd4410fe | 3bd8401a64899461c63a7e1e747659dfd372a919 |
+| Tenants | ffdac54484c3dd864c574db3f9dc203392449a6a | 6b72b0932638d1890f0a8c1747b580bf3b6ddbed |
 
 ## Historical parent-stream guard
 
