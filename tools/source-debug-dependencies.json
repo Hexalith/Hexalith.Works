@@ -2,12 +2,12 @@
   "schemaVersion": 1,
   "dependencies": {
     "references/Hexalith.EventStore": {
-      "sourceRevision": "713f7c77071133f39b4246d3fc15b7ec63d9880f",
+      "sourceRevision": "219a37ffa904cec07f8658048fb65ea799c27093",
       "releaseProperty": "HexalithEventStoreVersion",
-      "releaseVersion": "7.4.0"
+      "releaseVersion": "7.5.1"
     },
     "references/Hexalith.PolymorphicSerializations": {
-      "sourceRevision": "42d990413c128f735d73cbffa4382d7a8a617d03",
+      "sourceRevision": "ddf6878c4b028d14be099692340027299b2b03a4",
       "releaseProperty": "HexalithPolymorphicSerializationsVersion",
       "releaseVersion": "2.0.7"
     }

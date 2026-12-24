@@ -27,7 +27,7 @@ string[] shapes = ["CreateWorkItem", "SpawnChild", "WorkItemCreated", "ChildSpaw
 string[] commands = ["AdmitChild", "RequestChild", "ReserveWorkTreeEdge", "AuthorizeChildCreation", "AttachWorkTreeEdge"];
 string[] events = ["ChildAdmitted", "ChildRequested", "EdgeReserved", "ChildCreateAuthorized", "EdgeAttached", "EdgeRefused"];
 #if SUCCESSOR
-const string sdk = "7.4.0";
+const string sdk = "7.5.1";
 const bool next = true;
 #else
 const string sdk = "7.0.1";

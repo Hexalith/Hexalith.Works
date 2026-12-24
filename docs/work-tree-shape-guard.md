@@ -44,7 +44,7 @@ the Works admission stage also reads the committed Registry occurrence. No Regis
 handler calls its own actor. Discovery includes the Registry for enrolled tenants
 with retained work members. Reminder discovery still returns only work items.
 
-**Deployment remains closed.** Works uses EventStore 7.4.0 to subscribe to
+**Deployment remains closed.** Works uses EventStore 7.5.1 to subscribe to
 `work.events` at `/work/events` and `work-tree.events` at `/work-tree/events`.
 The SDK checks each CloudEvent against its subscription and scopes delivery
 markers by subscription. Both callbacks use `WorksRecoveryWakeupHandler`.
@@ -78,8 +78,8 @@ records from the same run. Test discovery alone gives no acceptance credit.
 
 Run [the offline G5 driver](../scripts/verify-registry-g5.py) from a clean, explicit
 successor of Works `56ec483194a6efc7481c750fb8d1a88c7e24e5c7`, tree
-`c62691883b626344174f9bec94fe8536ea1ff193`. Its direct Builds 6.22.4 catalog selects
-EventStore 7.4.0. The historical Works input is `7e7d622e746625ea7df54068b8acf1de0dd7a47a`,
+`c62691883b626344174f9bec94fe8536ea1ff193`. The successor's Builds 6.23.2 catalog selects
+EventStore 7.5.1. The historical Works input is `7e7d622e746625ea7df54068b8acf1de0dd7a47a`,
 tree `c41b46eacf559ff591ef993316c224c1c6badb29`. Its recorded Builds gitlink
 `3dd0b2970434a6a6735e341c42f008a3eb5db688` selects 7.1.0. For the historical
 rehearsal only, G5 places Builds `bfa7787108f7abf82c518681b70740e893147e99`
@@ -102,7 +102,7 @@ All 15 prior intent declarations must survive in the 20-intent catalog.
 `CreateWorkItem` shares a public type, so address checks alone cannot admit it.
 
 Use .NET SDK 11.0.100 with the cached Release packages for both versions,
-including Platform's locked Builds tool 6.22.0. Have the direct Builds, Platform
+including Platform's locked Builds tool 6.23.2. Have the direct Builds, Platform
 and Parties checkouts at their recorded revisions with the historical Git objects
 available locally. From that clean Works checkout, set `EVIDENCE` to a fresh,
 private external directory and run the following. G5 makes isolated copies, uses

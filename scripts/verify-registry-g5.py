@@ -23,9 +23,9 @@ BASE_TREE = "c62691883b626344174f9bec94fe8536ea1ff193"
 RECORDED = "3dd0b2970434a6a6735e341c42f008a3eb5db688"
 REHEARSAL = "bfa7787108f7abf82c518681b70740e893147e99"
 DIRECT = {
-    "Builds": ("27a6f6b1123fdc961388b149a0145ffa406a9f97", "044ea0ad7a65c57e99a31ce99e988c9dbfda15ab"),
-    "Platform": ("5c9e5cabe0d923a0bc2187c0567e0effe203d9d7", "7f274e660b917a3cb43f28dd28ce7331ae7c3689"),
-    "Parties": ("48760d1d822e7b7d8fc817e9addb87adb7eea314", "f1d5c384614d829948aa5c563776f50f453ef36c"),
+    "Builds": ("7077a301e6156e21f0f5fdf74d9cc3c6e8a2ac73", "f7aeeefe1017a02739c63aa3018425bc968d92b3"),
+    "Platform": ("2e8a69271a1190081e199b29f4e524e7ba1e68be", "3a7c1205d0a73b5f27fe473592236d07323a96be"),
+    "Parties": ("fbc5c0c231b844b1336c9ce89f08afccdd01fa59", "c2cde41b0a0c56b5f03e492b3e378c5665238256"),
 }
 TESTS = Path("tests/Hexalith.Works.IntegrationTests")
 SCHEMA = TESTS / "SchemaEvolution"
@@ -176,7 +176,7 @@ def sources(root, candidate):
     for commit, expected, version in [
         (RECORDED, "4a942aafc541e02b91dc706153abdb5e01cafdb9", "7.1.0"),
         (REHEARSAL, "e8b13cd1bd5322f0e419ee5601507f0be63f45e5", "7.0.1"),
-        (*DIRECT["Builds"], "7.4.0"),
+        (*DIRECT["Builds"], "7.5.1"),
     ]:
         require(revision(builds, commit + "^{tree}") == expected, "builds.tree")
         catalog = ET.fromstring(git(builds, "show", commit + ":Props/Directory.Packages.props"))
@@ -323,7 +323,7 @@ def verify(candidate):
         "result": "offline-pass", "candidate": candidate, "tree": tree,
         "baseline": BASE, "baselineTree": BASE_TREE, "directSources": DIRECT,
         "historical": OLD, "historicalTree": OLD_TREE, "historicalGitlink": RECORDED,
-        "gitlinkEventStore": "7.1.0", "rehearsalBuilds": REHEARSAL, "loadedEventStore": ["7.0.1", "7.4.0"],
+        "gitlinkEventStore": "7.1.0", "rehearsalBuilds": REHEARSAL, "loadedEventStore": ["7.0.1", "7.5.1"],
         "historicalToSuccessor": {"exactBytesNoAuthorization": SHAPES, "registryEdge": False},
         "successorToHistorical": {"authorizationDropped": SHAPES, "missingCommands": COMMANDS, "missingEvents": EVENTS},
         "catalogs": [15, 20], "sharedIntents": 15, "newPublicIntent": "RequestChild",

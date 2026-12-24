@@ -1,6 +1,6 @@
 # Works Boundary Decision Record
 
-<!-- EventStore-current-source: 713f7c77071133f39b4246d3fc15b7ec63d9880f -->
+<!-- EventStore-current-source: 219a37ffa904cec07f8658048fb65ea799c27093 -->
 
 Current source characterization follows the EventStore revision in the marker above and its consumed checkout.
 The architecture lane verifies this binding. Published package producers and historical proof revisions below retain their separate scope.
