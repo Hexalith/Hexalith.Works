@@ -25,7 +25,7 @@ REHEARSAL = "bfa7787108f7abf82c518681b70740e893147e99"
 DIRECT = {
     "Builds": ("7077a301e6156e21f0f5fdf74d9cc3c6e8a2ac73", "f7aeeefe1017a02739c63aa3018425bc968d92b3"),
     "Platform": ("e2d23a64a57770cf8c2339cfb02f797003c8b7d2", "407432d692e8b3e61ab327e990200eefb1e27869"),
-    "Parties": ("fbc5c0c231b844b1336c9ce89f08afccdd01fa59", "c2cde41b0a0c56b5f03e492b3e378c5665238256"),
+    "Parties": ("ad643f2fc5cba8a2d2f2ac075cbed8854f0c24fa", "8730a5d07757555af28e2535c5754008d71f289a"),
 }
 TESTS = Path("tests/Hexalith.Works.IntegrationTests")
 SCHEMA = TESTS / "SchemaEvolution"

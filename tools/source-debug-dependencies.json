@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "dependencies": {
     "references/Hexalith.EventStore": {
-      "sourceRevision": "219a37ffa904cec07f8658048fb65ea799c27093",
+      "sourceRevision": "7642e92e54ded6f5337a0ab8f86929b34c1ce515",
       "releaseProperty": "HexalithEventStoreVersion",
       "releaseVersion": "7.5.1"
     },
