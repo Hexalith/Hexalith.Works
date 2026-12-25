@@ -5,8 +5,8 @@
 Current source characterization follows the EventStore revision in the marker above and its consumed checkout.
 The architecture lane verifies this binding. Published package producers and historical proof revisions below retain their separate scope.
 
-Current Release selects EventStore `7.5.1`. Its NuGet metadata names producer
-`964bf9c0576b0918533f045e5fd0177106a284df`. The reviewed Debug source
+Current Release selects EventStore `7.6.0`. Its NuGet metadata names producer
+`7642e92e54ded6f5337a0ab8f86929b34c1ce515`. The reviewed Debug source
 is the committed checkout in the marker above. The source verifier and the Release build exercise these inputs separately.
 This source/package pairing records supported build inputs and does not claim
 producer equivalence or extend historical archive/signature verification.
