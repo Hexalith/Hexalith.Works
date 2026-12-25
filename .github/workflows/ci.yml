@@ -29,6 +29,31 @@ jobs:
       with:
         job-name: platform-parity
     - env:
+        DOTNET_INSTALL_DIR: ${{ runner.temp }}/works-parity-dotnet
+      name: Install the isolated Works parity SDK
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+      with:
+        dotnet-version: 11.0.100
+        skip-lts-prepass: true
+    - env:
+        EXPECTED_SDK: 11.0.100
+      name: Verify the Works parity SDK in the checkout and scratch directory
+      run: 'set -euo pipefail
+
+        test "$(jq -er ''.sdk.version'' global.json)" = "$EXPECTED_SDK"
+
+        test "$DOTNET_ROOT" = "$RUNNER_TEMP/works-parity-dotnet"
+
+        test "$(realpath "$(command -v dotnet)")" = "$DOTNET_ROOT/dotnet"
+
+        test "$(dotnet --version)" = "$EXPECTED_SDK"
+
+        test "$(cd "$RUNNER_TEMP" && dotnet --version)" = "$EXPECTED_SDK"
+
+        '
+      shell: bash
+    - env:
+        DOTNET_ROOT_X64: ${{ runner.temp }}/works-parity-dotnet
         HEXALITH_JOB_NAME: platform-parity
         HEXALITH_JOB_NEEDS: ${{ toJSON(needs) }}
         HEXALITH_JOB_PARAMETERS: '{}'
