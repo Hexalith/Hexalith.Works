@@ -4,6 +4,7 @@
 import argparse
 import base64
 import hashlib
+import io
 import json
 import os
 import re
@@ -11,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
@@ -36,6 +38,13 @@ FENCES = ["ReservationId", "FencingToken", "Admission", "Digest", "ResolvedUnit"
 LEGS = [
     "AdmitChild", "ReserveWorkTreeEdge", "AuthorizeChildCreation", "CreateWorkItem", "AttachWorkTreeEdge", "SpawnChild",
 ]
+MARKERS = [
+    "assembly", "assembly", "assembly", "assembly", "assembly", "assembly",
+    "client", "catalog", "discriminator", "events", "commands", "exchange", *SHAPES, "complete",
+]
+VECTORS = ["catalog", *SHAPES]
+AUDIT = "https://127.0.0.1:0/"
+PAGES = ("base", "update")
 MISSING = "MissingEvidenceIsNeverAuthorization"
 OCCURRENCE = "VerifiedProcessesBindEveryLegToItsCommittedOccurrence"
 POLICY = "Hexalith.Works.UnitTests.RegistryUiCommandPolicyTests"
@@ -120,7 +129,22 @@ def require(ok, check):
         raise Refused(check)
 
 
-def run(cwd, args, check, env=None, *, stages=()):
+def probe_identifier(line):
+    if line in MARKERS:
+        return line
+    phase, _, name = line.partition(".")
+    if phase in ("catalog", "commands", "events", "discriminator", "exchange") and name:
+        # Never use the candidate's mutable declarations to generate public diagnostics.
+        known = {"get-work-item", "whats-next", "works-runtime-v3"}
+        for corpus in ("Works", "WorkTree"):
+            data = git(ROOT, "show", f"{BASE}:{SCHEMA}/DiscriminatorGolden/{corpus}.v1.txt")
+            known.update(row.partition("|")[2] for row in data.splitlines())
+        if name in known:
+            return phase + "." + name
+    return "inventory"
+
+
+def run(cwd, args, check, env=None, *, probe_run=False):
     environ = {k: os.environ[k] for k in ("PATH", "HOME", "TMPDIR", "TMP", "TEMP", "DOTNET_ROOT", "NUGET_PACKAGES")
                if k in os.environ}
     environ.update(GIT_OPTIONAL_LOCKS="0", GIT_NO_REPLACE_OBJECTS="1", GIT_NO_LAZY_FETCH="1",
@@ -131,12 +155,10 @@ def run(cwd, args, check, env=None, *, stages=()):
     except OSError as error:
         raise Refused(check) from error
     output = result.stdout.decode(errors="replace").strip()
-    if stages:
-        # Never forward a child's output, exception text or an unrecognized check name.
-        lines = output.splitlines()
-        if result.returncode and lines and lines[-1] in stages:
-            raise Refused(check + "." + lines[-1])
-        require(lines == stages, check + ".inventory")
+    if probe_run:
+        steps = output.splitlines()
+        if result.returncode or steps != MARKERS:
+            raise Refused(check + "." + probe_identifier(steps[-1] if steps else ""))
     require(result.returncode == 0, check)
     return output
 
@@ -149,10 +171,16 @@ def revision(root, ref):
     return git(root, "rev-parse", "--verify", ref)
 
 
-def clean(root, expected):
+def clean(root, expected, *, historical=False):
     require(re.fullmatch("[0-9a-f]{40}", expected) and revision(root, "HEAD") == expected, "source.revision")
     require(Path(git(root, "rev-parse", "--show-toplevel")).resolve() == root.resolve(), "source.root")
-    require(not git(root, "status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none")
+    scope = []
+    if historical:
+        # Only the historical Builds worktree may differ. The original index must still match.
+        require(revision(root, ":references/Hexalith.Builds") == RECORDED, "historical.gitlink")
+        clean(direct(root, "Builds"), REHEARSAL)
+        scope = ["--", ".", ":(exclude)references/Hexalith.Builds"]
+    require(not git(root, "status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none", *scope)
             and not re.search(r"^[a-zS] ", git(root, "ls-files", "-v"), re.M), "source.dirty")
     return revision(root, "HEAD^{tree}")
 
@@ -161,10 +189,24 @@ def direct(root, owner):
     return root / "references" / ("Hexalith." + owner)
 
 
+def frozen(root):
+    folders = [str(SCHEMA / name) for name in
+               ["CommandGolden", "EventPersisterGolden", "Golden", "DiscriminatorGolden", "WorkTreeGolden"]]
+    # Only paths from the pinned baseline may enter a diagnostic. Check committed and local drift.
+    changed = git(root, "diff", "--no-renames", "--name-only", "-z", BASE, "--", *folders)
+    if changed:
+        known = git(root, "ls-tree", "-r", "--name-only", "-z", BASE, "--", *folders)
+        changed_known = set(known.split("\0")).intersection(changed.split("\0")) - {""}
+        if changed_known:
+            path = Path(min(changed_known))
+            raise Refused("frozen." + path.parent.name + "." + path.name)
+        raise Refused("frozen.inventory")
+
+
 def sources(root, candidate):
     require(re.fullmatch("[0-9a-f]{40}", candidate), "source.revision")
-    require(revision(root, OLD + "^{tree}") == OLD_TREE, "source.tree.historical")
-    require(revision(root, BASE + "^{tree}") == BASE_TREE, "source.tree.baseline")
+    require(revision(root, OLD + "^{tree}") == OLD_TREE and revision(root, BASE + "^{tree}") == BASE_TREE,
+            "source.tree")
     frozen(root)
     tree = clean(root, candidate)
     git(root, "merge-base", "--is-ancestor", BASE, candidate)
@@ -185,20 +227,6 @@ def sources(root, candidate):
     return tree
 
 
-def frozen(root):
-    folders = [str(SCHEMA / name) for name in
-               ["CommandGolden", "EventPersisterGolden", "Golden", "DiscriminatorGolden", "WorkTreeGolden"]]
-    # Only paths from the pinned baseline may enter a diagnostic. Check committed and local drift.
-    changed = git(root, "diff", "--no-renames", "--name-only", "-z", BASE, "--", *folders)
-    if changed:
-        known = git(root, "ls-tree", "-r", "--name-only", "-z", BASE, "--", *folders)
-        changed_known = set(known.split("\0")).intersection(changed.split("\0")) - {""}
-        if changed_known:
-            path = Path(min(changed_known))
-            raise Refused("frozen." + path.parent.name + "." + path.name)
-        raise Refused("frozen.inventory")
-
-
 def clone(source, target, commit):
     git(source, "clone", "--shared", "--no-checkout", "--quiet", "--", str(source), str(target))
     git(target, "checkout", "--detach", "--quiet", commit)
@@ -216,6 +244,11 @@ def prepare(root, job, candidate):
     return old, new
 
 
+def recheck(old, new, candidate, tree):
+    require(clean(old, OLD, historical=True) == OLD_TREE, "historical.tree")
+    require(sources(new, candidate) == tree and sources(ROOT, candidate) == tree, "source.changed")
+
+
 def tool_root(root, job):
     lock = json.loads((direct(root, "Platform") / "eng/builds-tool.lock.json").read_bytes())["packages"]
     require(len(lock) == 1, "platform.tool-lock")
@@ -224,22 +257,85 @@ def tool_root(root, job):
     cache = Path(os.environ.get("NUGET_PACKAGES", Path.home() / ".nuget/packages"))
     archive = cache / name / version / f"{name}.{version}.nupkg"
     require(archive.is_file(), "platform.tool-lock")
-    with archive.open("rb") as stream:
-        digest = hashlib.file_digest(stream, "sha512").digest()
-        require(base64.b64encode(digest).decode() == package["contentHash"], "platform.tool-lock")
-        with zipfile.ZipFile(stream) as source:
-            source.extractall(job / "tool")
+    data = archive.read_bytes()
+    require(base64.b64encode(hashlib.sha512(data).digest()).decode() == package["contentHash"],
+            "platform.tool-lock")
+    with zipfile.ZipFile(io.BytesIO(data)) as source:
+        source.extractall(job / "tool")
     result = job / "tool/tools/net11.0/any"
     require((result / "Hexalith.Builds.Tooling.dll").is_file(), "platform.tool")
     return result
 
 
+def cache_key(url):
+    # SDK 11 NuGet.Protocol.CachingUtility.ComputeHash on Linux.
+    return hashlib.sha256(url.encode()).hexdigest()[:40] + "$" + url[-32:].replace("/", "_").replace("__", "_")
+
+
+def offline_restore(job):
+    # NuGet only supports V3 HTTP audit sources. Use the actual cached pages with
+    # inert, local cache keys. No listener or upstream URL is needed by restore.
+    packages = Path(os.environ.get("NUGET_PACKAGES", Path.home() / ".nuget/packages"))
+    cache = Path(os.environ.get("NUGET_HTTP_CACHE_PATH", Path.home() / ".local/share/NuGet/http-cache"))
+    source = cache / cache_key("https://api.nuget.org/v3/index.json")
+    feed, home, http = job / "feed", job / "home", job / "audit"
+    local = http / cache_key(AUDIT + "index.json")
+    for folder in (feed, home, local):
+        folder.mkdir(parents=True, exist_ok=True)
+    # Avoid the SDK's independent first-use metadata download. Keep its original
+    # 24-hour refresh boundary and the cached advisories for the required SDK.
+    sdk = Path(os.environ.get("DOTNET_CLI_HOME", Path.home())) / ".dotnet/sdk-vulnerability-cache"
+    sdk_copy = home / ".dotnet/sdk-vulnerability-cache"
+    sdk_copy.mkdir(parents=True, exist_ok=True)
+    try:
+        summary = "sdk-status-11.0.100.json"
+        require(0 <= time.time() - (sdk / ".sentinel").stat().st_mtime < 24 * 3600, "offline.sdk-audit")
+        require(isinstance(json.loads((sdk / summary).read_bytes()).get("Cves"), list), "offline.sdk-audit")
+        for item in (".sentinel", summary):
+            shutil.copy2(sdk / item, sdk_copy / item)
+        entries = json.loads((source / "vuln_index.dat").read_bytes())
+        require([entry["@name"] for entry in entries] == list(PAGES), "offline.audit")
+        for entry in entries:
+            name = entry["@name"]
+            require(entry["@id"].startswith("https://api.nuget.org/v3-vulnerabilities/"), "offline.audit")
+            entry["@id"] = AUDIT + name
+            page = f"vuln_data_{name}.dat"
+            data = (source / page).read_bytes()
+            advisories = json.loads(data)
+            require(isinstance(advisories, dict) and (advisories or name == "update"), "offline.audit")
+            (local / page).write_bytes(data)
+        (local / "vuln_index.dat").write_text(json.dumps(entries))
+        (local / "service_index.dat").write_text(json.dumps({
+            "version": "3.0.0", "resources": [{"@type": "VulnerabilityInfo/6.7.0", "@id": AUDIT + "vulnerabilities"}],
+        }))
+    except (OSError, KeyError, ValueError, TypeError, AttributeError) as error:
+        raise Refused("offline.audit") from error
+    require(packages.is_absolute() and packages.is_dir(), "offline.packages")
+    config = job / "NuGet.Config"
+    document = ET.Element("configuration")
+    for section, value in (("packageSources", str(feed)), ("auditSources", AUDIT + "index.json")):
+        sources = ET.SubElement(document, section)
+        ET.SubElement(sources, "clear")
+        ET.SubElement(sources, "add", key="offline", value=value)
+    ET.ElementTree(document).write(config, encoding="utf-8")
+    env = {"HOME": str(home), "DOTNET_CLI_HOME": str(home), "NUGET_PACKAGES": str(packages),
+           "DOTNET_GENERATE_ASPNET_CERTIFICATE": "false",
+           "NUGET_HTTP_CACHE_PATH": str(http), "NUGET_ENHANCED_MAX_NETWORK_TRY_COUNT": "1"}
+    args = [f"-p:RestoreConfigFile={config}", f"-p:RestoreSources={feed}", "-p:RestoreAdditionalProjectSources=",
+            "-p:NuGetAudit=true", "-p:NuGetAuditMode=all", "-p:RestoreIgnoreFailedSources=false"]
+    return env, args
+
+
 def build(root, project, artifacts, tool, *extra):
-    env = {"HexalithBuildsRoot": str(direct(root, "Builds")), "RestoreSources": str(artifacts.parent / "feed")}
+    env, restore = offline_restore(artifacts.parent)
+    env["HexalithBuildsRoot"] = str(direct(root, "Builds"))
     if tool:
         env["HexalithBuildsPublishedToolRoot"] = str(tool)
-    run(root, ["dotnet", "build", project, "-c", "Release", "-m:1", "--artifacts-path", artifacts, *extra],
-        "build." + root.name + "." + project.stem, env)
+    args = ["dotnet", "build", project, "-c", "Release", "-m:1", "-v:normal",
+            "--artifacts-path", artifacts, *restore, *extra]
+    output = run(root, args, "build." + root.name + "." + project.stem, env)
+    require(all("CACHE " + AUDIT + page in output for page in ("vulnerabilities", *PAGES))
+            and not re.search(r"NU190[05]", output), "offline.audit")
 
 
 def probe(job, root, new):
@@ -254,18 +350,31 @@ def probe(job, root, new):
     return artifacts / "bin/Probe/release/Hexalith.Works.IntegrationTests.dll"
 
 
+def vectors(exchange, check):
+    for name in VECTORS:
+        path = exchange / name
+        require(path.is_file() and not path.is_symlink() and path.stat().st_size, check + "." + name)
+    require(len(list(exchange.iterdir())) == len(VECTORS), check + ".vectors")
+
+
 def compare(job, old, new):
     probes = {root: probe(job, root, new) for root in (old, new)}
+    reads = set()
     for mode in ("write", "read"):
         for root, other in ((old, new), (new, old)):
             exchange = job / ("bytes-" + (root if mode == "write" else other).name)
+            check = root.name + "." + mode
             if mode == "write":
                 exchange.mkdir()
-            check = root.name + "." + mode
-            stages = ["assembly"] * 6 + ["catalog", "discriminator", "events", "commands", *SHAPES, "complete"]
-            run(root, ["dotnet", probes[root], mode, revision(root, "HEAD"), new / SCHEMA, exchange], check,
-                stages=stages)
-            require(sorted(f.name for f in exchange.iterdir()) == sorted([*SHAPES, "shared.json"]), check + ".vectors")
+            else:
+                vectors(exchange, check)
+            output = run(root, ["dotnet", probes[root], mode, revision(root, "HEAD"), new / SCHEMA, exchange],
+                         check, probe_run=True)
+            require(output and output.splitlines() == MARKERS, check + ".inventory")
+            vectors(exchange, check)
+            if mode == "read":
+                reads.add((other.name, root.name))
+    return reads
 
 
 def inventory(suite, document):
@@ -304,21 +413,23 @@ def suites(job, root):
                        "-printMaxStringLength", "128", "-result-xml", xml],
                 "tests." + suite.rsplit(".", 1)[1], {"WORKS_GOLDEN_SOURCE_ROOT": str(root)})
         finally:
-            if xml.is_file():
+            if xml.exists():
                 inventory(suite, ET.parse(xml))
-        require(xml.is_file(), "tests.xml")
+        require(xml.exists(), "tests.xml")
 
 
 def verify(candidate):
     tree = sources(ROOT, candidate)
-    require(run(ROOT, ["dotnet", "--version"], "sdk") == "11.0.100", "sdk.version")
     with tempfile.TemporaryDirectory(dir=os.environ["TMPDIR"]) as temporary:
         job = Path(temporary)
-        (job / "feed").mkdir()
+        env, _ = offline_restore(job)
+        require(run(ROOT, ["dotnet", "--version"], "sdk", env) == "11.0.100", "sdk.version")
         old, new = prepare(ROOT, job, candidate)
-        compare(job, old, new)
+        reads = compare(job, old, new)
+        for writer, reader in (("historical", "successor"), ("successor", "historical")):
+            require(reads and (writer, reader) in reads, reader + ".read.missing")
         suites(job, new)
-        require(sources(ROOT, candidate) == tree, "source.changed")
+        recheck(old, new, candidate, tree)
     return {
         "result": "offline-pass", "candidate": candidate, "tree": tree,
         "baseline": BASE, "baselineTree": BASE_TREE, "directSources": DIRECT,
@@ -332,7 +443,7 @@ def verify(candidate):
         "corpora": ["CommandGolden", "EventPersisterGolden", "Golden", "DiscriminatorGolden", "WorkTreeGolden"],
         "missingFenceRefusals": FENCES, "occurrences": LEGS, "protectedIngress": LEGS,
         "passed": {key: sum(value.values()) for key, value in SUITES.items()}, "skipped": 0,
-        "oldReaders": "excluded",
+        "oldReaders": "incompatible", "oldReaderExclusion": "required",
     }
 
 

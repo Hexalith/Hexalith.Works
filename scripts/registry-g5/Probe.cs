@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -21,7 +22,7 @@ using Hexalith.Works.Routing;
 
 using Microsoft.Extensions.DependencyInjection;
 
-// No host entry point or transport. Exchange payloads and shared declarations only in scratch.
+// No host entry point or transport. Payloads, canonical intents and catalog metadata stay in scratch.
 string mode = args[0], revision = args[1], corpus = args[2], exchange = args[3];
 string[] shapes = ["CreateWorkItem", "SpawnChild", "WorkItemCreated", "ChildSpawned"];
 string[] commands = ["AdmitChild", "RequestChild", "ReserveWorkTreeEdge", "AuthorizeChildCreation", "AttachWorkTreeEdge"];
@@ -37,23 +38,125 @@ const bool next = false;
 Assembly host = typeof(WorksCatalogDeclarations).Assembly;
 Assembly contracts = typeof(CreateWorkItem).Assembly;
 var samples = WorkItemV1Catalog.All.ToDictionary(s => s.GetType().Name);
-CheckAssembly(host, revision);
-CheckAssembly(contracts, revision);
-CheckAssembly(typeof(Hexalith.Works.Server.Aggregates.WorkItemAggregate).Assembly, revision);
-CheckAssembly(typeof(EventStorePayloadSerialization).Assembly, sdk);
-CheckAssembly(typeof(IdempotencyIntentCommand).Assembly, sdk);
-CheckAssembly(typeof(CompiledRouteCatalogDeclarations).Assembly, sdk);
-Console.WriteLine("catalog");
-var source = host.GetCustomAttributes<RouteCatalogAdapterSourceAttribute>().Single().SourceType;
-Require(source == typeof(WorksCatalogAdapters));
-var adapters = (IReadOnlyList<IDeclaredIdempotencyIntentAdapter>)source
-    .GetMethod("Create", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null)!;
-CheckCatalog();
-CheckCorpora();
-
-foreach (string name in shapes)
+string? check = null;
+IDeclaredIdempotencyIntentAdapter[] adapters;
+IReadOnlyList<RouteOperationContract> operations;
+try
 {
-    Console.WriteLine(name);
+    CheckAssembly(host, revision);
+    CheckAssembly(contracts, revision);
+    CheckAssembly(typeof(Hexalith.Works.Server.Aggregates.WorkItemAggregate).Assembly, revision);
+    CheckAssembly(typeof(EventStorePayloadSerialization).Assembly, sdk);
+    CheckAssembly(typeof(IdempotencyIntentCommand).Assembly, sdk);
+    CheckAssembly(typeof(CompiledRouteCatalogDeclarations).Assembly, sdk);
+    Console.WriteLine("client");
+    CheckClient();
+
+    Console.WriteLine("catalog");
+    var source = host.GetCustomAttributes<RouteCatalogAdapterSourceAttribute>().Single();
+    Require(source.SourceType == typeof(WorksCatalogAdapters));
+    var factory = source.SourceType.GetMethod("Create", BindingFlags.Public | BindingFlags.Static)!;
+    adapters = ((IEnumerable<IDeclaredIdempotencyIntentAdapter>)factory.Invoke(null, null)!).ToArray();
+    operations = CompiledRouteCatalogDeclarations.ReadOperations([host]);
+    CheckCatalog();
+    CheckCorpora();
+    CheckExchange();
+    foreach (string name in shapes)
+    {
+        Console.WriteLine(name);
+        CheckShape(name);
+    }
+    Console.WriteLine("complete");
+    return 0;
+}
+catch (Exception)
+{
+    // Do not export exception text, paths or values from a peer. The driver also restricts IDs.
+    if (check != null)
+        Console.WriteLine(check);
+    return 1;
+}
+
+void SelectCheck(string phase, string? name)
+{
+    check = name is "get-work-item" or "whats-next" or "works-runtime-v3"
+        || name != null && (samples.ContainsKey(name) || commands.Contains(name) || events.Contains(name))
+        ? phase + "." + name : null;
+}
+
+void CheckExchange()
+{
+    Console.WriteLine("exchange");
+    var shared = WorksCatalogDeclarations.Commands.Where(c => !commands.Contains(c.Route.MessageType!))
+        .OrderBy(c => c.Route.RouteId, StringComparer.Ordinal).ToArray();
+    Require(shared.Length == 15);
+    var intents = shared.Select(c =>
+    {
+        SelectCheck("exchange", c.Route.MessageType);
+        var sample = samples[c.Route.MessageType!];
+        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(sample, sample.GetType());
+        return new { Bytes = bytes, Intent = Intent(sample.GetType(), bytes) };
+    }).ToArray();
+    var stable = operations.Where(o => !commands.Contains(o.MessageType!)).OrderBy(o => o.RouteId, StringComparer.Ordinal)
+        .Select(operation =>
+        {
+            SelectCheck("exchange", operation.MessageType);
+            return Normalize(operation);
+        }).ToArray();
+    check = null;
+    Require(stable.Length == 18);
+
+    // Both adapters must account for the full input, even when the old CLR reader drops the fence.
+    var fenced = new[] { "CreateWorkItem", "SpawnChild" }.Select(name =>
+    {
+        SelectCheck("exchange", name);
+        Type type = samples[name].GetType();
+        byte[] bytes = Fixture("WorkTreeGolden", name);
+        var intent = Intent(type, bytes);
+        var changed = JsonNode.Parse(bytes)!;
+        Require(changed["Authorization"]!["FencingToken"]!.GetValue<int>() == 1);
+        changed["Authorization"]!["FencingToken"] = 2;
+        var rotated = Intent(type, JsonSerializer.SerializeToUtf8Bytes(changed));
+        Require(rotated.CanonicalTarget == intent.CanonicalTarget && !rotated.SemanticPayload.SequenceEqual(intent.SemanticPayload));
+        return new { Bytes = bytes, Intent = intent, Rotated = rotated };
+    }).ToArray();
+    check = null;
+    byte[] summary = JsonSerializer.SerializeToUtf8Bytes(new { shared, stable, intents, fenced });
+    string catalog = Path.Combine(exchange, "catalog");
+    if (mode == "write")
+    {
+        File.WriteAllBytes(catalog, summary);
+        return;
+    }
+    Require(mode == "read");
+    byte[] received = File.ReadAllBytes(catalog);
+    var peer = JsonNode.Parse(received)!;
+    var declarations = peer["shared"]!.Deserialize<CommandIntentDeclaration[]>()!;
+    Require(declarations.Length == shared.Length);
+    for (int i = 0; i < shared.Length; i++)
+    {
+        SelectCheck("exchange", shared[i].Route.MessageType);
+        RouteCatalogValidator.ValidateDeclaration(declarations[i].Route);
+        RouteCatalogValidator.ValidateDescriptor(declarations[i].DescriptorSchema);
+        Require(JsonNode.DeepEquals(peer["shared"]![i], JsonSerializer.SerializeToNode(shared[i])));
+        Require(JsonNode.DeepEquals(peer["intents"]![i], JsonSerializer.SerializeToNode(intents[i])));
+    }
+    for (int i = 0; i < stable.Length; i++)
+    {
+        SelectCheck("exchange", stable[i]["MessageType"]!.GetValue<string>());
+        Require(JsonNode.DeepEquals(peer["stable"]![i], stable[i]));
+    }
+    for (int i = 0; i < fenced.Length; i++)
+    {
+        SelectCheck("exchange", shapes[i]);
+        Require(JsonNode.DeepEquals(peer["fenced"]![i], JsonSerializer.SerializeToNode(fenced[i])));
+    }
+    check = null;
+    Require(received.SequenceEqual(summary));
+}
+
+void CheckShape(string name)
+{
     Type type = samples[name].GetType();
     byte[] historical = Fixture(samples[name] is IEventPayload ? "EventPersisterGolden" : "CommandGolden", name);
     byte[] fenced = Fixture("WorkTreeGolden", name);
@@ -64,7 +167,7 @@ foreach (string name in shapes)
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(value, type);
         Require(bytes.SequenceEqual(next ? fenced : historical));
         File.WriteAllBytes(path, bytes);
-        continue;
+        return;
     }
 
     byte[] input = File.ReadAllBytes(path);
@@ -73,46 +176,47 @@ foreach (string name in shapes)
     byte[] output = JsonSerializer.SerializeToUtf8Bytes(decoded, type);
 #if SUCCESSOR
     Require(type.GetProperty("Authorization")!.GetValue(decoded) is null && output.SequenceEqual(historical));
-    // Legacy child bookkeeping is a work-stream fact only. It cannot enter the Registry fold.
     if (decoded is IEventPayload fact)
-        CheckLegacyFact(fact);
+        NoRegistryEffect(fact);
+    if (decoded is WorkItemCreated created)
+    {
+        var state = new WorkItemState();
+        state.Apply(created);
+        Require(state.Parent is null && state.CapturedUnit is null);
+    }
+    if (decoded is ChildSpawned spawned)
+    {
+        var parent = (WorkItemCreated)Decode(typeof(WorkItemCreated), File.ReadAllBytes(Path.Combine(exchange, "WorkItemCreated")));
+        CheckBookkeeping(parent, spawned);
+    }
 #else
     var prior = JsonNode.Parse(fenced)!.AsObject();
     Require(prior.Remove("Authorization") && type.GetProperty("Authorization") is null);
     Require(output.SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(prior)));
 #endif
 }
-Console.WriteLine("complete");
 
 #if SUCCESSOR
-void CheckLegacyFact(IEventPayload fact)
+static void CheckBookkeeping(WorkItemCreated created, ChildSpawned spawned)
+{
+    var parent = new WorkItemState();
+    parent.Apply(created);
+    Require(parent.TenantId == spawned.TenantId && parent.WorkItemId == spawned.WorkItemId
+        && spawned.AggregateId == parent.WorkItemId!.Value && created.Authorization is null && spawned.Authorization is null);
+    parent.Apply(spawned);
+    Require(parent.Parent == created.Parent && parent.SpawnedChildWorkItemIds.Single() == WorkItemV1Catalog.Child
+        && parent.Admissions.Count == 0 && parent.Sequence == spawned.Sequence && parent.CapturedUnit is null);
+}
+
+static void NoRegistryEffect(IEventPayload fact)
 {
     Require(fact is not IWorkTreeEvent);
-    if (fact is WorkItemCreated created)
-    {
-        var state = new WorkItemState();
-        state.Apply(created);
-        Require(created.Authorization is null && state.Parent == created.Parent && state.CapturedUnit is null);
-    }
-    if (fact is ChildSpawned spawned)
-    {
-        var parent = new WorkItemState();
-        parent.Apply((WorkItemCreated)Decode(typeof(WorkItemCreated), File.ReadAllBytes(Path.Combine(exchange, "WorkItemCreated"))));
-        Require(parent.TenantId == spawned.TenantId && parent.WorkItemId == spawned.WorkItemId
-            && spawned.AggregateId == parent.WorkItemId!.Value && spawned.Authorization is null);
-        parent.Apply(spawned);
-        Require(parent.SpawnedChildWorkItemIds.Single() == spawned.ChildWorkItemId && parent.Admissions.Count == 0
-            && parent.Sequence == spawned.Sequence && parent.CapturedUnit is null);
-    }
     try
     {
         Hexalith.Works.Server.Aggregates.RegistryEffectEvidence.Translate(fact, 1);
+        throw new InvalidDataException();
     }
-    catch (InvalidOperationException)
-    {
-        return;
-    }
-    throw new InvalidDataException();
+    catch (InvalidOperationException) { }
 }
 #endif
 
@@ -135,9 +239,38 @@ static JsonObject Normalize(RouteOperationContract operation)
     return node;
 }
 
+// The SDK's single-operation validator checks syntax. The schema-three envelope also joins identity.
+static bool Joined(RouteContractDeclaration route, RouteOperationContract operation) =>
+    route.RouteId == operation.RouteId && route.ContractVersion == operation.ContractVersion
+    && route.Kind == operation.Kind && route.Domain == operation.Domain
+    && (route.MessageType ?? route.ProjectionType) == operation.MessageType
+    && (operation.Ingress != "public" || route.Kind is "command" or "query" && route.Execution?.RequiresDelegatedContext != true);
+
+#if SUCCESSOR
+static bool Reviewed(CommandIntentDeclaration declaration, RouteOperationContract operation)
+{
+    // Reviewed Works f52027da10aa4ae0c4f3f605bd77339b50854c4d (unchanged route/contract declarations).
+    // SHA-256 of the entire serialized declaration (including policy and descriptor), then SDK operation digest.
+    var expected = declaration.Route.MessageType switch
+    {
+        "AdmitChild" => ("34e605a98cc92fe34f96fd186d30fe026478ed4fc57f728165328124713e6083",
+            "16551bdc1d5dac058820d8372e0207a9dcd924b6c526dd276e718f6acc0af588"),
+        "RequestChild" => ("9645d95a8f2bd8fa4d2be917a892dd62b6907dec9e06efcaed4ba599a67f23e1",
+            "71b539a71738ce0a7dfb3ae744cfd8142b48dddad5f31ff1c53ba7ce70e74709"),
+        "ReserveWorkTreeEdge" => ("3f956c97444a2babba216459d7216e42813585e5104ec58f04c100529a3c8b5e",
+            "733308db9966e54e5b9858dfa4240867af7f0b3ce2aae840986153d024f54134"),
+        "AuthorizeChildCreation" => ("e1bc214fa2f5730833b744c89d78d2d745201dcecf0506d4930a5cd2ba592a96",
+            "9bec586ad705f52d3bdc204c14559dbf39c36db4dea5dc883f86f648dc510014"),
+        "AttachWorkTreeEdge" => ("1897804362eca1676bbe8fd14be6295a62079f581fd58ceb2c867068918f8551",
+            "747594b2bd389ccd79b921b280363e2f80f314682694784d24713e5255f7c38b"),
+        _ => throw new InvalidDataException(),
+    };
+    return expected == (Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(declaration))), operation.Digest);
+}
+#endif
+
 void CheckCatalog()
 {
-    var operations = CompiledRouteCatalogDeclarations.ReadOperations([host]);
     using var services = new ServiceCollection().AddEventStore(host).BuildServiceProvider();
     var aggregates = services.GetRequiredService<DiscoveryResult>().Aggregates;
     var routes = CompiledRouteCatalogDeclarations.Read([host]);
@@ -157,16 +290,17 @@ void CheckCatalog()
         }
     }
     var types = WorksCatalogDeclarations.CommandTypes;
-    Require(types.Count == (next ? 20 : 15) && types.Count == adapters.Count
+    Require(types.Count == (next ? 20 : 15) && types.Count == adapters.Length
         && types.Count == WorksCatalogDeclarations.Commands.Count
         && routes.Count == types.Count + 3 && routes.Count == operations.Count);
     Require(samples.Values.Where(x => x is not IEventPayload).Select(x => x.GetType()).ToHashSet().SetEquals(types));
     foreach (var route in routes)
     {
+        SelectCheck("catalog", route.MessageType ?? route.ProjectionType);
         RouteCatalogValidator.ValidateDeclaration(route);
         var operation = operations.Single(o => o.RouteId == route.RouteId);
         RouteCatalogValidator.ValidateOperationContract(operation);
-        Require(operation.Digest == RouteCatalogCodec.ComputeOperationContractDigest(operation));
+        Require(Joined(route, operation) && operation.Digest == RouteCatalogCodec.ComputeOperationContractDigest(operation));
         bool restricted = route.Kind == "projection" || next && route.MessageType is
             "AdmitChild" or "ReserveWorkTreeEdge" or "AuthorizeChildCreation" or "AttachWorkTreeEdge" or "SpawnChild";
         Require(operation.Ingress == (restricted ? "internal" : "public") && operation.Eligibility == "UI-only");
@@ -177,46 +311,29 @@ void CheckCatalog()
         RouteCatalogValidator.ValidateDescriptor(adapter.Declaration.DescriptorSchema);
         var type = types.Single(t => t.FullName == route.Execution!.HandlerType);
         Require(type.Name == route.MessageType && adapter.Declaration.Route.RouteId == route.RouteId);
+        Require(adapter.AdapterId == adapter.Declaration.AdapterId && adapter.OperationId == adapter.Declaration.OperationId
+            && adapter.DescriptorVersion == adapter.Declaration.DescriptorSchema.Version);
+#if SUCCESSOR
+        if (commands.Contains(type.Name))
+            Require(Reviewed(adapter.Declaration, operation));
+        if (type.Name == "RequestChild")
+        {
+            var changed = operation with { Domain = "work" };
+            changed = changed with { Digest = RouteCatalogCodec.ComputeOperationContractDigest(changed) };
+            RouteCatalogValidator.ValidateOperationContract(changed);
+            Require(!Joined(route, changed));
+            Require(!Reviewed(adapter.Declaration with { PolicyVersion = "work-tree:request-child:local-policy-v2" }, operation));
+        }
+#endif
         Require(JsonSerializer.Serialize(adapter.Declaration) == JsonSerializer.Serialize(
             WorksCatalogDeclarations.Commands.Single(c => c.Route.RouteId == route.RouteId)));
         Require(route.Domain == (type.Name is "RequestChild" or "ReserveWorkTreeEdge" or "AuthorizeChildCreation"
             or "AttachWorkTreeEdge" ? "work-tree" : "work"));
         Decode(type, JsonSerializer.SerializeToUtf8Bytes(samples[type.Name], type));
     }
-    // Schema and ingress change for fenced operations, but the existing intent bindings must survive.
-    var shared = adapters.Where(a => !commands.Contains(a.CommandType)).OrderBy(a => a.CommandType, StringComparer.Ordinal)
-        .Select(a => a.Declaration).ToArray();
-    Require(shared.Length == 15);
-    string catalog = Path.Combine(exchange, "shared.json");
-    var stable = operations.Where(o => !commands.Contains(o.MessageType!)).OrderBy(o => o.RouteId, StringComparer.Ordinal)
-        .Select(Normalize).ToArray();
-    Require(stable.Length == 18);
-    var intents = shared.Select(c =>
-    {
-        var sample = samples[c.Route.MessageType!];
-        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(sample, sample.GetType());
-        return Intent(sample.GetType(), bytes);
-    });
-    byte[] declarations = JsonSerializer.SerializeToUtf8Bytes(new { shared, stable, intents });
-    if (mode == "write")
-    {
-        File.WriteAllBytes(catalog, declarations);
-    }
-    else
-    {
-        byte[] peer = File.ReadAllBytes(catalog);
-        Require(peer.SequenceEqual(declarations));
-        using var document = JsonDocument.Parse(peer);
-        var received = document.RootElement.GetProperty("shared").Deserialize<CommandIntentDeclaration[]>()!;
-        foreach (var declaration in received)
-        {
-            RouteCatalogValidator.ValidateDeclaration(declaration.Route);
-            RouteCatalogValidator.ValidateDescriptor(declaration.DescriptorSchema);
-        }
-        Require(JsonSerializer.Serialize(received) == JsonSerializer.Serialize(shared));
-    }
     foreach (string name in commands.Concat(events))
     {
+        SelectCheck("catalog", name);
         string category = commands.Contains(name) ? "Commands" : "Events";
         Require((contracts.GetType($"Hexalith.Works.Contracts.{category}.{name}") != null) == next);
         Require(samples.ContainsKey(name) == next);
@@ -227,6 +344,7 @@ void CheckCatalog()
             throw new InvalidOperationException();
         }
     }
+    check = null;
 }
 
 void CheckCorpora()
@@ -238,36 +356,50 @@ void CheckCorpora()
     string[] manifests = next ? ["Works", "WorkTree"] : ["Works"];
     var frozen = manifests.SelectMany(m => File.ReadAllLines(Path.Combine(corpus, "DiscriminatorGolden", m + ".v1.txt")))
         .Order(StringComparer.Ordinal).ToArray();
-    Require(actual.SequenceEqual(frozen) && samples.Values.Select(s => $"{s.GetType().FullName}|{s.GetType().Name}")
-        .Order(StringComparer.Ordinal).SequenceEqual(frozen));
+    var mapped = actual.ToArray();
+    var expected = samples.Values.Select(s => $"{s.GetType().FullName}|{s.GetType().Name}").Order(StringComparer.Ordinal).ToArray();
+    foreach (string entry in expected)
+    {
+        SelectCheck("discriminator", entry.Split('|')[1]);
+        Require(mapped.Contains(entry) && frozen.Contains(entry));
+    }
+    check = null;
+    Require(mapped.SequenceEqual(frozen) && expected.SequenceEqual(frozen));
 
     Console.WriteLine("events");
     foreach (var fact in samples.Values.OfType<IEventPayload>())
     {
         Type type = fact.GetType();
+        SelectCheck("events", type.Name);
         byte[] bytes = Fixture("EventPersisterGolden", type.Name);
         Require(bytes.SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(fact, type)));
         Decode(type, bytes);
         object web = Decode(type, Fixture("Golden", type.Name));
-        byte[] roundTrip = JsonSerializer.SerializeToUtf8Bytes(web, type, JsonSerializerOptions.Web);
-        Require(web.Equals(Decode(type, roundTrip)));
-#if SUCCESSOR
-        if (web is WorkItemCreated legacy)
-        {
-            Require(legacy.Parent is not null);
-            CheckLegacyFact(legacy);
-        }
-#endif
+        Require(web.Equals(Decode(type, JsonSerializer.SerializeToUtf8Bytes(web, type, JsonSerializerOptions.Web))));
     }
+#if SUCCESSOR
+    SelectCheck("events", "WorkItemCreated");
+    var created = (WorkItemCreated)Decode(typeof(WorkItemCreated), Fixture("Golden", "WorkItemCreated"));
+    Require(created.Parent == WorkItemV1Catalog.Parent && created.Authorization is null);
+    NoRegistryEffect(created);
+    SelectCheck("events", "ChildSpawned");
+    var spawned = (ChildSpawned)Decode(typeof(ChildSpawned), Fixture("Golden", "ChildSpawned"));
+    Require(spawned.ChildWorkItemId == WorkItemV1Catalog.Child && spawned.Authorization is null);
+    NoRegistryEffect(spawned);
+    CheckBookkeeping(created, spawned);
+#endif
+    check = null;
     Console.WriteLine("commands");
     foreach (string file in Directory.GetFiles(Path.Combine(corpus, "CommandGolden"), "*.json"))
     {
         string name = Path.GetFileName(file).Split('.')[0];
         if (!next && commands.Contains(name))
             continue;
+        SelectCheck("commands", name);
         var sample = samples[name];
         Require(File.ReadAllBytes(file).SequenceEqual(JsonSerializer.SerializeToUtf8Bytes(sample, sample.GetType())));
     }
+    check = null;
 }
 
 object Decode(Type type, byte[] bytes)
@@ -281,7 +413,7 @@ object Decode(Type type, byte[] bytes)
     }
     else
     {
-        _ = Intent(type, bytes);
+        Require(Intent(type, bytes) != null);
     }
     return payload!;
 }
@@ -301,18 +433,32 @@ IdempotencyCanonicalIntent Intent(Type type, byte[] bytes)
     var extended = command with { Payload = JsonSerializer.SerializeToUtf8Bytes(fields) };
     Require(!adapter.CreateIntent(extended).SemanticPayload.SequenceEqual(intent.SemanticPayload));
     Require(adapter.CreateIntent(command with { AggregateId = "other-work-item" }).CanonicalTarget != intent.CanonicalTarget);
-    Require(adapter.RetentionTier == IdempotencyReplayRetentionTier.Mutation);
+    Require(adapter.RetentionTier == IdempotencyReplayRetentionTier.Mutation && intent.PolicyVersion == adapter.Declaration.PolicyVersion);
     return intent;
 }
 
 byte[] Fixture(string directory, string name) => File.ReadAllBytes(Path.Combine(corpus, directory, name + ".v1.json"));
 
+// Defer loading the discovery client until the diagnostic marker and exception boundary are active.
+[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+static void CheckClient()
+{
+    var client = typeof(DiscoveryResult).Assembly;
+    Require(client.GetName().Name == "Hexalith.EventStore.Client" && MatchesAssembly(client, sdk));
+    Require(!MatchesAssembly(client, next ? "7.0.1" : "7.5.1"));
+}
+
 static void CheckAssembly(Assembly assembly, string identity)
 {
     Console.WriteLine("assembly");
-    Require(Path.GetDirectoryName(assembly.Location) == Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory));
+    Require(MatchesAssembly(assembly, identity));
+}
+
+static bool MatchesAssembly(Assembly assembly, string identity)
+{
     string version = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
-    Require(identity.Length == 40 ? version.EndsWith("+" + identity, StringComparison.Ordinal) : version.Split('+')[0] == identity);
+    return Path.GetDirectoryName(assembly.Location) == Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory)
+        && (identity.Length == 40 ? version.EndsWith("+" + identity, StringComparison.Ordinal) : version.Split('+')[0] == identity);
 }
 
 static void Require(bool ok)

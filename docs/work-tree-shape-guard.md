@@ -95,8 +95,13 @@ host starts. No subject, command or event bytes belong in the retained report.
 | Unknown state transition or enum | N+1 | Stop the fold or delivery. Never substitute a default status, priority or topology decision. |
 
 The historical writer generates its four samples from its own `WorkItemV1Catalog`.
-The driver compares exact command and EventPersister bytes, Web samples,
-discriminators, both compiled route catalogs, adapters and recovery validators.
+The probes exchange all fifteen shared command samples byte for byte, the two fenced
+command intents and four historical shapes inside scratch. Both cross-reads must
+succeed. Each probe checks the discovery client alongside the host and SDK assemblies,
+joins each operation to its route by the full SDK identity, and checks route and payload
+validators, declared adapters, exact writer bytes, Web samples and discriminators. The
+successor also checks the five new declarations and operations against reviewed digests.
+Review a change to those contracts independently before updating the digests.
 All 15 prior intent declarations must survive in the 20-intent catalog.
 `RequestChild` is public. `SpawnChild` joins four new internal commands. Fenced
 `CreateWorkItem` shares a public type, so address checks alone cannot admit it.
@@ -105,9 +110,14 @@ Use .NET SDK 11.0.100 with the cached Release packages for both versions,
 including Platform's locked Builds tool 6.23.2. Have the direct Builds, Platform
 and Parties checkouts at their recorded revisions with the historical Git objects
 available locally. From that clean Works checkout, set `EVIDENCE` to a fresh,
-private external directory and run the following. G5 makes isolated copies, uses
-a local restore source, verifies the tool archive against the Platform lock and
-sets the Builds, published tool and golden source roots in scratch.
+private external directory and run the following. G5 makes isolated copies,
+extracts the exact bytes that matched the Platform lock's SHA-512 hash, isolates
+restore from inherited feeds and audit sources, and sets the Builds, published tool
+and golden source roots in scratch. Supply the cached NuGet.org vulnerability index,
+base and update pages in the Linux NuGet HTTP cache (`NUGET_HTTP_CACHE_PATH` overrides
+the default), plus the cached 11.0.100 advisory summary and a current refresh marker
+in `.dotnet/sdk-vulnerability-cache`. The job uses private cache keys for the NuGet
+pages, requires cache hits and refuses missing audit data. No listener is required.
 
 ```bash
 export EVIDENCE="$(mktemp -d "$HOME/works-g5.XXXXXXXX")"
@@ -136,8 +146,10 @@ binding confers no caller authority. The steps leave each independent task InPro
 Created. Only the trusted replay attaches the requested child. G5 requires
 15 policy, 22 golden and four harness-refusal rows with zero skips, including
 six missing-field refusals, six occurrence identities and protected ingress.
-Any discrepancy fails the rehearsal. Keep older readers excluded and retain
-successor readers during rollback.
+Any discrepancy fails the rehearsal. The driver rechecks both build copies, their
+selected direct inputs and the initiating checkout. A report of incompatible readers
+requires exclusion before enabling Registry writes, and successor readers remain
+during rollback. The offline check cannot establish which versions a fleet is running.
 
 **Repeat G5 on the final released inputs before any new writer.** An offline pass
 leaves writer clearance withheld. Package rehearsal (13.11), caller execution
