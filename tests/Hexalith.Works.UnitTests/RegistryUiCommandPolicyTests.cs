@@ -2,8 +2,12 @@ using System.Text.Json;
 
 using Hexalith.EventStore.Contracts.Commands;
 using Hexalith.EventStore.Contracts.Identity;
+using Hexalith.EventStore.Contracts.Results;
 using Hexalith.EventStore.Contracts.Serialization;
 using Hexalith.Works.Contracts.Commands;
+using Hexalith.Works.Contracts.Events;
+using Hexalith.Works.Contracts.Events.Rejections;
+using Hexalith.Works.Contracts.State;
 using Hexalith.Works.Contracts.ValueObjects;
 using Hexalith.Works.Server.Aggregates;
 
@@ -64,11 +68,12 @@ public sealed class RegistryUiCommandPolicyTests
     [Fact]
     public void StartsBindFreshMessagesToOneSubject()
     {
-        var empty = Should.Throw<ArgumentException>(() => new RegistryUiCallerCases(" "));
-        var invalid = Should.Throw<ArgumentException>(() => new RegistryUiCallerCases("invalid:subject"));
-        invalid.Message.ShouldBe(empty.Message);
-        invalid.InnerException.ShouldBeNull();
-        invalid.ToString().ShouldNotContain("invalid:subject");
+        foreach (string invalid in new[] { " ", "private:subject-marker" })
+        {
+            var refusal = Should.Throw<ArgumentException>(() => new RegistryUiCallerCases(invalid));
+            refusal.Message.ShouldBe(new ArgumentException("Invalid Registry caller subject.", "subject").Message);
+            refusal.InnerException.ShouldBeNull();
+        }
         var caller = new RegistryUiCallerCases("ordinary");
         Should.Throw<ArgumentOutOfRangeException>(() => caller.ForStart(0));
         Should.Throw<ArgumentOutOfRangeException>(() => caller.ForStart(3));
@@ -104,6 +109,7 @@ public sealed class RegistryUiCommandPolicyTests
         parented[0].Parent.ShouldNotBeNull();
         parented[0].Authorization.ShouldBeNull();
         parented[1].Authorization.ShouldNotBeNull().Matches(parented[1]).ShouldBeTrue();
+        VerifyExcludedTaskCommands(cases);
 
         foreach (var input in cases)
         {
@@ -114,7 +120,7 @@ public sealed class RegistryUiCommandPolicyTests
             JsonSerializer.SerializeToUtf8Bytes(decoded, type).ShouldBe(envelope.Payload);
             if (envelope.Domain == "work" && decoded is not AdmitChild)
             {
-                var payload = JsonSerializer.Deserialize<JsonElement>(envelope.Payload);
+                JsonElement payload = JsonSerializer.Deserialize<JsonElement>(envelope.Payload);
                 payload.GetProperty("TenantId").GetProperty("Value").GetString().ShouldBe(envelope.TenantId);
                 payload.GetProperty("WorkItemId").GetProperty("Value").GetString().ShouldBe(envelope.AggregateId);
             }
@@ -127,6 +133,47 @@ public sealed class RegistryUiCommandPolicyTests
             Check(envelope with { AggregateId = "other" }, envelope.Domain == "work", false);
             Check(envelope with { TenantId = "other" }, true, false);
         }
+    }
+
+    // The five excluded Registry legs are checked against translated effects in WorkTreeGoldenTests.
+    // Exercise the other eleven against valid task state before counting a policy denial.
+    private static void VerifyExcludedTaskCommands(IReadOnlyList<RegistryUiCallerCase> cases)
+    {
+        var root = cases[0].Envelope();
+        T Command<T>() where T : class
+        {
+            var envelope = cases.Single(c => c.Command is T).Envelope();
+            envelope.AggregateId.ShouldBe(root.AggregateId);
+            return JsonSerializer.Deserialize<T>(envelope.Payload, EventStorePayloadSerialization.Options).ShouldNotBeNull();
+        }
+
+        static T Success<T>(DomainResult result) where T : class
+        {
+            result.IsSuccess.ShouldBeTrue();
+            return result.Events.ShouldHaveSingleItem().ShouldBeOfType<T>();
+        }
+
+        // Pure handlers leave state untouched. Apply only the prerequisites for the next group.
+        var task = new WorkItemState();
+        var create = JsonSerializer.Deserialize<CreateWorkItem>(root.Payload, EventStorePayloadSerialization.Options).ShouldNotBeNull();
+        task.Apply(Success<WorkItemCreated>(WorkItemAggregate.Handle(create, task)));
+        Success<WorkItemQueued>(WorkItemAggregate.Handle(Command<QueueWorkItem>(), task));
+        Success<ReEstimated>(WorkItemAggregate.Handle(Command<ReEstimate>(), task));
+        Success<WorkItemRescheduled>(WorkItemAggregate.Handle(Command<RescheduleWorkItem>(), task));
+        Success<ConversationLinked>(WorkItemAggregate.Handle(Command<LinkConversation>(), task));
+        Success<WorkItemCancelled>(WorkItemAggregate.Handle(Command<CancelWorkItem>(), task));
+        Success<WorkItemExpired>(WorkItemAggregate.Handle(Command<ExpireWorkItem>(), task));
+
+        task.Apply(Success<WorkItemAssigned>(WorkItemAggregate.Handle(Command<AssignWorkItem>(), task)));
+        Success<WorkItemRejected>(WorkItemAggregate.Handle(Command<RejectWorkItem>(), task));
+        task.Apply(Success<WorkItemClaimed>(WorkItemAggregate.Handle(Command<ClaimWorkItem>(), task)));
+        Success<WorkItemCompleted>(WorkItemAggregate.Handle(Command<CompleteWorkItem>(), task));
+        var progress = Command<ReportProgress>();
+        Success<ProgressReported>(WorkItemAggregate.Handle(progress, task)).DoneDelta.ShouldBe(1m);
+        WorkItemAggregate.Handle(progress with { DoneDelta = 0 }, task)
+            .Events.ShouldHaveSingleItem().ShouldBeOfType<WorkItemProgressRejected>();
+        task.Apply(Success<WorkItemSuspended>(WorkItemAggregate.Handle(Command<SuspendWorkItem>(), task)));
+        Success<WorkItemResumed>(WorkItemAggregate.Handle(Command<ResumeWorkItem>(), task));
     }
 
     private static void Check(CommandEnvelope envelope, bool expectRead, bool expectDispatch)

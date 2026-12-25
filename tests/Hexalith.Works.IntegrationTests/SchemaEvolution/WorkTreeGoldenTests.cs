@@ -334,7 +334,11 @@ public sealed class WorkTreeGoldenTests
         limits.Quota.ShouldBe(1);
         limits.Depth.ShouldBe(32);
 
-        var task = new WorkItemState();
+        var task = ReplayTask("ordinary", steps[0], steps[1], steps[2]).ShouldNotBeNull();
+        var other = new RegistryUiCallerCases("second").ForStart(start);
+        var otherAssignment = other[1].Envelope();
+        ReplayTask("second", other[0].Envelope(), otherAssignment, other[2].Envelope()).ShouldNotBeNull();
+        ReplayTask("ordinary", steps[0], steps[1] with { Payload = otherAssignment.Payload }, steps[2]).ShouldBeNull();
         var parent = new WorkItemState();
         var child = new WorkItemState();
         var registry = new WorkTreeState();
@@ -342,11 +346,6 @@ public sealed class WorkTreeGoldenTests
         var childHistory = new List<IEventPayload>();
         var history = new List<IWorkTreeEvent>();
 
-        task.Apply(Fact<WorkItemCreated>(WorkItemEventStoreAggregate.Handle(Payload<CreateWorkItem>(steps[0]), task, steps[0])));
-        task.Apply(Fact<WorkItemAssigned>(WorkItemEventStoreAggregate.Handle(Payload<AssignWorkItem>(steps[1]), task, steps[1])));
-        task.Apply(Fact<WorkItemClaimed>(WorkItemEventStoreAggregate.Handle(Payload<ClaimWorkItem>(steps[2]), task, steps[2])));
-        task.Status.ShouldBe(WorkItemStatus.InProgress);
-        task.ExecutorBinding.ShouldBe(new ExecutorBinding(new PartyId("ordinary"), Channel.Cli, AuthorityLevel.Contribute));
         var root = Fact<WorkItemCreated>(WorkItemEventStoreAggregate.Handle(Payload<CreateWorkItem>(steps[3]), parent, steps[3]));
         parentHistory.Add(root);
         parent.Apply(root);
@@ -409,13 +408,42 @@ public sealed class WorkTreeGoldenTests
             effect.TargetDomain.ShouldBe(envelope.Domain);
             effect.TargetAggregate.ShouldBe(envelope.AggregateId);
             effect.CommandPayload.ShouldBe(envelope.Payload);
-            var command = Payload<T>(envelope);
             byte[] Snapshot() => JsonSerializer.SerializeToUtf8Bytes(new { task, parent, child, registry });
             byte[] before = Snapshot();
-            Should.Throw<UnauthorizedAccessException>(() => ordinary(command, envelope));
-            Snapshot().ShouldBe(before);
+            void Deny(CommandEnvelope input)
+            {
+                var command = Payload<T>(input);
+                Should.Throw<UnauthorizedAccessException>(() => ordinary(command, input));
+                Snapshot().ShouldBe(before);
+            }
+            Deny(envelope);
+            if (test.Command is CreateWorkItem authorized)
+            {
+                var bare = cases.Single(c => c.Command is CreateWorkItem { Parent: not null, Authorization: null }).Envelope();
+                bare.Payload.ShouldBe(JsonSerializer.SerializeToUtf8Bytes(authorized with { Authorization = null }));
+                Deny(bare);
+            }
             return trusted(JsonSerializer.Deserialize<T>(effect.CommandPayload, EventStorePayloadSerialization.Options).ShouldNotBeNull());
         }
+    }
+
+    private static WorkItemState? ReplayTask(string subject, CommandEnvelope create, CommandEnvelope assign, CommandEnvelope claim)
+    {
+        create.UserId.ShouldBe(subject);
+        assign.UserId.ShouldBe(subject);
+        claim.UserId.ShouldBe(subject);
+        var expected = new ExecutorBinding(new PartyId(subject), Channel.Cli, AuthorityLevel.Contribute);
+        var task = new WorkItemState();
+        task.Apply(Fact<WorkItemCreated>(WorkItemEventStoreAggregate.Handle(Payload<CreateWorkItem>(create), task, create)));
+        task.Apply(Fact<WorkItemAssigned>(WorkItemEventStoreAggregate.Handle(Payload<AssignWorkItem>(assign), task, assign)));
+        task.Status.ShouldBe(WorkItemStatus.Assigned);
+        // The kernel allows assignment to another executor. A later claim would hide that case error.
+        if (task.ExecutorBinding != expected)
+            return null;
+        task.Apply(Fact<WorkItemClaimed>(WorkItemEventStoreAggregate.Handle(Payload<ClaimWorkItem>(claim), task, claim)));
+        task.Status.ShouldBe(WorkItemStatus.InProgress);
+        task.ExecutorBinding.ShouldBe(expected);
+        return task;
     }
 
     private static T Payload<T>(CommandEnvelope envelope) where T : class
