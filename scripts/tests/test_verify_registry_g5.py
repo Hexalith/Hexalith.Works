@@ -38,35 +38,39 @@ class RegistryG5Tests(unittest.TestCase):
             root = Path(job)
             lock = g5.direct(root, "Platform") / "eng/builds-tool.lock.json"
             lock.parent.mkdir(parents=True)
-            archive = root / "tool/1/tool.1.nupkg"
+            archive = root / "hexalith.builds.module.cli/6.24.3/hexalith.builds.module.cli.6.24.3.nupkg"
             archive.parent.mkdir(parents=True)
             dll = "Hexalith.Builds.Tooling.dll"
             with zipfile.ZipFile(archive, "w") as fixture:
                 fixture.writestr("tools/net11.0/any/" + dll, b"inert")
-            package = {"id": "tool", "version": "1", "contentHash": "changed"}
+            package = {"id": "Hexalith.Builds.Module.Cli", "version": "6.24.3", "contentHash": "changed"}
             lock.write_text(json.dumps({"schemaVersion": 1, "packages": [package]}))
-            with mock.patch.object(g5, "TOOL", package), self.assertRaisesRegex(g5.Refused, "tool-lock"):
+            with self.assertRaisesRegex(g5.Refused, "tool-lock"):
                 g5.tool_root(root, root)
             self.assertFalse((root / "tool/tools").exists())
             package["contentHash"] = base64.b64encode(hashlib.sha512(archive.read_bytes()).digest()).decode()
             lock.write_text(json.dumps({"schemaVersion": 1, "packages": [package]}))
-            # A matching local archive and lock do not replace the independently pinned CLI.
+            # A non-Builds CLI package id is refused even when archive and lock hashes match.
+            lock.write_text(json.dumps({"schemaVersion": 1, "packages": [dict(package, id="tool")]}))
             with self.assertRaisesRegex(g5.Refused, "tool-lock"):
                 g5.tool_root(root, root)
+            lock.write_text(json.dumps({"schemaVersion": 1, "packages": [package]}))
             original = zipfile.ZipFile
 
             def replace_before_open(stream):
                 archive.write_bytes(b"replaced")
                 return original(stream)
 
-            with (mock.patch.object(zipfile, "ZipFile", side_effect=replace_before_open),
-                  mock.patch.object(g5, "TOOL", package)):
-                self.assertEqual((g5.tool_root(root, root) / dll).read_bytes(), b"inert")
+            with mock.patch.object(zipfile, "ZipFile", side_effect=replace_before_open):
+                tool_dir, tool_info, tooling_sha = g5.tool_root(root, root)
+                self.assertEqual((tool_dir / dll).read_bytes(), b"inert")
+                self.assertEqual(tool_info, package)
+                self.assertEqual(tooling_sha, hashlib.sha256(b"inert").hexdigest())
 
     def test_prepared_successor_cannot_change_independently_of_the_original(self):
         with tempfile.TemporaryDirectory() as job:
             new = Path(job) / "successor"
-            g5.clone(g5.ROOT, new, g5.PRODUCT)
+            g5.clone(g5.ROOT, new, g5.BASE)
             (new / "README.md").write_text("scratch-only")
             old = Path(job) / "historical"
             clean = g5.clean
@@ -79,7 +83,7 @@ class RegistryG5Tests(unittest.TestCase):
 
             with (mock.patch.object(g5, "clean", side_effect=check),
                   self.assertRaisesRegex(g5.Refused, "source.dirty")):
-                g5.recheck(old, new, g5.BASE, g5.BASE_TREE)
+                g5.recheck(old, new, g5.BASE, {"tree": g5.BASE_TREE, "direct": {}, "selected": {}})
 
     def test_ignores_remote_user_sources_and_requires_local_audit_data(self):
         with tempfile.TemporaryDirectory() as job:
@@ -101,18 +105,18 @@ class RegistryG5Tests(unittest.TestCase):
             page = source / "vuln_data_base.dat"
             page.write_text(json.dumps({"yamldotnet": [{"url": g5.ADVISORY, "severity": 2, "versions": "(, 18.1.2)"}]}))
             scratch = root / "job"
-            hashes = {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
-                      for p in (sdk / "sdk-status-11.0.100.json", page, source / "vuln_index.dat")}
-            hashes["vuln_data_update.dat"] = hashlib.sha256(b"{}").hexdigest()
+            measured_audit = {}
             with (mock.patch.dict(g5.os.environ, HOME=str(user), NUGET_PACKAGES=job, DOTNET_CLI_HOME=str(user),
                                   NUGET_HTTP_CACHE_PATH=str(cache)),
-                  mock.patch.dict(g5.AUDIT_HASHES, hashes),
                   mock.patch.object(g5.subprocess, "run") as process):
                 with self.assertRaisesRegex(g5.Refused, "offline.audit"):
-                    g5.offline_restore(scratch)
+                    g5.offline_restore(scratch, measured_audit=measured_audit)
                 (source / "vuln_data_update.dat").write_text("{}")
-                env, args = g5.offline_restore(scratch)
+                env, args = g5.offline_restore(scratch, measured_audit=measured_audit)
                 self.assertNotEqual(env["HOME"], str(user))
+                self.assertEqual(set(measured_audit),
+                                 {"sdk-status-11.0.100.json", "vuln_index.dat",
+                                  "vuln_data_base.dat", "vuln_data_update.dat"})
                 local = scratch / "NuGet.Config"
                 self.assertIn(f"-p:RestoreConfigFile={local}", args)
                 self.assertIn("-p:NuGetAudit=true", args)
@@ -120,7 +124,7 @@ class RegistryG5Tests(unittest.TestCase):
                 self.assertEqual([s.get("value") for s in ET.parse(local).iter("add")],
                                  [str(scratch / "feed"), g5.AUDIT + "index.json"])
                 self.assertNotIn("invalid.test", local.read_text())
-                page.write_text(page.read_text() + "\n")
+                page.write_text("{not-json")
                 with self.assertRaisesRegex(g5.Refused, "offline.audit"):
                     g5.offline_restore(scratch)
                 process.assert_not_called()
@@ -179,7 +183,7 @@ class RegistryG5Tests(unittest.TestCase):
             self.assertEqual(report["result"], "offline-pass")
             self.assertEqual(report["publication"], "withheld")
             self.assertEqual(report["allowedActions"], [])
-            self.assertEqual(report["product"], "e509ba0644442ad62c91f2a83b6e92668e896c3f")
+            self.assertEqual(report["candidate"], g5.BASE)
             self.assertEqual(report["loadedEventStore"], ["7.0.1", "7.6.0"])
             self.assertFalse(report["qualifying"])
             self.assertEqual(report["oldReaders"], "incompatible")
@@ -210,18 +214,22 @@ class RegistryG5Tests(unittest.TestCase):
 
         compare = g5.compare
 
-        def exercise(*args):
-            reads = compare(*args)
+        def exercise(*args, **kwargs):
+            reads = compare(*args, **kwargs)
             return {pair for pair in reads if outcome != "missing-result" or pair[1] != reader}
 
         with (mock.patch.dict(g5.os.environ, TMPDIR=str(job)),
               mock.patch.object(g5, "prepare", return_value=(job / "historical", job / "successor")),
               mock.patch.object(g5, "offline_restore", return_value=({}, [])),
-              mock.patch.object(g5, "sources", return_value=g5.BASE_TREE), mock.patch.object(g5, "probe"),
+              mock.patch.object(g5, "sources", return_value={"tree": g5.BASE_TREE, "direct": {}, "selected": {}}),
+              mock.patch.object(g5, "probe"),
               mock.patch.object(g5, "revision"), mock.patch.object(g5, "run", side_effect=child),
               mock.patch.object(g5, "compare", side_effect=exercise), mock.patch.object(g5, "check_substitution"),
               mock.patch.object(g5, "measurements", side_effect=measured),
-              mock.patch.object(g5, "suites", return_value={g5.POLICY: 15, g5.GOLDEN: 22, g5.REFUSAL: 4}),
+              mock.patch.object(g5, "suites", return_value=(
+                  {g5.POLICY: 15, g5.GOLDEN: 22, g5.REFUSAL: 4},
+                  {"id": "Hexalith.Builds.Module.Cli", "version": "6.24.3", "contentHash": "sample"},
+                  "a" * 64)),
               mock.patch.object(g5, "recheck"), contextlib.redirect_stdout(io.StringIO())):
             output = job / "result"
             code = g5.main(["--offline", "--candidate", g5.BASE, "--output", str(output)])
@@ -343,14 +351,13 @@ class RegistryG5Tests(unittest.TestCase):
               self.assertRaisesRegex(g5.Refused, "source.sparse")):
             g5.clean(g5.ROOT, g5.BASE)
 
-    def test_committed_product_or_protected_test_changes_refuse_before_build(self):
-        for path in ["src/changed.cs", str(g5.SCHEMA / "WorkTreeGoldenTests.cs"), "references/Hexalith.Builds"]:
-            with (self.subTest(path=path), mock.patch.object(g5, "frozen"), mock.patch.object(g5, "clean"),
-                  mock.patch.object(g5, "revision", side_effect=[
-                      g5.OLD_TREE, g5.BASE_TREE, g5.PRODUCT_TREE]),
-                  mock.patch.object(g5, "git", side_effect=["", g5.PRODUCT, "\n".join([*g5.VERIFIER_FILES, path])]),
-                  self.assertRaisesRegex(g5.Refused, "source.delta")):
-                g5.sources(g5.ROOT, "b" * 40)
+    def test_dirty_direct_dependency_refuses_before_build(self):
+        with (mock.patch.object(g5, "frozen"), mock.patch.object(g5, "clean", side_effect=[g5.BASE_TREE, g5.Refused("source.dirty")]),
+              mock.patch.object(g5, "selection", return_value={"EventStore": "a" * 40, "PolymorphicSerializations": "b" * 40}),
+              mock.patch.object(g5, "revision", side_effect=[g5.OLD_TREE, g5.BASE_TREE, "c" * 40]),
+              mock.patch.object(g5, "git", return_value=""),
+              self.assertRaisesRegex(g5.Refused, "source.dirty")):
+            g5.sources(g5.ROOT, "b" * 40)
 
     def test_audit_hit_must_match_each_exact_page_and_have_no_warnings(self):
         hits = ["CACHE " + g5.AUDIT + name for name in ("vulnerabilities", *g5.PAGES)]
@@ -379,7 +386,9 @@ class RegistryG5Tests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / "report"
             with (mock.patch.dict(g5.os.environ, NUGET_HTTP_CACHE_PATH=tmp, DOTNET_CLI_HOME=tmp, TMPDIR=tmp),
-                  mock.patch.object(g5, "sources"), mock.patch.object(g5, "prepare") as prepare,
+                  mock.patch.object(g5, "sources", return_value={"tree": g5.BASE_TREE, "direct": {}, "selected": {}}),
+                  mock.patch.object(g5, "run", return_value=g5.SDK),
+                  mock.patch.object(g5, "prepare") as prepare,
                   contextlib.redirect_stdout(io.StringIO())):
                 self.assertEqual(g5.main(["--offline", "--candidate", g5.BASE, "--output", str(output)]), 1)
             prepare.assert_not_called()
@@ -410,26 +419,26 @@ class RegistryG5Tests(unittest.TestCase):
         frameworks = {"net11.0": {"dependencies": {"YamlDotNet": dependency}}}
         data = {"project": {"restore": restore, "frameworks": frameworks},
                 "libraries": libraries, "targets": {"net11.0": target}}
+        measured_graphs = {}
         graph = hashlib.sha256("\n".join(name + " sample" for name in sorted(sdk)).encode()).hexdigest()
-        with mock.patch.dict(g5.PACKAGE_GRAPHS, {project.stem: graph}):
-            g5.check_assets(data, project, job, "7.6.0")
-            for obj, change, reason in [
-                (audit, {"enableAudit": "false"}, "audit"), (audit, {"auditMode": "direct"}, "audit"),
-                (restore, {"projectPath": "unrelated.csproj"}, "project"),
-                (restore, {"warningProperties": {"noWarn": ["NU1903"]}}, "audit"),
-                (dependency, {"versionCentrallyManaged": False}, "yaml"),
-                (dependency, {"version": "[18.1.1, )"}, "yaml"),
-                (libraries[yaml], {"sha512": "other"}, "yaml"),
-                (target[yaml], {"runtime": {}}, "yaml"),
-                (target, {"Hexalith.EventStore.Client/7.6.0": {"type": "project"}}, "sdk"),
-                (libraries, {"Hexalith.EventStore.Client/7.6.0": {"type": "package", "sha512": "other"}}, "graph"),
-                (data, {"logs": [{"code": "NU1903"}]}, "audit"),
-            ]:
-                with (self.subTest(change=change), mock.patch.dict(obj, change),
-                      self.assertRaisesRegex(g5.Refused, "assets." + reason)):
-                    g5.check_assets(data, project, job, "7.6.0")
-            with self.assertRaisesRegex(g5.Refused, "assets.sdk"):
-                g5.check_assets(data, project, job, "7.0.1")
+        g5.check_assets(data, project, job, "7.6.0", measured_graphs=measured_graphs)
+        self.assertEqual(measured_graphs[project.stem], graph)
+        for obj, change, reason in [
+            (audit, {"enableAudit": "false"}, "audit"), (audit, {"auditMode": "direct"}, "audit"),
+            (restore, {"projectPath": "unrelated.csproj"}, "project"),
+            (restore, {"warningProperties": {"noWarn": ["NU1903"]}}, "audit"),
+            (dependency, {"versionCentrallyManaged": False}, "yaml"),
+            (dependency, {"version": "[18.1.1, )"}, "yaml"),
+            (libraries[yaml], {"sha512": "other"}, "yaml"),
+            (target[yaml], {"runtime": {}}, "yaml"),
+            (target, {"Hexalith.EventStore.Client/7.6.0": {"type": "project"}}, "sdk"),
+            (data, {"logs": [{"code": "NU1903"}]}, "audit"),
+        ]:
+            with (self.subTest(change=change), mock.patch.dict(obj, change),
+                  self.assertRaisesRegex(g5.Refused, "assets." + reason)):
+                g5.check_assets(data, project, job, "7.6.0")
+        with self.assertRaisesRegex(g5.Refused, "assets.sdk"):
+            g5.check_assets(data, project, job, "7.0.1")
 
         sdk = {name + "/7.4.0": {"type": "package", "sha512": "sample"} for name in g5.sdk_digests("7.4.0")}
         graph = hashlib.sha256("\n".join(name + " sample" for name in sorted(sdk)).encode()).hexdigest()
@@ -482,27 +491,7 @@ class RegistryG5Tests(unittest.TestCase):
         with self.assertRaisesRegex(g5.Refused, "tests." + method):
             g5.inventory(g5.GOLDEN, document)
 
-    def test_equal_path_inventory_cannot_hide_missing_or_replaced_verifier_inputs(self):
-        with tempfile.TemporaryDirectory() as job:
-            root = Path(job)
-            for name in g5.VERIFIER_INPUTS:
-                (root / name).parent.mkdir(parents=True, exist_ok=True)
-                (root / name).write_bytes((g5.ROOT / name).read_bytes())
-            for name, (check, _) in g5.VERIFIER_INPUTS.items():
-                path = root / name
-                path.unlink()
-                for state in ("missing", "replaced"):
-                    if state == "replaced":
-                        path.write_bytes(b"private-marker")
-                    with (self.subTest(name=name, state=state), mock.patch.object(g5, "frozen"),
-                          mock.patch.object(g5, "clean"), mock.patch.object(g5, "revision", side_effect=[
-                              g5.OLD_TREE, g5.BASE_TREE, g5.PRODUCT_TREE]),
-                          mock.patch.object(g5, "git", side_effect=["", g5.PRODUCT, "\n".join(g5.VERIFIER_FILES)]),
-                          self.assertRaisesRegex(g5.Refused, "^source." + check + "$")):
-                        g5.sources(root, "b" * 40)
-                path.write_bytes((g5.ROOT / name).read_bytes())
-
-    def test_probe_and_policy_graphs_reject_changed_package_hashes_and_diagnostics(self):
+    def test_probe_and_policy_graphs_record_hashes_and_reject_audit_diagnostics(self):
         job = Path("job")
         for graph in ("Probe/7.0.1", "Probe/7.6.0", "Hexalith.Works.UnitTests"):
             name, _, version = graph.partition("/")
@@ -516,18 +505,18 @@ class RegistryG5Tests(unittest.TestCase):
             packages["Other/1.0.0"] = {"type": "package", "sha512": "sample"}
             data = {"project": {"restore": restore}, "libraries": packages, "targets": {"net11.0": packages}}
             digest = hashlib.sha256("\n".join(key + " sample" for key in sorted(packages)).encode()).hexdigest()
-            with self.subTest(graph=graph), mock.patch.dict(g5.PACKAGE_GRAPHS, {graph: digest}):
-                g5.check_assets(data, project, job, version)
-                with (mock.patch.dict(packages["Other/1.0.0"], sha512="changed"),
-                      self.assertRaisesRegex(g5.Refused, "assets.graph")):
-                    g5.check_assets(data, project, job, version)
+            measured = {}
+            with self.subTest(graph=graph):
+                g5.check_assets(data, project, job, version, measured_graphs=measured)
+                self.assertEqual(measured[graph], digest)
                 data["logs"] = [{"code": "NU1903"}]
                 with self.assertRaisesRegex(g5.Refused, "assets.audit"):
                     g5.check_assets(data, project, job, version)
 
     def test_reviewed_root_never_selects_sdk_or_failure_label(self):
         with (tempfile.TemporaryDirectory() as job, mock.patch.dict(g5.os.environ, TMPDIR=job),
-              mock.patch.object(g5, "sources"), mock.patch.object(g5, "tool_root", return_value=Path(job)),
+              mock.patch.object(g5, "sources"),
+              mock.patch.object(g5, "tool_root", return_value=(Path(job), g5.REVIEWED_TOOL, "a" * 64)),
               mock.patch.object(g5, "offline_restore", return_value=({}, []))):
             sdk = subprocess.CompletedProcess([], 0, b"11.0.100", b"")
             out = io.StringIO()
@@ -552,11 +541,12 @@ class RegistryG5Tests(unittest.TestCase):
                      "docs/boundary-decision-record.md", "docs/eventstore-api-surface-constraints.md")
             for name in files:
                 (root / name).parent.mkdir(exist_ok=True)
-                (root / name).write_bytes(
-                    subprocess.check_output(["git", "-C", str(g5.ROOT), "show", f"{g5.PRODUCT}:{name}"])
-                )
-            pins = {"HEAD:references/Hexalith.EventStore": "7642e92e54ded6f5337a0ab8f86929b34c1ce515",
-                    "HEAD:references/Hexalith.PolymorphicSerializations": "ddf6878c4b028d14be099692340027299b2b03a4"}
+                (root / name).write_bytes((g5.ROOT / name).read_bytes())
+            manifest = json.loads((root / "tools/source-debug-dependencies.json").read_bytes())["dependencies"]
+            es_rev = manifest["references/Hexalith.EventStore"]["sourceRevision"]
+            ps_rev = manifest["references/Hexalith.PolymorphicSerializations"]["sourceRevision"]
+            pins = {"HEAD:references/Hexalith.EventStore": es_rev,
+                    "HEAD:references/Hexalith.PolymorphicSerializations": ps_rev}
             with mock.patch.object(g5, "revision", side_effect=lambda _, key: pins[key]):
                 g5.selection(root)
                 for key in pins:
@@ -565,7 +555,7 @@ class RegistryG5Tests(unittest.TestCase):
                 for name, old, new in (
                     (files[0], "7.6.0", "7.5.1"), (files[1], "7.6.0", "7.6.0 "),
                     (files[2], "7.6.0", "7.5.1"), (files[2], "2.0.7", "2.0.8"),
-                    (files[3], "7642e92e", "7642e92f"), (files[4], "7642e92e", "7642e92f"),
+                    (files[3], es_rev[:8], "00000000"), (files[4], es_rev[:8], "00000000"),
                 ):
                     file = root / name
                     original = file.read_text()
@@ -589,11 +579,10 @@ class RegistryG5Tests(unittest.TestCase):
                 self.assertFalse(report["qualifying"])
                 self.assertEqual(report["allowedActions"], [])
 
-    def test_product_and_advisory_control_cannot_pose_as_verifier(self):
-        for candidate in (g5.PRODUCT, g5.REVIEWED):
-            with mock.patch.object(g5, "sources") as sources, self.assertRaisesRegex(g5.Refused, "source.verifier"):
-                g5.verify(candidate)
-            sources.assert_not_called()
+    def test_advisory_control_cannot_pose_as_verifier(self):
+        with mock.patch.object(g5, "sources") as sources, self.assertRaisesRegex(g5.Refused, "source.verifier"):
+            g5.verify(g5.REVIEWED)
+        sources.assert_not_called()
 
     def test_same_label_gateway_or_server_cannot_enter_integration(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -611,7 +600,7 @@ class RegistryG5Tests(unittest.TestCase):
                 self.assertIn(name, g5.TEST_BINARIES)
                 expected[name] = hashlib.sha256(name.encode()).hexdigest()
                 (folder / (name + ".dll")).write_bytes(name.encode())
-            with (mock.patch.object(g5, "offline_restore", side_effect=lambda job: ({}, [])),
+            with (mock.patch.object(g5, "offline_restore", side_effect=lambda job, **_: ({}, [])),
                   mock.patch.object(g5, "run"), mock.patch.object(g5, "check_audit"),
                   mock.patch.object(g5, "check_assets"), mock.patch.object(g5, "sdk_digests", return_value={}),
                   mock.patch.object(g5, "SERIALIZER", {}), mock.patch.object(g5, "TEST_BINARIES", expected)):
