@@ -15,7 +15,7 @@ public sealed class WorksAppHostRuntimeEvidenceTests
     {
         JsonElement actual = WorksManagedRuntimeEvidence.CaptureHost();
         actual.GetProperty("pid").GetInt32().ShouldBe(Environment.ProcessId);
-        actual.GetProperty("coreVersion").GetString().ShouldBe("11.0.0");
+        actual.GetProperty("coreVersion").GetString().ShouldBe(Environment.Version.ToString(3));
         Path.GetDirectoryName(typeof(JsonSerializer).Assembly.Location).ShouldBe(Path.GetDirectoryName(typeof(object).Assembly.Location));
         foreach ((string field, string path) in new[]
         {

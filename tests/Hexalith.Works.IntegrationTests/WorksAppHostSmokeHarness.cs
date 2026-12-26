@@ -11,6 +11,8 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Web;
 
 using Aspire.Hosting;
 using Aspire.Hosting.ApplicationModel;
@@ -49,6 +51,9 @@ internal static class WorksAppHostSmokeHarness
 
     /// <summary>PKCS#8 RSA key the Platform proof hosting startup validates on the EventStore gateway.</summary>
     private static readonly AsyncLocal<string?> PlatformCommandSigningKey = new();
+
+    /// <summary>Live per-start RS256 bearer issued by the Development Keycloak realm for the synthetic Registry UI caller.</summary>
+    private static readonly AsyncLocal<(string Tenant, string Token)?> RegistrySyntheticBearer = new();
 
     /// <summary>Binds the live Platform command JWT to the proof RSA key installed on EventStore.</summary>
     internal static void BindPlatformCommandSigningKey(string pkcs8PrivateKey)
@@ -505,6 +510,160 @@ internal static class WorksAppHostSmokeHarness
     internal static void RequireRegistryServer() =>
         throw new InvalidOperationException("Registry access requires the confidential Platform server.");
 
+    /// <summary>Allows the live Development Registry race only under the Platform host verifier with an isolated synthetic tenant.</summary>
+    internal static void RequireRegistryCallerAuthority(string? tenant = null)
+    {
+        string? configured = Environment.GetEnvironmentVariable("WORKS_REGISTRY_TENANT");
+        if (!WorksAppHostSelection.IsPlatform
+            || string.IsNullOrWhiteSpace(configured)
+            || !configured.StartsWith("sdk415-tree-", StringComparison.Ordinal)
+            || configured.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-')
+            || (tenant is not null && !string.Equals(configured, tenant, StringComparison.Ordinal))
+            || Environment.GetEnvironmentVariable("WORKS_REGISTRY_BEARER_FILE") is not null)
+        {
+            RequireRegistryServer();
+        }
+    }
+
+    private static string ResolveBearerToken(string tenantId, string domain = "work")
+    {
+        if (RegistrySyntheticBearer.Value is { } active
+            && string.Equals(active.Tenant, tenantId, StringComparison.Ordinal))
+        {
+            return active.Token;
+        }
+
+        return MintToken(tenantId, domain);
+    }
+
+    private static async Task<string> AcquireRegistrySyntheticTokenAsync(
+        DistributedApplication app,
+        string expectedTenant,
+        CancellationToken cancellationToken)
+    {
+        if (!app.ResourceNotifications.TryGetCurrentState("works", out ResourceEvent? current)
+            || current.Snapshot.EnvironmentVariables.Single(v => v.Name == "Platform__Works__DelegationDirectory").Value
+                is not { Length: > 0 } directory)
+        {
+            throw new InvalidOperationException("Missing Platform Registry caller workspace.");
+        }
+
+        string callerPath = Path.Combine(directory, "registry-synthetic-caller.json");
+        JsonElement metadata = JsonSerializer.Deserialize<JsonElement>(
+            await File.ReadAllBytesAsync(callerPath, cancellationToken).ConfigureAwait(false));
+        string authority = metadata.GetProperty("authority").GetString()
+            ?? throw new InvalidOperationException("Registry synthetic caller metadata lacks authority.");
+        string clientId = metadata.GetProperty("clientId").GetString()
+            ?? throw new InvalidOperationException("Registry synthetic caller metadata lacks clientId.");
+        string clientSecret = metadata.GetProperty("clientSecret").GetString()
+            ?? throw new InvalidOperationException("Registry synthetic caller metadata lacks clientSecret.");
+        string redirectUri = metadata.GetProperty("redirectUri").GetString()
+            ?? throw new InvalidOperationException("Registry synthetic caller metadata lacks redirectUri.");
+        string username = metadata.GetProperty("username").GetString()
+            ?? throw new InvalidOperationException("Registry synthetic caller metadata lacks username.");
+        string password = metadata.GetProperty("password").GetString()
+            ?? throw new InvalidOperationException("Registry synthetic caller metadata lacks password.");
+        string tenant = metadata.GetProperty("tenant").GetString()
+            ?? throw new InvalidOperationException("Registry synthetic caller metadata lacks tenant.");
+
+        if (!string.Equals(tenant, expectedTenant, StringComparison.Ordinal)
+            || !string.Equals(clientId, "works-registry-ui", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("Registry synthetic caller metadata does not match the selected tenant or client.");
+        }
+
+        string verifier = Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(32));
+        string challenge = Base64UrlEncoder.Encode(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)));
+        string state = Guid.NewGuid().ToString("N");
+        string authQuery = "auth?client_id=" + Uri.EscapeDataString(clientId)
+            + "&redirect_uri=" + Uri.EscapeDataString(redirectUri)
+            + "&response_type=code&scope=openid"
+            + "&state=" + Uri.EscapeDataString(state)
+            + "&code_challenge=" + Uri.EscapeDataString(challenge)
+            + "&code_challenge_method=S256";
+
+        using var handler = new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false };
+        using var oidc = new HttpClient(handler)
+        {
+            BaseAddress = new Uri(authority.TrimEnd('/') + "/protocol/openid-connect/"),
+            Timeout = TimeSpan.FromSeconds(30),
+        };
+
+        using HttpResponseMessage pageResponse = await oidc.GetAsync(authQuery, cancellationToken).ConfigureAwait(false);
+        if (pageResponse.StatusCode != HttpStatusCode.OK)
+        {
+            throw new InvalidOperationException($"Registry realm authorization form failed with {(int)pageResponse.StatusCode}.");
+        }
+
+        string page = await pageResponse.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        Match action = Regex.Match(page, "<form[^>]+id=\"kc-form-login\"[^>]+action=\"([^\"]+)\"", RegexOptions.CultureInvariant);
+        if (!action.Success)
+        {
+            throw new InvalidOperationException("Registry realm did not return a login form.");
+        }
+
+        string loginUrl = WebUtility.HtmlDecode(action.Groups[1].Value);
+        string cookies = string.Join("; ", pageResponse.Headers.GetValues("Set-Cookie").Select(v => v.Split(';', 2)[0]));
+        using var loginRequest = new HttpRequestMessage(HttpMethod.Post, loginUrl);
+        loginRequest.Headers.TryAddWithoutValidation("Cookie", cookies);
+        loginRequest.Content = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["username"] = username,
+            ["password"] = password,
+        });
+
+        using HttpResponseMessage loginResponse = await oidc.SendAsync(loginRequest, cancellationToken).ConfigureAwait(false);
+        if (loginResponse.StatusCode != HttpStatusCode.Redirect || loginResponse.Headers.Location is null)
+        {
+            throw new InvalidOperationException($"Registry realm login failed with {(int)loginResponse.StatusCode}.");
+        }
+
+        Uri redirect = loginResponse.Headers.Location;
+        if (!string.Equals(redirect.GetLeftPart(UriPartial.Path), redirectUri, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("Registry realm redirected to an unexpected callback.");
+        }
+
+        var parsed = HttpUtility.ParseQueryString(redirect.Query);
+        string? returnedState = parsed["state"];
+        string? code = parsed["code"];
+        if (!string.Equals(returnedState, state, StringComparison.Ordinal) || string.IsNullOrWhiteSpace(code))
+        {
+            throw new InvalidOperationException("Registry realm callback lacked a valid authorization code.");
+        }
+
+        using var tokenContent = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["grant_type"] = "authorization_code",
+            ["client_id"] = clientId,
+            ["client_secret"] = clientSecret,
+            ["redirect_uri"] = redirectUri,
+            ["code"] = code,
+            ["code_verifier"] = verifier,
+        });
+        using HttpResponseMessage tokenResponse = await oidc.PostAsync("token", tokenContent, cancellationToken).ConfigureAwait(false);
+        if (tokenResponse.StatusCode != HttpStatusCode.OK)
+        {
+            throw new InvalidOperationException($"Registry realm token exchange failed with {(int)tokenResponse.StatusCode}.");
+        }
+
+        JsonElement tokenBody = await tokenResponse.Content.ReadFromJsonAsync<JsonElement>(cancellationToken).ConfigureAwait(false);
+        string accessToken = tokenBody.GetProperty("access_token").GetString()
+            ?? throw new InvalidOperationException("Registry realm token exchange did not return an access token.");
+        JsonWebToken jwt = new(accessToken);
+        if (!string.Equals(jwt.Alg, "RS256", StringComparison.Ordinal)
+            || !string.Equals(jwt.Issuer, authority, StringComparison.Ordinal)
+            || !jwt.Audiences.Contains("hexalith-eventstore", StringComparer.Ordinal)
+            || !string.Equals(jwt.GetClaim("azp").Value, clientId, StringComparison.Ordinal)
+            || !string.Equals(jwt.GetClaim("eventstore:surface").Value, "ui", StringComparison.Ordinal)
+            || !string.Equals(jwt.GetClaim("eventstore:tenant").Value, expectedTenant, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("Registry realm token failed expected ordinary UI claim verification.");
+        }
+
+        return accessToken;
+    }
+
     private static void VerifyRegistryComposition(IDistributedApplicationTestingBuilder builder)
     {
         if (builder.Configuration["Platform:Works:RegistryAdmission"] != "true"
@@ -536,7 +695,7 @@ internal static class WorksAppHostSmokeHarness
     }
 
     /// <summary>Starts the owned SDK topology, verifies readiness, runs the proof and disposes it for a genuine restart.</summary>
-    public static async Task WithAppHostAsync(
+    public static Task WithAppHostAsync(
         CancellationToken cancellationToken,
         Func<DistributedApplication, HttpClient, HttpClient, CancellationToken, Task> body,
         Action<IDistributedApplicationTestingBuilder>? configure = null,
@@ -547,6 +706,23 @@ internal static class WorksAppHostSmokeHarness
         bool useRetainedHost = false,
         string? developmentCatalogProfilePath = null,
         string? registryTenant = null)
+        => WithAppHostCoreAsync(cancellationToken, body, configure, actorTypeName, expectWorksReadinessDegraded,
+            schedulerVolumeName, certificateDirectory, useRetainedHost, developmentCatalogProfilePath, registryTenant,
+            beforeWorksHealthy: null);
+
+    /// <summary>Starts the owned SDK topology with an optional barrier hook executed before awaiting healthy Works readiness.</summary>
+    internal static async Task WithAppHostCoreAsync(
+        CancellationToken cancellationToken,
+        Func<DistributedApplication, HttpClient, HttpClient, CancellationToken, Task> body,
+        Action<IDistributedApplicationTestingBuilder>? configure = null,
+        string actorTypeName = "WorksSdkReminderActor",
+        bool expectWorksReadinessDegraded = false,
+        string? schedulerVolumeName = null,
+        string? certificateDirectory = null,
+        bool useRetainedHost = false,
+        string? developmentCatalogProfilePath = null,
+        string? registryTenant = null,
+        Func<DistributedApplication, HttpClient, CancellationToken, Task>? beforeWorksHealthy = null)
     {
         ArgumentNullException.ThrowIfNull(body);
         if (registryTenant is not null && (useRetainedHost || !WorksAppHostSelection.IsPlatform || configure is not null
@@ -554,8 +730,8 @@ internal static class WorksAppHostSmokeHarness
             || !registryTenant.StartsWith("sdk415-tree-", StringComparison.Ordinal)
             || registryTenant.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-')))
             throw new InvalidOperationException("The Registry proof requires an isolated Platform tenant.");
-        if (registryTenant is not null) RequireRegistryServer();
-        RequireOwnedPlatformFixture(WorksAppHostSelection.IsPlatform, configure is not null, schedulerVolumeName, certificateDirectory);
+        if (registryTenant is not null) RequireRegistryCallerAuthority(registryTenant);
+        RequireOwnedPlatformFixture(WorksAppHostSelection.IsPlatform, configure is not null || registryTenant is not null, schedulerVolumeName, certificateDirectory);
         if (WorksAppHostSelection.IsPlatform && !useRetainedHost && string.IsNullOrWhiteSpace(developmentCatalogProfilePath))
             throw new InvalidOperationException("The canonical Platform proof requires its owned catalog profile before composition.");
 
@@ -579,7 +755,8 @@ internal static class WorksAppHostSmokeHarness
                 [
                     .. (registryTenant is null ? new[] { "--EnableKeycloak=false" } : Array.Empty<string>()),
                     .. (registryTenant is null ? Array.Empty<string>()
-                        : new[] { "--Platform:Works:RegistryAdmission=true", $"--Platform:Works:SyntheticTenantId={registryTenant}",
+                        : new[] { "--Platform:Works:RegistryAdmission=true", "--Platform:Works:RegistrySyntheticCaller=true",
+                            $"--Platform:Works:SyntheticTenantId={registryTenant}",
                             $"--Platform:Works:WorkTree:Tenants:{registryTenant}:TopologyQuota=1" }),
                     "--environment=Development",
                     $"--Platform:Works:Enabled={(WorksAppHostSelection.IsPlatform && !useRetainedHost).ToString().ToLowerInvariant()}",
@@ -602,7 +779,7 @@ internal static class WorksAppHostSmokeHarness
 
         await WithCreatedAppHostAsync(builder, cancellationToken, startupCts.Token, body, configure,
             actorTypeName, expectWorksReadinessDegraded, schedulerVolumeName, useRetainedHost,
-            registryTenant: registryTenant).ConfigureAwait(true);
+            registryTenant: registryTenant, beforeWorksHealthy: beforeWorksHealthy).ConfigureAwait(true);
     }
 
     /// <summary>Owns a created testing builder through configuration, execution and bounded cleanup.</summary>
@@ -618,7 +795,8 @@ internal static class WorksAppHostSmokeHarness
         bool useRetainedHost = false,
         Func<CancellationToken, Task>? waitForRelease = null,
         Action<Exception>? reportCleanupFailure = null,
-        string? registryTenant = null)
+        string? registryTenant = null,
+        Func<DistributedApplication, HttpClient, CancellationToken, Task>? beforeWorksHealthy = null)
     {
         DistributedApplication? app = null;
         Exception? primaryException = null;
@@ -631,7 +809,7 @@ internal static class WorksAppHostSmokeHarness
             if (registryTenant is not null)
             {
                 VerifyRegistryComposition(builder);
-                RequireRegistryServer();
+                RequireRegistryCallerAuthority(registryTenant);
             }
             // On an actual Platform start, capture Platform's own composition before the fixture configures the builder,
             // and the fixture's additions immediately after, before the harness adds its isolation and evidence wiring.
@@ -723,6 +901,31 @@ internal static class WorksAppHostSmokeHarness
             _ = await WorksAppHostTestReadiness
                 .WaitForResourceHealthyAsync(app, "eventstore", startupToken, cancellationToken)
                 .ConfigureAwait(true);
+            if (beforeWorksHealthy is not null)
+            {
+                await app.ResourceNotifications.WaitForResourceAsync("works", KnownResourceStates.Running, startupToken).ConfigureAwait(true);
+                app.ResourceNotifications.TryGetCurrentState("works", out ResourceEvent? runningWorks).ShouldBeTrue();
+                using HttpClient preClient = app.CreateHttpClient("eventstore");
+                preClient.Timeout = TimeSpan.FromSeconds(60);
+                await WorksAppHostTestReadiness
+                    .WaitForEventStoreCommandRuntimeAsync(preClient, startupToken)
+                    .ConfigureAwait(true);
+                using HttpClient preSidecar = await WorksAppHostTestReadiness.CreateWorksDaprClientAsync(app, runningWorks.ShouldNotBeNull(), startupToken).ConfigureAwait(true);
+                await WorksAppHostTestReadiness
+                    .WaitForWorksActorRuntimeAsync(preSidecar, startupToken, actorTypeName)
+                    .ConfigureAwait(true);
+                if (registryTenant is not null)
+                {
+                    _ = await WorksAppHostTestReadiness
+                        .WaitForResourceHealthyAsync(app, "platform-local-realm", startupToken, cancellationToken)
+                        .ConfigureAwait(true);
+                    string bearer = await AcquireRegistrySyntheticTokenAsync(app, registryTenant, startupToken).ConfigureAwait(true);
+                    RegistrySyntheticBearer.Value = (registryTenant, bearer);
+                }
+
+                await beforeWorksHealthy(app, preClient, startupToken).ConfigureAwait(true);
+            }
+
             ResourceEvent worksResource;
             if (expectWorksReadinessDegraded)
             {
@@ -831,6 +1034,15 @@ internal static class WorksAppHostSmokeHarness
                         fleetScope = await WorksFleetQuiescence.CaptureAsync(app, selectedOwner, cancellationToken).ConfigureAwait(true);
                     }
                 }
+                if (registryTenant is not null && RegistrySyntheticBearer.Value is null)
+                {
+                    _ = await WorksAppHostTestReadiness
+                        .WaitForResourceHealthyAsync(app, "platform-local-realm", startupToken, cancellationToken)
+                        .ConfigureAwait(true);
+                    string bearer = await AcquireRegistrySyntheticTokenAsync(app, registryTenant, startupToken).ConfigureAwait(true);
+                    RegistrySyntheticBearer.Value = (registryTenant, bearer);
+                }
+
                 await body(app, client, sidecarClient, cancellationToken).ConfigureAwait(true);
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
@@ -847,6 +1059,10 @@ internal static class WorksAppHostSmokeHarness
             primaryException = app is null || exception is OperationCanceledException && cancellationToken.IsCancellationRequested
                 ? exception : new InvalidOperationException(
                 exception.Message + await StartupLogsAsync(app).ConfigureAwait(true), exception);
+        }
+        finally
+        {
+            RegistrySyntheticBearer.Value = null;
         }
 
         var cleanupFailures = new List<Exception>();
@@ -1048,7 +1264,7 @@ internal static class WorksAppHostSmokeHarness
         ArgumentNullException.ThrowIfNull(target);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(pageSize);
         var events = new List<StreamReadEvent>();
-        string token = MintToken(target.TenantId, target.Domain);
+        string token = ResolveBearerToken(target.TenantId, target.Domain);
         long cursor = 0;
         long observedHead = 0;
         for (int pageIndex = 0; pageIndex < MaxEvidencePages; pageIndex++)
@@ -1146,7 +1362,7 @@ internal static class WorksAppHostSmokeHarness
         var submission = new SubmitCommandRequest(Guid.NewGuid().ToString(), target.TenantId, target.Domain,
             target.AggregateId, typeof(T).Name, JsonSerializer.SerializeToElement(command));
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/commands") { Content = JsonContent.Create(submission) };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", MintToken(target.TenantId, target.Domain));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ResolveBearerToken(target.TenantId, target.Domain));
         using var response = await client.SendAsync(request, token).ConfigureAwait(false);
         if (response.StatusCode == HttpStatusCode.Forbidden) return;
         if (response.StatusCode != HttpStatusCode.Accepted)
@@ -1169,7 +1385,7 @@ internal static class WorksAppHostSmokeHarness
         {
             Content = JsonContent.Create(command),
         };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", MintToken(command.Tenant, command.Domain));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ResolveBearerToken(command.Tenant, command.Domain));
 
         using HttpResponseMessage response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
         response.StatusCode.ShouldBe(HttpStatusCode.Accepted, $"[submission] {command.CommandType} must return 202 Accepted.");
@@ -1195,7 +1411,7 @@ internal static class WorksAppHostSmokeHarness
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/commands/status/{Uri.EscapeDataString(messageId)}");
             request.Headers.Add("X-Hexalith-Tenant", target.TenantId);
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", MintToken(target.TenantId, target.Domain));
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ResolveBearerToken(target.TenantId, target.Domain));
 
             using HttpResponseMessage response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
             if (response.StatusCode == HttpStatusCode.OK)

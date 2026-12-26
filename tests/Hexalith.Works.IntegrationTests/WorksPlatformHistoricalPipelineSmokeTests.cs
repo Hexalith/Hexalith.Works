@@ -65,13 +65,13 @@ public sealed class WorksPlatformHistoricalPipelineSmokeTests
         using RSA authority = RSA.Create(2048);
         string key = Convert.ToBase64String(authority.ExportPkcs8PrivateKey());
         string digestKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
-        await isolation.CaptureDevelopmentCatalogProfileAsync(digestKey, ct).ConfigureAwait(true);
+        await isolation.CaptureDevelopmentCatalogProfileAsync(digestKey, ct, enableQuiescence: true).ConfigureAwait(true);
         WorksPlatformIdentityFixture identity = await WorksPlatformIdentityFixture.StartAsync(tenant, Party, Actor, ct).ConfigureAwait(true);
         await using var identityCleanup = identity.ConfigureAwait(false);
         ProcessSource[] grants = [.. ids.Select(id => new ProcessSource(tenant, "work", id))];
         Action<IDistributedApplicationTestingBuilder> configure = builder =>
         {
-            WorksSdkRecoveryPipelineSmokeTests.Configure(builder, key, digestKey, isolation.ComponentPath, isolation.RedisEndpoint, grants, identity: identity);
+            WorksSdkRecoveryPipelineSmokeTests.Configure(builder, key, digestKey, isolation.ComponentPath, isolation.RedisEndpoint, grants, identity: identity, allowLegacyTreeSetup: true);
             builder.CreateResourceBuilder(builder.Resources.OfType<ProjectResource>().Single(resource => resource.Name == "eventstore"))
                 .WithEnvironment("Logging__LogLevel__Hexalith.EventStore.Server.Projections.NamedProjectionDispatchCoordinator", "Information");
         };
@@ -90,7 +90,7 @@ public sealed class WorksPlatformHistoricalPipelineSmokeTests
             await WorksAppHostSmokeHarness.SubmitToTerminalAsync(gateway, tenant, foreign, nameof(AssignWorkItem), new AssignWorkItem(tenantId, new WorkItemId(foreign), otherBinding), token).ConfigureAwait(false);
             foreach (string id in new[] { queued, parent, race })
                 await WorksAppHostSmokeHarness.SubmitToTerminalAsync(gateway, tenant, id, nameof(CreateWorkItem), new CreateWorkItem(tenantId, new WorkItemId(id), "Historical " + id), token).ConfigureAwait(false);
-            await WorksAppHostSmokeHarness.SubmitToTerminalAsync(gateway, tenant, parent, nameof(SpawnChild),
+            await WorksLegacyTreeProofRequests.SubmitSpawnChildToTerminalAsync(app, gateway, tenant, parent,
                 new SpawnChild(tenantId, new WorkItemId(parent), new WorkItemId(child), "Reciprocal tree child"), token).ConfigureAwait(false);
             await WorksAppHostSmokeHarness.SubmitToTerminalAsync(gateway, tenant, child, nameof(CreateWorkItem),
                 new CreateWorkItem(tenantId, new WorkItemId(child), "Tree child", Parent: new ParentWorkItemReference(tenantId, new WorkItemId(parent))), token).ConfigureAwait(false);
@@ -190,7 +190,7 @@ public sealed class WorksPlatformHistoricalPipelineSmokeTests
             raceReplay.Status.ShouldBe(WorkItemStatus.InProgress);
             raceReplay.ExecutorBinding.ShouldBeOneOf(ownBinding, otherBinding);
             await WaitAsync(async () => (await ReadRollUpAsync(coordinator, scope, race, token).ConfigureAwait(false))?.Status == WorkItemStatus.InProgress, token).ConfigureAwait(false);
-            (await SubmitAsync(gateway, tenant, parent, new SpawnChild(tenantId, new WorkItemId(parent), new WorkItemId(parent), "Refuse cycle"), token).ConfigureAwait(false)).ShouldBe("Rejected");
+            (await WorksLegacyTreeProofRequests.SubmitSpawnChildAsync(app, gateway, tenant, parent, new SpawnChild(tenantId, new WorkItemId(parent), new WorkItemId(parent), "Refuse cycle"), allowCycleRejection: true, token).ConfigureAwait(false)).ShouldBe("Rejected");
             StreamReadPage parentStream = await StreamAsync(gateway, tenant, parent, token).ConfigureAwait(false);
             parentStream.Events.Count(item => Simple(item.EventTypeName) == nameof(WorkItemTreeCycleRejected)).ShouldBe(1);
             Replay(parentStream).Status.ShouldBe(WorkItemStatus.Created);

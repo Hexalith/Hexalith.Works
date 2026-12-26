@@ -33,6 +33,7 @@ internal static class WorksRecoveryStartupDiagnostics
         _ = await ReadAsync("reminder-indexed", registryKey + ":indexed").ConfigureAwait(false);
         _ = await ReadAsync("reminder-catalog", registryKey + ":catalog").ConfigureAwait(false);
         _ = await ReadAsync("reminder-tenants", registryKey).ConfigureAwait(false);
+        _ = await ReadAsync("process-sweep", "eventstore:process:v1:control:sweep").ConfigureAwait(false);
         string controlKey = "shared-control-index:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(WorksReadModelKeys.RuntimeControlIndex)));
         var control = await ReadAsync("projection-control-index", controlKey).ConfigureAwait(false);
         string[] tenants = Property(control, "tenantIds") is JsonArray array ? array.Take(4).Select(item => item!.GetValue<string>()).ToArray() : [];
@@ -49,13 +50,27 @@ internal static class WorksRecoveryStartupDiagnostics
     {
         var result = new Dictionary<string, object?> { ["present"] = value is not null };
         if (value is null) return result;
-        foreach (string key in new[] { "complete", "isIncomplete", "reasonCode", "generation", "revision", "epoch", "phase", "activeGeneration" })
+        foreach (string key in new[] { "complete", "isIncomplete", "reasonCode", "generation", "revision", "epoch", "phase", "activeGeneration", "cycle", "catalogComplete", "candidatesComplete", "unresolved", "retainedCandidates", "capacityExceeded" })
             if (Property(value, key) is JsonValue scalar) result[key] = scalar.DeepClone();
-        foreach (string key in new[] { "tenants", "tenantIds", "journal", "consumerCheckpoints", "scopeReceipts", "readinessIssues" })
+        foreach (string key in new[] { "tenants", "tenantIds", "journal", "consumerCheckpoints", "scopeReceipts", "readinessIssues", "pending", "pendingObservations", "pendingPublications", "pendingTransitions", "reasons" })
         {
             JsonNode? collection = Property(value, key);
             if (collection is JsonArray list) result[key + "Count"] = list.Count;
             else if (collection is JsonObject map) result[key + "Count"] = map.Count;
+        }
+        if (Property(value, "reasons") is JsonObject reasonsMap)
+        {
+            var reasonCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (KeyValuePair<string, JsonNode?> pair in reasonsMap.Take(16))
+            {
+                if (pair.Value is JsonValue v && v.TryGetValue<int>(out int count) && count >= 0)
+                    reasonCounts[pair.Key] = count;
+            }
+            if (reasonCounts.Count > 0)
+            {
+                result["reasons"] = WorksProcessFailureEvidence.ProjectHealthData(
+                    new Dictionary<string, object>(StringComparer.Ordinal) { ["reasonCounts"] = reasonCounts })["reasonCounts"];
+            }
         }
         if (Property(value, "afterKey") is JsonValue after && after.TryGetValue<string>(out string? text))
             result["afterKeySha256"] = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
