@@ -1,0 +1,131 @@
+{
+  "audit": {
+    "sdk-status-11.0.100.json": "7fb689903301d932cf91ac08a1691b379e19cba74a1e66cb4f4df4e0c94c6ed6",
+    "vuln_data_base.dat": "82ebcd4ab6f40dfb37cf2fb08066a46c773ca834042dbb452b515b5fb712ee28",
+    "vuln_data_update.dat": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "vuln_index.dat": "8da7e3a71f4b3ccb3ce44002f9d7cb4c2cfe4bb4111d6f4dcf01af5571f8d0a8"
+  },
+  "dependencies": {
+    "Builds": [
+      "6.23.4",
+      "82ffd84987ea2acc46319bb44edcc413bae9404c"
+    ],
+    "CiCd": "e76b37197bd15833566afa3066cb39364b4d71f2",
+    "EventStore": [
+      "7.6.0",
+      "7642e92e54ded6f5337a0ab8f86929b34c1ce515"
+    ],
+    "Platform": "068262f9be09673440c01917004329a2f98aab35",
+    "PolymorphicSerializations": [
+      "2.0.7",
+      "ddf6878c4b028d14be099692340027299b2b03a4"
+    ],
+    "publishedBuilds": [
+      "6.23.2",
+      "7077a301e6156e21f0f5fdf74d9cc3c6e8a2ac73"
+    ]
+  },
+  "fixtureVersion": "99.0.1",
+  "graphs": {
+    "consumers/Hexalith.Works.Contracts/obj/project.assets.json": "f5c99d528e713f3978cdbd573c278cc2c5a5acf84e4eb119925e07841f78e5ce",
+    "consumers/Hexalith.Works.Projections/obj/project.assets.json": "f5c99d528e713f3978cdbd573c278cc2c5a5acf84e4eb119925e07841f78e5ce",
+    "consumers/Hexalith.Works.Reactor/obj/project.assets.json": "f5c99d528e713f3978cdbd573c278cc2c5a5acf84e4eb119925e07841f78e5ce",
+    "consumers/Hexalith.Works.Server/obj/project.assets.json": "f5c99d528e713f3978cdbd573c278cc2c5a5acf84e4eb119925e07841f78e5ce",
+    "consumers/Hexalith.Works.Testing/obj/project.assets.json": "f5c99d528e713f3978cdbd573c278cc2c5a5acf84e4eb119925e07841f78e5ce",
+    "product/src/Hexalith.Works.Contracts/obj/project.assets.json": "20dbb371cee8c046f50ad6c0879bfe94879f9a922e72493c586a017016f87dd9",
+    "product/src/Hexalith.Works.Projections/obj/project.assets.json": "8c2b20c896897985d20c020e1320c51d6670675052d6c04b85bec91c4c531837",
+    "product/src/Hexalith.Works.Reactor/obj/project.assets.json": "8c2b20c896897985d20c020e1320c51d6670675052d6c04b85bec91c4c531837",
+    "product/src/Hexalith.Works.Server/obj/project.assets.json": "8c2b20c896897985d20c020e1320c51d6670675052d6c04b85bec91c4c531837",
+    "product/tests/Hexalith.Works.Testing/obj/project.assets.json": "8c2b20c896897985d20c020e1320c51d6670675052d6c04b85bec91c4c531837",
+    "product/tests/Hexalith.Works.UnitTests/obj/project.assets.json": "98da303f5414b09f8c7b238874edb7a426b22c75b79bf6493abbd77451b66a67"
+  },
+  "packages": {
+    "ByteAether.Ulid/1.4.2": "6374782b412ce9cc2dffa284598240751048d9e2b75efcf04ae4a786d5794e20",
+    "Castle.Core/5.1.1": "a1591007e38ded2e90dbb3a15eb4cb6b14cbd24581e7c1d968516e8b0e224eb1",
+    "DiffEngine/11.3.0": "6996cb6b0b4ecad6ca3eb1760d0ddd64ec20c63b9a1ac5ca0b42f09a5030e95d",
+    "EmptyFiles/4.4.0": "d9e8fa6584abfca4b3fcc9a1d116af8c830cc87cf34d5b728ddf676d6d7b2306",
+    "Hexalith.Commons.UniqueIds/3.0.9": "7e469df4b58d9d71bce27023a7f3cecc82e610fe98259c38ca78091643a08820",
+    "Hexalith.EventStore.Contracts/7.6.0": "8b6ab7bd6232cc7453733e8000b0c96f379bc31ee2bb79c0ad49a94cb42c901c",
+    "Hexalith.PolymorphicSerializations.CodeGenerators/2.0.7": "4e7829f84a8ece06b5eafdc4f4c22957812ce195803c7eefe338126c1e0df877",
+    "Hexalith.PolymorphicSerializations/2.0.7": "dbf4185a705bdb69a1647a833763dcfeb2c4746271a073717fd1cf6421c09d7c",
+    "Microsoft.ApplicationInsights/2.23.0": "e6c7f76e0ec26598c7b1e2be1777e839c84486655e8a878fc4c655bd2e918dbd",
+    "Microsoft.Bcl.AsyncInterfaces/6.0.0": "e3df87fe2170a7e01f0880af59caa8f6eb380b3c40a4f282dfb43912aaf0f895",
+    "Microsoft.CodeCoverage/18.13.0": "121b8e86f2ac1ae4543269b2fc1390edf02916b84264fed73f17682395492c0d",
+    "Microsoft.NET.Test.Sdk/18.13.0": "7d20ec3d66c50928280f29a51e589ee36efb88ad14e6cea820931f344516d7b8",
+    "Microsoft.TestPlatform.ObjectModel/18.13.0": "cbc1d4d7defc54e492369cab5b94c562b9feb90f888e4d1459960497a23bbc15",
+    "Microsoft.TestPlatform.TestHost/18.13.0": "9e81088dcc651860281d3f013d19ba3fcb35124f1345f5b1a5f2a71294d46ace",
+    "Microsoft.Testing.Extensions.Telemetry/2.5.2": "fdc508edfbba0741f92d0c298b4688129c200b979ae1d057debc5f88565c458a",
+    "Microsoft.Testing.Extensions.TrxReport.Abstractions/2.5.2": "915a82acf3d3af17ca0ff856adb8a536d01a134a443a462946d9564a08b22e9d",
+    "Microsoft.Testing.Platform.MSBuild/2.5.2": "04616888e7eee8e5e6e042354eeb41f5ad34d60bfb015681596a372a0f904e64",
+    "Microsoft.Testing.Platform/2.5.2": "9ac2d8d4ff97a506eeba446ba1bc5b7a77e882d1823fb45373a60dfd0b7d2463",
+    "Microsoft.Win32.Registry/5.0.0": "f64ca53c67ca65ce7cc85a8d29aefbb2da2672836731e1115e8cd62730dc5080",
+    "MinVer/8.0.0": "35e9862126227b0071ba4fbd4d9d7a8f8701d5b0f87c9ad72bb4cf92519a1c4c",
+    "NSubstitute/6.2.0": "80b37eb75396b4940deda601549f1580285ccfbbe252f70dd696392ddb524400",
+    "Shouldly/4.3.0": "ee9622d9a1aa3c81f3ca125e9575912d508bcc1c53890af40c24d8df6e6ae8ef",
+    "System.CodeDom/6.0.0": "b8f7ad5056721dfc6349cbb9c786a08e4f692216c292de6b1b80318f6e67a5c4",
+    "System.Diagnostics.EventLog/6.0.0": "cd45c842d00529b89430a0ab5f33b898e4c3e44529859ce084160a5e9ae8c123",
+    "System.Management/6.0.1": "83b6e3c10bfa69fd245a262da5713caa0af560c743e917fded36e12b94f1406d",
+    "System.Security.AccessControl/6.0.1": "462e26f796417e8a4350655a85bbd4233b94cbd0f7150c1c5e9acfd88e885141",
+    "coverlet.collector/10.1.1": "1743b4cc31e70339ba7a0102a4cfcf1b630fb9521a55da60393519572461d5c2",
+    "xunit.analyzers/2.3.0": "9a61efc10e4b2e99306ca34b61733af7db0d5eaf750eb6d7902064539a7bf9f7",
+    "xunit.runner.visualstudio/4.0.1": "73d8d9a69b8b405f6b0fa246afedfc3afb87061589f972b250fa4340ff469ff5",
+    "xunit.v3.assert/4.0.3": "46cbfedd6f8970cccd49e11730f045b8f2017872fcf370c463224e41f3babaa9",
+    "xunit.v3.common/4.0.3": "21f09821aad3f50e9f99231f61b67a5b5689bc448a9aabe06a1dcd6e9d59e91d",
+    "xunit.v3.core.mtp-v2/4.0.3": "fd5c27e51806ff166887948b15d9e52f22bb2ea1490ce446e04a1b38d2ab89c3",
+    "xunit.v3.extensibility.core/4.0.3": "333b23b0a2ead5314ba03e88e07fd7365f745ae72faf22fecb2d2fd5749c47aa",
+    "xunit.v3.mtp-v2/4.0.3": "95aa4b3557071c076bb030474aa120e35b3458da82f8a025e91b045c0cadc9b7",
+    "xunit.v3.runner.common/4.0.3": "e19f2f84b3a22d915d20cf29f69b3e2b91d390c0dc82e9071d3f278a160a615a",
+    "xunit.v3.runner.inproc.console/4.0.3": "7fe4577b94c5a044aab93c61b84441cb3076906a70769096f2987c9ffe949799",
+    "xunit.v3/4.0.3": "cc54f2fa01f64df2c7e25cc826e81db08f9e1d9ebce2f41fd22adcb11d39eb8e"
+  },
+  "request": {
+    "action": "compare-create",
+    "operator": "inert-operator",
+    "packages": [
+      "Hexalith.Works.Contracts",
+      "Hexalith.Works.Projections",
+      "Hexalith.Works.Reactor",
+      "Hexalith.Works.Server",
+      "Hexalith.Works.Testing"
+    ],
+    "policy": "works-package-create-only/v1",
+    "predecessor": {
+      "tag": "v2.2.1",
+      "target": "a4ba074bba204baefc290c29827cd7eab26bc5a4"
+    },
+    "purpose": "release",
+    "ref": "refs/heads/main",
+    "rollbackOwner": "inert-rollback",
+    "runId": "4434df6e-863b-4817-ab62-09568128e570",
+    "target": {
+      "delivery": "9c83133d8d4f6bec1876c7965251518ff514e713",
+      "gitlinks": "6a8c5e6825b76c40224b04ebb1ba1c0e5c58e5e18259590ade6842034d648815",
+      "product": "e509ba0644442ad62c91f2a83b6e92668e896c3f",
+      "proposal": {
+        "action": "e7af2a3d01633f439f1f23b6b7caaab065e4a475614b57332632dbf95e168de5",
+        "dependencies": "5807c24424483782285cdab7468ae0e3e383dea23952b712c3bd4d1e6166f192",
+        "rendered": "eddc38dabe163e605d50c70263e3de04ba081566002722bf2a9772c76d3a16b9",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "tree": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "repository": "Hexalith/Hexalith.Works",
+      "tree": "068823f24e49c648a771da47c007c745aa5d5c83"
+    },
+    "tests": {
+      "passed": 919,
+      "sha256": "ee53a23208f663e16e7ca8066c7bc8e9a05c40f1612a811c11dff8375eb9e27c",
+      "skipped": 0
+    },
+    "version": "2.3.0"
+  },
+  "restoreAudit": {
+    "audit/c29d79d6952a3c7f740bef38f884302973bd593b$https:_127.0.0.1:0_index.json/service_index.dat": "dae7920175c2b683cd8c78f1b9ed9485d22cf1d5e0057a443e90c875a5912c35",
+    "audit/c29d79d6952a3c7f740bef38f884302973bd593b$https:_127.0.0.1:0_index.json/vuln_data_base.dat": "82ebcd4ab6f40dfb37cf2fb08066a46c773ca834042dbb452b515b5fb712ee28",
+    "audit/c29d79d6952a3c7f740bef38f884302973bd593b$https:_127.0.0.1:0_index.json/vuln_data_update.dat": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "audit/c29d79d6952a3c7f740bef38f884302973bd593b$https:_127.0.0.1:0_index.json/vuln_index.dat": "bac0e23c67da0967fc8840c41fede22af1b441798d2764986ee4d6875933aba0",
+    "home/.dotnet/sdk-vulnerability-cache/sdk-status-11.0.100.json": "7fb689903301d932cf91ac08a1691b379e19cba74a1e66cb4f4df4e0c94c6ed6"
+  },
+  "sdk": "11.0.100",
+  "serializerProducer": "1aec95842214d0e165ae403033305478de10c336",
+  "unitGraph": "c33a2e262f5093c90899f72efe6e589a570df9e8261deaee7c1a6745ef1f938d"
+}

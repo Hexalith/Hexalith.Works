@@ -1,0 +1,12 @@
+name: Rehearse Works package inputs offline
+description: Verify a separate immutable Works product export with local dependencies
+runs:
+  using: composite
+  steps:
+    - name: Check product, tests and package bodies
+      shell: bash
+      run: |
+        python3 -IB scripts/verify-package-inputs.py \
+          --product "${WORKS_PRODUCT:?isolated product required}" \
+          --revision "${WORKS_PRODUCT_REVISION:?exact product required}" \
+          --output "${TMPDIR:?private job required}/works-packages"

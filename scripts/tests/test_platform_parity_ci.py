@@ -5,10 +5,12 @@ import hashlib
 import importlib.util
 import json
 import os
+import runpy
 import shutil
 import subprocess
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -372,10 +374,21 @@ class PlatformParityAcceptanceTests(unittest.TestCase):
         self.artifacts = Path(self.temporary.name)
         self.gate = self.artifacts / "gate"
         self.gate.mkdir()
+        self.assertEqual(PARITY.REQUIRED_CHECKS["liveRecovery"], "platform-recovery.xml")
+        self.assertEqual(PARITY.REQUIRED_CHECKS["liveRecoveryFixtures"], "platform-recovery-fixtures.xml")
+        self.offline_rehearsal = bool(os.environ.get("STAGING_RESULTS"))
+        if self.offline_rehearsal:
+            # Offline Epic 13 rehearsals forbid recovery XML; keep ordinary CI on real XML parsing.
+            self.enterContext(patch.dict(PARITY.REQUIRED_CHECKS, liveRecovery="records.json",
+                                         liveRecoveryFixtures="fixtures.json"))
+            self.enterContext(patch.object(PARITY, "ET", Mock(parse=self.fixture_records)))
+        self.race_record = {"type": PARITY.REGISTRY_CLASS, "method": PARITY.REGISTRY_TEST, "result": "Pass"}
         checks = {}
         for name, filename in PARITY.REQUIRED_CHECKS.items():
             result = self.gate / filename
-            if name == "liveRecovery":
+            if name in ("liveRecovery", "liveRecoveryFixtures") and self.offline_rehearsal:
+                result.write_text(json.dumps([self.race_record] if name == "liveRecovery" else []))
+            elif name == "liveRecovery":
                 result.write_text(f'<assemblies><assembly><test type="{PARITY.REGISTRY_CLASS}" '
                                   f'method="{PARITY.REGISTRY_TEST}" result="Pass" /></assembly></assemblies>')
             else:
@@ -436,12 +449,33 @@ class PlatformParityAcceptanceTests(unittest.TestCase):
         (self.gate / "ledger.json").write_text(json.dumps(ledger))
         return PARITY.require_complete_gate(self.artifacts, pinned)
 
+    @staticmethod
+    def fixture_records(path):
+        from xml.etree import ElementTree
+
+        if path.suffix != ".json":
+            return ElementTree.parse(path)
+        root = ElementTree.Element("assemblies")
+        assembly = ElementTree.SubElement(root, "assembly")
+        for record in json.loads(path.read_bytes()):
+            ElementTree.SubElement(assembly, "test", record)
+        return ElementTree.ElementTree(root)
+
+    def _serialize_recovery(self, records):
+        if self.offline_rehearsal:
+            return json.dumps(records)
+        tests = "".join(
+            f'<test type="{item["type"]}" method="{item["method"]}" result="{item["result"]}" />'
+            for item in records
+        )
+        return f"<assemblies><assembly>{tests}</assembly></assemblies>"
+
     def test_live_registry_race_is_required_once_in_the_bound_recovery_result(self):
         path = self.gate / PARITY.REQUIRED_CHECKS["liveRecovery"]
-        race = f'<test type="{PARITY.REGISTRY_CLASS}" method="{PARITY.REGISTRY_TEST}" result="Pass" />'
-        for record in ("", race * 2, race.replace("Pass", "Fail"), race.replace(PARITY.REGISTRY_CLASS, "Other")):
+        race = self.race_record
+        for record in ([], [race, race], [dict(race, result="Fail")], [dict(race, type="Other")]):
             with self.subTest(record=record), self.assertRaisesRegex(ValueError, "Registry race"):
-                path.write_text(f"<assemblies><assembly>{record}</assembly></assemblies>")
+                path.write_text(self._serialize_recovery(record))
                 self.ledger["checks"]["liveRecovery"]["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
                 self.require(self.ledger)
 
@@ -752,3 +786,279 @@ class PlatformParityAcceptanceTests(unittest.TestCase):
                 del ledger["profile"]
             with self.assertRaisesRegex(ValueError, "Release/package CI profile"):
                 self.require(ledger)
+
+    def test_package_input_report_cannot_satisfy_full_parity(self):
+        report = {"scope": "works-package-inputs", "qualifying": False, "publication": "withheld",
+                  "tests": {"passed": 919, "skipped": 0}, "archives": {}}
+        with self.assertRaisesRegex(ValueError, "Release/package CI profile"):
+            self.require(report)
+
+
+class PackageInputTests(unittest.TestCase):
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location("package_inputs", ROOT / "scripts/verify-package-inputs.py")
+        self.inputs = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.inputs)
+
+    def test_absent_skipped_or_substituted_test_refuses(self):
+        rows = [{"name": str(i), "status": "passed"} for i in range(919)]
+        expected = {
+            "passed": 919,
+            "skipped": 0,
+            "sha256": hashlib.sha256("\n".join(sorted(row["name"] for row in rows)).encode()).hexdigest(),
+        }
+        self.inputs.inventory({"results": {"tests": rows}}, expected)
+        for altered in (rows[1:], rows[:-1] + [rows[0]], rows[:-1] + [dict(rows[-1], status="skipped")]):
+            with self.assertRaisesRegex(ValueError, "unit-inventory"):
+                self.inputs.inventory({"results": {"tests": altered}}, expected)
+
+    def test_unit_summary_and_case_identities_refuse_invalid_ctrf(self):
+        rows = [{"name": f"t{i}", "status": "passed", "extra": {"id": f"{i:064x}"}} for i in range(3)]
+        summary = {"tests": 3, "passed": 3, "failed": 0, "skipped": 0, "other": 0, "pending": 0}
+        self.assertRegex(self.inputs.test_id_digest({"tests": rows, "summary": summary}), r"^[0-9a-f]{64}$")
+        with self.assertRaisesRegex(ValueError, "unit-summary"):
+            self.inputs.test_id_digest({"tests": rows, "summary": dict(summary, skipped=1)})
+        for bad_rows in (
+            [rows[0], dict(rows[1], extra={"id": rows[0]["extra"]["id"]}), rows[2]],
+            [rows[0], dict(rows[1], extra={"id": "not-hex"}), rows[2]],
+        ):
+            with self.assertRaisesRegex(ValueError, "unit-identities"):
+                self.inputs.test_id_digest({"tests": bad_rows, "summary": summary})
+
+    def test_build_audit_coverage_and_active_advisory_refuse(self):
+        with tempfile.TemporaryDirectory() as directory:
+            restore = Path(directory)
+            page = restore / "audit/page.dat"
+            page.parent.mkdir()
+            page.write_bytes(b"clean")
+            manifest = {"restoreAudit": {"audit/page.dat": hashlib.sha256(b"clean").hexdigest()}}
+            self.inputs.active_audit(restore, manifest)
+            env = {"RestoreConfigFile": str(restore / "NuGet.Config")}
+            ok = (
+                "CACHE https://127.0.0.1:0/vulnerabilities\n"
+                "CACHE https://127.0.0.1:0/base\n"
+                "CACHE https://127.0.0.1:0/update\n"
+            )
+            for output in (
+                "CACHE https://127.0.0.1:0/vulnerabilities\nCACHE https://127.0.0.1:0/base\n",
+                ok + "warning NU1903: high severity vulnerability\n",
+            ):
+                completed = Mock(stdout=output, check_returncode=Mock())
+                with patch.object(self.inputs.subprocess, "run", return_value=completed), \
+                        self.assertRaisesRegex(ValueError, "audit-coverage"):
+                    self.inputs.build(restore, "proj", env, manifest)
+            page.write_bytes(b"tampered")
+            with self.assertRaisesRegex(ValueError, "active-advisory"):
+                self.inputs.active_audit(restore, manifest)
+
+    def test_graphs_refuse_wrong_cache_archive_or_digest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            pkg_id = "Hexalith.Works.Contracts"
+            cache = output / f"consumers/{pkg_id}/cache"
+            self_file = cache / f"{pkg_id.lower()}/99.0.1/{pkg_id.lower()}.99.0.1.nupkg"
+            self_file.parent.mkdir(parents=True)
+            dll = cache.parent / "bin/Release/net11.0" / f"{pkg_id}.dll"
+            dll.parent.mkdir(parents=True)
+            dll.write_bytes(b"self-pkg")
+            with zipfile.ZipFile(self_file, "w") as archive:
+                archive.writestr("lib/net11.0/" + dll.name, dll.read_bytes())
+            self_hash = hashlib.sha256(self_file.read_bytes()).hexdigest()
+            pkg_file = cache / "other/1.0.0/other.1.0.0.nupkg"
+            pkg_file.parent.mkdir(parents=True)
+            pkg_file.write_bytes(b"pkg")
+            pkg_hash = hashlib.sha256(b"pkg").hexdigest()
+            rel = f"consumers/{pkg_id}/obj/project.assets.json"
+            assets_path = output / rel
+            assets_path.parent.mkdir(parents=True)
+            assets = {
+                "packageFolders": {str(cache): {}},
+                "libraries": {
+                    f"{pkg_id}/99.0.1": {"type": "package", "sha512": "self"},
+                    "Other/1.0.0": {"type": "package", "sha512": "abc"},
+                },
+            }
+            assets_path.write_text(json.dumps(assets))
+            expected_graph = hashlib.sha256(b"Other/1.0.0").hexdigest()
+            manifest = {
+                "fixtureVersion": "99.0.1",
+                "graphs": {rel: expected_graph},
+                "packages": {"Other/1.0.0": pkg_hash},
+                "unitGraph": "0" * 64,
+            }
+            hashes = {f"{pkg_id}.99.0.1.nupkg": self_hash}
+            self.inputs.graphs(output, manifest, hashes)
+            assets_path.write_text(json.dumps(dict(assets, packageFolders={str(output): {}})))
+            with self.assertRaisesRegex(ValueError, "package-cache"):
+                self.inputs.graphs(output, manifest, hashes)
+            project_assets = {
+                "packageFolders": {str(cache): {}},
+                "libraries": {
+                    f"{pkg_id}/99.0.1": {"type": "project"},
+                    "Other/1.0.0": {"type": "package", "sha512": "abc"},
+                },
+            }
+            assets_path.write_text(json.dumps(project_assets))
+            with self.assertRaisesRegex(ValueError, "package-graph"):
+                self.inputs.graphs(output, manifest, hashes)
+            assets_path.write_text(json.dumps(assets))
+            wrong_graphs = dict(manifest, graphs={rel: "0" * 64})
+            with self.assertRaisesRegex(ValueError, "package-graph"):
+                self.inputs.graphs(output, wrong_graphs, hashes)
+            pkg_file.write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError, "restored-archive"):
+                self.inputs.graphs(output, manifest, hashes)
+
+    def test_runtime_rejects_same_label_dependency_swap(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            root = output / "consumers/Hexalith.Works.Server"
+            binary = root / "bin/Release/net11.0"
+            binary.mkdir(parents=True)
+            assets = root / "obj/project.assets.json"
+            assets.parent.mkdir()
+            hashes, packages, libraries = {}, {}, {}
+            for name, version, framework in (
+                ("Hexalith.Works.Server", "99.0.1", "net11.0"),
+                ("Hexalith.Works.Contracts", "99.0.1", "net11.0"),
+                ("Hexalith.EventStore.Contracts", "7.6.0", "net11.0"),
+                ("ByteAether.Ulid", "1.4.2", "net10.0"),
+            ):
+                dll = binary / f"{name}.dll"
+                dll.write_bytes(name.encode())
+                filename = f"{name}.{version}.nupkg"
+                package = root / "cache" / name.lower() / version / filename.lower()
+                package.parent.mkdir(parents=True)
+                with zipfile.ZipFile(package, "w") as archive:
+                    archive.writestr(f"lib/{framework}/{dll.name}", dll.read_bytes())
+                checksum = hashlib.sha256(package.read_bytes()).hexdigest()
+                key = f"{name}/{version}"
+                libraries[key] = {"type": "package"}
+                if name.startswith("Hexalith.Works."):
+                    hashes[filename] = checksum
+                else:
+                    packages[key] = checksum
+            graph = {"packageFolders": {str(root / "cache"): {}}, "libraries": libraries}
+            assets.write_text(json.dumps(graph))
+            expected = hashlib.sha256(b"ByteAether.Ulid/1.4.2\nHexalith.EventStore.Contracts/7.6.0").hexdigest()
+            manifest = {
+                "fixtureVersion": "99.0.1",
+                "graphs": {str(assets.relative_to(output)): expected},
+                "packages": packages,
+            }
+            self.inputs.graphs(output, manifest, hashes)
+            for dll in sorted(binary.glob("*.dll")):
+                with self.subTest(dll=dll.name):
+                    reviewed = dll.read_bytes()
+                    dll.write_bytes(b"other producer")
+                    try:
+                        with self.assertRaisesRegex(ValueError, "restored-archive"):
+                            self.inputs.graphs(output, manifest, hashes)
+                    finally:
+                        dll.write_bytes(reviewed)
+            del libraries["Hexalith.Works.Contracts/99.0.1"]
+            assets.write_text(json.dumps(graph))
+            with self.assertRaisesRegex(ValueError, "package-graph"):
+                self.inputs.graphs(output, manifest, hashes)
+
+    def test_nuspec_rejects_nested_entry_and_dtd(self):
+        valid = (
+            "<package><metadata><id>Hexalith.Works.Server</id><version>99.0.1</version>"
+            '<repository url="https://github.com/Hexalith/Hexalith.Works" '
+            f'commit="{"a" * 40}"/></metadata></package>'
+        ).encode()
+        self.inputs.check_nuspec({"Hexalith.Works.Server.nuspec": valid}, "Hexalith.Works.Server", "99.0.1", "a" * 40)
+        for files in (
+            {"nested/Hexalith.Works.Server.nuspec": valid},
+            {"Hexalith.Works.Server.nuspec": b"<!DOCTYPE package>" + valid},
+        ):
+            with self.assertRaisesRegex(ValueError, "archive-provenance"):
+                self.inputs.check_nuspec(files, "Hexalith.Works.Server", "99.0.1", "a" * 40)
+
+    def test_coordinator_platform_gitlink_change_does_not_replace_product(self):
+        with tempfile.TemporaryDirectory() as directory:
+            platform = Path(directory) / "platform"
+            coordinator = platform / "references/Hexalith.Works"
+            dependency = coordinator / "references/Hexalith.Platform"
+            dependency.mkdir(parents=True)
+            (dependency / "input").write_text("first")
+            commit(dependency)
+            commit(coordinator)
+            product = PARITY.git(coordinator, "rev-parse", "HEAD").decode().strip()
+            commit(platform)
+            (dependency / "input").write_text("second")
+            commit(dependency)
+            commit(coordinator)
+            self.assertEqual(PARITY.registry_revision(coordinator, platform), product)
+            later = PARITY.git(coordinator, "rev-parse", "HEAD").decode().strip()
+            self.assertNotEqual(later, product)
+            with patch.dict(os.environ, TMPDIR=directory), self.assertRaisesRegex(ValueError, "isolated-product"):
+                self.inputs.verify(coordinator, later, platform / "output")
+            (coordinator / "src").mkdir()
+            (coordinator / "src/Changed.cs").touch()
+            commit(coordinator)
+            with self.assertRaisesRegex(ValueError, "reviewed product"):
+                PARITY.registry_revision(coordinator, platform)
+
+    def test_primary_and_symbol_archive_substitution_refuses(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            # Exercise the actual metadata reader and ledger independently of packing.
+            output = root / "archives"
+            output.mkdir()
+            (root / "scripts").mkdir()
+            (root / "tools").mkdir()
+            shutil.copyfile(ROOT / "scripts/pack-release-packages.py", root / "scripts/pack-release-packages.py")
+            shutil.copyfile(ROOT / "tools/release-packages.json", root / "tools/release-packages.json")
+            for item in json.loads((root / "tools/release-packages.json").read_bytes())["packages"]:
+                project = root / item["project"]
+                project.parent.mkdir(parents=True)
+                project.touch()
+            reader = "references/Hexalith.Builds/Github/lib/package_archive.py"
+            (root / reader).parent.mkdir(parents=True)
+            shutil.copyfile(ROOT / reader, root / reader)
+            pack = runpy.run_path(str(root / "scripts/pack-release-packages.py"))
+            manifest = self.inputs.load_inputs()
+            version = manifest["fixtureVersion"]
+            source = manifest["request"]["target"]["product"]
+
+            def write(name, extension, kind, revision, payload):
+                path = output / f"{name}.{version}.{extension}"
+                with zipfile.ZipFile(path, "w") as archive:
+                    archive.writestr(f"{name}.nuspec", f"<package><metadata><id>{name}</id><version>{version}</version>"
+                                     '<repository url="https://github.com/Hexalith/Hexalith.Works" '
+                                     f'commit="{revision}" /></metadata></package>')
+                    archive.writestr(f"lib/net11.0/{name}.{kind}", payload)
+
+            def ledger():
+                pack["write_checksum_ledger"](output, list(output.glob("*nupkg")))
+
+            for project in pack["load_manifest"]():
+                name = project.package_id
+                binary = (root / project.project).parent / "bin/Release/net11.0"
+                binary.mkdir(parents=True)
+                for extension, kind in (("nupkg", "dll"), ("snupkg", "pdb")):
+                    (binary / f"{name}.{kind}").write_bytes(kind.encode())
+                    write(name, extension, kind, source, kind.encode())
+            ledger()
+            self.assertEqual(len(self.inputs.archives(root, output, source)), 10)
+            (output / "release-artifacts.sha256").write_text("stale")
+            with self.assertRaisesRegex(ValueError, "archive-hashes"):
+                self.inputs.archives(root, output, source)
+            for extension, kind in (("nupkg", "dll"), ("snupkg", "pdb")):
+                for revision, body, reason in (("0" * 40, kind.encode(), "archive-provenance"),
+                                               (source, b"wrong", "archive-body")):
+                    write("Hexalith.Works.Server", extension, kind, revision, body)
+                    ledger()
+                    with self.assertRaisesRegex(ValueError, reason):
+                        self.inputs.archives(root, output, source)
+                write("Hexalith.Works.Server", extension, kind, source, kind.encode())
+
+
+def load_tests(loader, tests, pattern):
+    """The offline fixture supplies the additional repositories only in the isolated job."""
+    if os.environ.get("STAGING_RESULTS"):
+        from works_package_staging import PackageStagingTests
+
+        tests.addTests(loader.loadTestsFromTestCase(PackageStagingTests))
+    return tests

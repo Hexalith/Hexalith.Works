@@ -44,7 +44,7 @@ the Works admission stage also reads the committed Registry occurrence. No Regis
 handler calls its own actor. Discovery includes the Registry for enrolled tenants
 with retained work members. Reminder discovery still returns only work items.
 
-**Deployment remains closed.** Works uses EventStore 7.5.1 to subscribe to
+**Deployment remains closed.** The offline selection uses EventStore 7.6.0 to subscribe to
 `work.events` at `/work/events` and `work-tree.events` at `/work-tree/events`.
 The SDK checks each CloudEvent against its subscription and scopes delivery
 markers by subscription. Both callbacks use `WorksRecoveryWakeupHandler`.
@@ -76,13 +76,11 @@ records from the same run. Test discovery alone gives no acceptance credit.
 
 ### G5 compatibility matrix for Story 6.1
 
-Run [the offline G5 driver](../scripts/verify-registry-g5.py) from a clean, explicit
-successor of Works `56ec483194a6efc7481c750fb8d1a88c7e24e5c7`, tree
-`c62691883b626344174f9bec94fe8536ea1ff193`. The successor's Builds 6.23.2 catalog selects
-EventStore 7.5.1. The historical Works input is `7e7d622e746625ea7df54068b8acf1de0dd7a47a`,
-tree `c41b46eacf559ff591ef993316c224c1c6badb29`. Its recorded Builds gitlink
-`3dd0b2970434a6a6735e341c42f008a3eb5db688` selects 7.1.0. For the historical
-rehearsal only, G5 places Builds `bfa7787108f7abf82c518681b70740e893147e99`
+Use [the offline G5 driver](../scripts/verify-registry-g5.py) with the exact
+product and direct references pinned in the driver. The selected Builds
+6.23.4 catalog supplies EventStore 7.6.0 and YamlDotNet 18.1.2. The historical
+Works gitlink selects 7.1.0. For the historical rehearsal only, G5 places
+the separate Builds export pinned for 7.0.1
 in the historical copy's direct Builds path to reproduce 7.0.1. It checks the
 loaded Works revisions and SDK versions in separate Release processes. Neither
 host starts. No subject, command or event bytes belong in the retained report.
@@ -106,38 +104,34 @@ All 15 prior intent declarations must survive in the 20-intent catalog.
 `RequestChild` is public. `SpawnChild` joins four new internal commands. Fenced
 `CreateWorkItem` shares a public type, so address checks alone cannot admit it.
 
-Use .NET SDK 11.0.100 with the cached Release packages for both versions,
-including Platform's locked Builds tool 6.23.2. Have the direct Builds, Platform
-and Parties checkouts at their recorded revisions with the historical Git objects
-available locally. From that clean Works checkout, set `EVIDENCE` to a fresh,
-private external directory and run the following. G5 makes isolated copies,
-extracts the exact bytes that matched the Platform lock's SHA-512 hash, isolates
-restore from inherited feeds and audit sources, and sets the Builds, published tool
-and golden source roots in scratch. Supply the cached NuGet.org vulnerability index,
-base and update pages in the Linux NuGet HTTP cache (`NUGET_HTTP_CACHE_PATH` overrides
-the default), plus the cached 11.0.100 advisory summary and a current refresh marker
-in `.dotnet/sdk-vulnerability-cache`. The job uses private cache keys for the NuGet
-pages, requires cache hits and refuses missing audit data. No listener is required.
+#### Reproduce the offline check
+
+Use Linux with isolated user and network namespaces, Python 3.12 or later,
+.NET SDK 11.0.100 and cached Release packages. Keep local sibling repositories
+for Builds, Platform and Parties with the pinned commits available. Run
+[the rehearsal](../scripts/registry-g5/rehearse.sh) from the Works root.
+Set `EVIDENCE` to a new private external directory. The recipe selects the
+pinned SDK, creates a disposable verifier snapshot and checks out both
+products in full. Only the probe and verifier use the overlay. Both the
+selected Works binaries and their test inputs come from the original
+product revision.
 
 ```bash
-export EVIDENCE="$(mktemp -d "$HOME/works-g5.XXXXXXXX")"
-run-with-temp bash -eu <<'JOB'
-# Select only SDK 11.0.100 under the disposable Linux .NET root.
-installed="$(dirname "$(realpath "$(command -v dotnet)")")"
-export DOTNET_ROOT="$TMPDIR/sdkroot"
-mkdir -p "$DOTNET_ROOT/sdk"
-cp "$installed/dotnet" "$DOTNET_ROOT/"
-ln -s "$installed"/{host,shared,packs,sdk-manifests,templates} "$DOTNET_ROOT/"
-ln -s "$installed/sdk/11.0.100" "$DOTNET_ROOT/sdk/"
-export PATH="$DOTNET_ROOT:$PATH"
-test "$(dotnet --version)" = 11.0.100
-python3 -B -m unittest discover -s scripts/tests -p test_verify_registry_g5.py
-status=0
-python3 -B scripts/verify-registry-g5.py --offline --candidate "$(git rev-parse HEAD)" --output "$TMPDIR/g5" || status=$?
-cp "$TMPDIR/g5/report.json" "$EVIDENCE/"
-exit "$status"
-JOB
+export EVIDENCE="$(mktemp -d "$HOME/.local/state/works-g5.XXXXXXXX")"
+run-with-temp unshare -Urnpf --mount-proc --kill-child=KILL bash -eu scripts/registry-g5/rehearse.sh
 ```
+
+Supply the NuGet.org vulnerability index, base and update pages in the Linux
+HTTP cache and the cached 11.0.100 summary with a current SDK refresh marker.
+The driver checks all four file hashes, the YamlDotNet advisory and the cache
+hits for each restore. A refreshed snapshot needs independent review. The
+driver verifies the package graph for each probe, UnitTests, IntegrationTests
+and Platform.Composition. It extracts Platform's locked 6.23.2 Builds tool
+only after verifying the archive. Every probe checks the loaded EventStore
+libraries and serializer against the package producer and DLL hashes. The
+2.0.7 serializer package has a distinct producer from the debug gitlink.
+A same-label replacement of the loaded discovery client must fail the digest
+check on both sides. Retain the sanitized report and source digests only.
 
 `RegistryUiCallerCases` binds one ordinary subject to two isolated starts in
 `sdk415-tree-q131-01`. Use `ForStart(1)` and `ForStart(2)` in memory. The five
@@ -156,9 +150,9 @@ leaves writer clearance withheld. Package rehearsal (13.11), caller execution
 (13.12), CI and live acceptance remain separate. Story 6.1 stays in progress,
 6.2 and 13.2 stay on hold and Step 5b remains NO-GO.
 
-#### Successor source delta
+#### Earlier source comparison
 
-The engineering base is Works `56ec483194a6efc7481c750fb8d1a88c7e24e5c7`,
+The initial compatibility base was Works `56ec483194a6efc7481c750fb8d1a88c7e24e5c7`,
 tree `c62691883b626344174f9bec94fe8536ea1ff193`. Relative to the detached
 Epic 13 source `a1c880c9e57913fe6792e041f0d6c36a9072453e`, product and
 golden sources match. CI configuration and the CI and release workflows

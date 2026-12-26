@@ -28,10 +28,10 @@ string[] shapes = ["CreateWorkItem", "SpawnChild", "WorkItemCreated", "ChildSpaw
 string[] commands = ["AdmitChild", "RequestChild", "ReserveWorkTreeEdge", "AuthorizeChildCreation", "AttachWorkTreeEdge"];
 string[] events = ["ChildAdmitted", "ChildRequested", "EdgeReserved", "ChildCreateAuthorized", "EdgeAttached", "EdgeRefused"];
 #if SUCCESSOR
-const string sdk = "7.5.1";
+const string sdk = "7.6.0+7642e92e54ded6f5337a0ab8f86929b34c1ce515";
 const bool next = true;
 #else
-const string sdk = "7.0.1";
+const string sdk = "7.0.1+d05f325e690e2a597da658d3c2d6955ee2e1b131";
 const bool next = false;
 #endif
 
@@ -39,16 +39,19 @@ Assembly host = typeof(WorksCatalogDeclarations).Assembly;
 Assembly contracts = typeof(CreateWorkItem).Assembly;
 var samples = WorkItemV1Catalog.All.ToDictionary(s => s.GetType().Name);
 string? check = null;
+var measured = new Dictionary<string, string>();
+var expectedSdk = JsonSerializer.Deserialize<Dictionary<string, string>>(args[4])!;
 IDeclaredIdempotencyIntentAdapter[] adapters;
 IReadOnlyList<RouteOperationContract> operations;
 try
 {
-    CheckAssembly(host, revision);
-    CheckAssembly(contracts, revision);
-    CheckAssembly(typeof(Hexalith.Works.Server.Aggregates.WorkItemAggregate).Assembly, revision);
-    CheckAssembly(typeof(EventStorePayloadSerialization).Assembly, sdk);
-    CheckAssembly(typeof(IdempotencyIntentCommand).Assembly, sdk);
-    CheckAssembly(typeof(CompiledRouteCatalogDeclarations).Assembly, sdk);
+    CheckAssembly(host, "Hexalith.Works");
+    CheckAssembly(contracts, "Hexalith.Works.Contracts");
+    CheckAssembly(typeof(Hexalith.Works.Server.Aggregates.WorkItemAggregate).Assembly, "Hexalith.Works.Server");
+    CheckAssembly(typeof(EventStorePayloadSerialization).Assembly, "Hexalith.EventStore.Contracts");
+    CheckAssembly(typeof(IdempotencyIntentCommand).Assembly, "Hexalith.EventStore.DomainService");
+    CheckAssembly(typeof(CompiledRouteCatalogDeclarations).Assembly, "Hexalith.EventStore.ServiceDefaults");
+    CheckAssembly(typeof(IPolymorphicSerializationMapper).Assembly, "Hexalith.PolymorphicSerializations");
     Console.WriteLine("client");
     CheckClient();
 
@@ -66,6 +69,7 @@ try
         Console.WriteLine(name);
         CheckShape(name);
     }
+    File.WriteAllText(args[5], JsonSerializer.Serialize(measured));
     Console.WriteLine("complete");
     return 0;
 }
@@ -441,24 +445,35 @@ byte[] Fixture(string directory, string name) => File.ReadAllBytes(Path.Combine(
 
 // Defer loading the discovery client until the diagnostic marker and exception boundary are active.
 [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-static void CheckClient()
+void CheckClient()
 {
-    var client = typeof(DiscoveryResult).Assembly;
-    Require(client.GetName().Name == "Hexalith.EventStore.Client" && MatchesAssembly(client, sdk));
-    Require(!MatchesAssembly(client, next ? "7.0.1" : "7.5.1"));
+    CheckAssembly(typeof(DiscoveryResult).Assembly, "Hexalith.EventStore.Client", client: true);
 }
 
-static void CheckAssembly(Assembly assembly, string identity)
+void CheckAssembly(Assembly assembly, string name, bool client = false)
 {
-    Console.WriteLine("assembly");
-    Require(MatchesAssembly(assembly, identity));
-}
-
-static bool MatchesAssembly(Assembly assembly, string identity)
-{
+    if (!client)
+        Console.WriteLine("assembly");
+    Require(assembly.GetName().Name == name && assembly.Location == Path.Combine(AppContext.BaseDirectory, name + ".dll"));
     string version = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
-    return Path.GetDirectoryName(assembly.Location) == Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory)
-        && (identity.Length == 40 ? version.EndsWith("+" + identity, StringComparison.Ordinal) : version.Split('+')[0] == identity);
+    using var file = File.OpenRead(assembly.Location);
+    string digest = Convert.ToHexStringLower(SHA256.HashData(file));
+    if (name.StartsWith("Hexalith.EventStore.", StringComparison.Ordinal) || name == "Hexalith.PolymorphicSerializations")
+    {
+        Require(version == (name == "Hexalith.PolymorphicSerializations"
+            ? "2.0.7+1aec95842214d0e165ae403033305478de10c336"
+            : sdk));
+        string expected = expectedSdk[name];
+        // A digest refusal here proves that the loader accepted the same release label and location.
+        check = client ? "client.digest" : "assembly.digest";
+        Require(digest == expected);
+        check = null;
+    }
+    else
+    {
+        Require(version.EndsWith("+" + revision, StringComparison.Ordinal));
+    }
+    measured.Add(name, digest);
 }
 
 static void Require(bool ok)

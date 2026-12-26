@@ -10,7 +10,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 
 status=0
-shell_scripts=(scripts/*.sh)
+shell_scripts=(scripts/*.sh scripts/tests/*.sh scripts/registry-g5/rehearse.sh)
 python_scripts=(scripts/*.py scripts/tests/*.py)
 
 echo "== shell =="
