@@ -12,8 +12,6 @@ using Hexalith.EventStore.ServiceDefaults.Authentication;
 using Hexalith.EventStore.ServiceDefaults.Routing;
 using Hexalith.EventStore.Testing.Fakes;
 
-using MediatR;
-
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -30,7 +28,7 @@ using NSubstitute;
 
 namespace Hexalith.Works.IntegrationTests;
 
-/// <summary>Real SDK controllers, JWT and MediatR authorization/routing over the strict isolated Works receiver catalog.</summary>
+/// <summary>Real SDK controllers, JWT and pipeline authorization/routing over the strict isolated Works receiver catalog.</summary>
 internal static class WorksGatewayHttpFixture
 {
     internal const string Audience = "works-ui-gateway";

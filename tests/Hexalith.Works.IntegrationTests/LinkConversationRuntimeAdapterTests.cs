@@ -112,7 +112,7 @@ public sealed class LinkConversationRuntimeAdapterTests
                 valid with { TenantId = "tenants" }, valid with { AggregateId = "foreign" },
                 DataContractRoundTripWithTenant(valid, null) })
             {
-                if (type == typeof(AdmitChild))
+                if (type == typeof(AdmitChild) || type == typeof(RecordChildConflict))
                 {
                     var error = await Should.ThrowAsync<TargetInvocationException>(() =>
                         aggregate.ProcessAsync(envelope, currentState: null, TestContext.Current.CancellationToken));

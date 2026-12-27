@@ -79,6 +79,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="SchemaEvolution\DiscriminatorGolden\ChildConflict.v1.txt" LogicalName="ChildConflictV1Discriminators" />
     <EmbeddedResource Include="SchemaEvolution\DiscriminatorGolden\WorkTree.v1.txt" LogicalName="WorkTreeV1Discriminators" />
     <EmbeddedResource Include="SchemaEvolution\DiscriminatorGolden\Works.v1.txt" LogicalName="WorksV1Discriminators" />
     <!-- Frozen Web-reader compatibility corpus (RR-6 / NFR-12): copied verbatim so the

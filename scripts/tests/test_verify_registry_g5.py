@@ -184,7 +184,7 @@ class RegistryG5Tests(unittest.TestCase):
             self.assertEqual(report["publication"], "withheld")
             self.assertEqual(report["allowedActions"], [])
             self.assertEqual(report["candidate"], g5.BASE)
-            self.assertEqual(report["loadedEventStore"], ["7.0.1", "7.6.0"])
+            self.assertEqual(report["loadedEventStore"], ["7.0.1", "8.0.0"])
             self.assertFalse(report["qualifying"])
             self.assertEqual(report["oldReaders"], "incompatible")
             self.assertEqual(report["oldReaderExclusion"], "required")
@@ -227,7 +227,7 @@ class RegistryG5Tests(unittest.TestCase):
               mock.patch.object(g5, "compare", side_effect=exercise), mock.patch.object(g5, "check_substitution"),
               mock.patch.object(g5, "measurements", side_effect=measured),
               mock.patch.object(g5, "suites", return_value=(
-                  {g5.POLICY: 15, g5.GOLDEN: 22, g5.REFUSAL: 4},
+                  {g5.POLICY: 15, g5.GOLDEN: 23, g5.REFUSAL: 4},
                   {"id": "Hexalith.Builds.Module.Cli", "version": "6.24.3", "contentHash": "sample"},
                   "a" * 64)),
               mock.patch.object(g5, "recheck"), contextlib.redirect_stdout(io.StringIO())):
@@ -256,7 +256,7 @@ class RegistryG5Tests(unittest.TestCase):
             g5.sources(g5.ROOT, g5.BASE)
 
     def test_exact_discovery_including_refusal_theory(self):
-        self.assertEqual([sum(rows.values()) for rows in g5.SUITES.values()], [15, 22, 4])
+        self.assertEqual([sum(rows.values()) for rows in g5.SUITES.values()], [15, 23, 4])
         for suite in g5.SUITES:
             g5.inventory(suite, results(suite))
             for attr, value in [("result", "Skip"), ("method", "replacement"), ("type", "other")]:
@@ -314,6 +314,19 @@ class RegistryG5Tests(unittest.TestCase):
                   self.assertRaises(g5.Refused) as refusal):
                 g5.frozen(g5.ROOT)
             self.assertEqual(str(refusal.exception), expected)
+
+    def test_only_exact_conflict_additions_extend_the_frozen_inventory(self):
+        names = [str(g5.SCHEMA / name) for name in g5.CONFLICT_FIXTURES]
+        self.assertEqual(len(names), 4)
+        delta = "\0".join(names)
+        with mock.patch.object(g5, "git", side_effect=[delta, ""]):
+            g5.frozen(g5.ROOT)
+        for changed in ("", "\0".join(names[:-1]), delta + "\0unknown"):
+            with mock.patch.object(g5, "git", side_effect=[changed, ""]), self.assertRaises(g5.Refused):
+                g5.frozen(g5.ROOT)
+        with (mock.patch.object(g5, "git", side_effect=[delta, ""]),
+              mock.patch.object(Path, "read_bytes", return_value=b"changed"), self.assertRaises(g5.Refused)):
+            g5.frozen(g5.ROOT)
 
     def test_incomplete_probe_cannot_pass_even_with_zero_exit(self):
         for output in (b"private-fixture-marker", b"assembly\nCreateWorkItem", b"complete"):
@@ -412,7 +425,7 @@ class RegistryG5Tests(unittest.TestCase):
         restore = {"projectPath": str(project), "configFilePaths": ["job/NuGet.Config"],
                    "sources": {"job/feed": {}}, "restoreAuditProperties": audit}
         yaml = "YamlDotNet/18.1.2"
-        sdk = {name + "/7.6.0": {"type": "package", "sha512": "sample"} for name in g5.sdk_digests("7.6.0")}
+        sdk = {name + "/8.0.0": {"type": "package", "sha512": "sample"} for name in g5.sdk_digests("8.0.0")}
         libraries = {**sdk, yaml: {"type": "package", "sha512": g5.YAML_HASHES["18.1.2"]}}
         target = {**sdk, yaml: {"type": "package", "compile": {"lib/net10.0/YamlDotNet.dll": {}},
                                "runtime": {"lib/net10.0/YamlDotNet.dll": {}}}}
@@ -421,7 +434,7 @@ class RegistryG5Tests(unittest.TestCase):
                 "libraries": libraries, "targets": {"net11.0": target}}
         measured_graphs = {}
         graph = hashlib.sha256("\n".join(name + " sample" for name in sorted(sdk)).encode()).hexdigest()
-        g5.check_assets(data, project, job, "7.6.0", measured_graphs=measured_graphs)
+        g5.check_assets(data, project, job, "8.0.0", measured_graphs=measured_graphs)
         self.assertEqual(measured_graphs[project.stem], graph)
         for obj, change, reason in [
             (audit, {"enableAudit": "false"}, "audit"), (audit, {"auditMode": "direct"}, "audit"),
@@ -431,12 +444,12 @@ class RegistryG5Tests(unittest.TestCase):
             (dependency, {"version": "[18.1.1, )"}, "yaml"),
             (libraries[yaml], {"sha512": "other"}, "yaml"),
             (target[yaml], {"runtime": {}}, "yaml"),
-            (target, {"Hexalith.EventStore.Client/7.6.0": {"type": "project"}}, "sdk"),
+            (target, {"Hexalith.EventStore.Client/8.0.0": {"type": "project"}}, "sdk"),
             (data, {"logs": [{"code": "NU1903"}]}, "audit"),
         ]:
             with (self.subTest(change=change), mock.patch.dict(obj, change),
                   self.assertRaisesRegex(g5.Refused, "assets." + reason)):
-                g5.check_assets(data, project, job, "7.6.0")
+                g5.check_assets(data, project, job, "8.0.0")
         with self.assertRaisesRegex(g5.Refused, "assets.sdk"):
             g5.check_assets(data, project, job, "7.0.1")
 
@@ -493,9 +506,9 @@ class RegistryG5Tests(unittest.TestCase):
 
     def test_probe_and_policy_graphs_record_hashes_and_reject_audit_diagnostics(self):
         job = Path("job")
-        for graph in ("Probe/7.0.1", "Probe/7.6.0", "Hexalith.Works.UnitTests"):
+        for graph in ("Probe/7.0.1", "Probe/8.0.0", "Hexalith.Works.UnitTests"):
             name, _, version = graph.partition("/")
-            version = version or "7.6.0"
+            version = version or "8.0.0"
             project = job / (name + ".csproj")
             restore = {"projectPath": str(project), "configFilePaths": ["job/NuGet.Config"],
                        "sources": {"job/feed": {}}, "restoreAuditProperties": {
@@ -553,8 +566,8 @@ class RegistryG5Tests(unittest.TestCase):
                     with mock.patch.dict(pins, {key: "0" * 40}), self.assertRaisesRegex(g5.Refused, "source"):
                         g5.selection(root)
                 for name, old, new in (
-                    (files[0], "7.6.0", "7.5.1"), (files[1], "7.6.0", "7.6.0 "),
-                    (files[2], "7.6.0", "7.5.1"), (files[2], "2.0.7", "2.0.8"),
+                    (files[0], "8.0.0", "7.5.1"), (files[1], "8.0.0", "8.0.0 "),
+                    (files[2], "8.0.0", "7.5.1"), (files[2], "2.0.7", "2.0.8"),
                     (files[3], es_rev[:8], "00000000"), (files[4], es_rev[:8], "00000000"),
                 ):
                     file = root / name

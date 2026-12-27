@@ -412,6 +412,8 @@ class PlatformParityAcceptanceTests(unittest.TestCase):
                   "registry-fresh-pair", "registry-consumed-authorization-denied", "registry-ordinary-denials"]
         self.observations = [{"phase": phase, "state": (settled.copy() if index else barrier)}
                              for index, phase in enumerate(phases)]
+        self.observations.append({"phase": "child-conflict-replayed", "state": {
+            "tenant": "fixture", "WinnerHead": 7, "RegistryHead": 7, "LoserHead": 4, "ChildHead": 1, "FencingToken": 1}})
         self.evidence = self.gate / "persisted-states.jsonl"
         self.evidence.write_text("".join(json.dumps(record) + "\n" for record in self.observations))
         callbacks = {"pid": 42, "tenant": "fixture", "topics": ["work.events", "work-tree.events"],
@@ -525,12 +527,27 @@ class PlatformParityAcceptanceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "does not match the Platform ledger"):
             self.require(self.ledger)
 
+    def test_conflict_requires_one_later_record_and_only_two_single_appends(self):
+        for field in ("duplicate", "order", *self.observations[-1]["state"]):
+            with self.subTest(field=field):
+                records = copy.deepcopy(self.observations)
+                if field == "duplicate":
+                    records.append(records[-1])
+                elif field == "order":
+                    records.insert(1, records.pop())
+                else:
+                    records[-1]["state"][field] = 0
+                self.evidence.write_text("".join(json.dumps(record) + "\n" for record in records))
+                self.ledger["rollback"]["evidenceSha256"] = hashlib.sha256(self.evidence.read_bytes()).hexdigest()
+                with self.assertRaisesRegex(ValueError, "Registry race"):
+                    self.require(self.ledger)
+
     def test_loser_may_be_refused_after_authorization_or_attachment(self):
         for tail in (["ChildCreateAuthorized", "EdgeRefused", "EdgeAttached"],
                      ["ChildCreateAuthorized", "EdgeAttached", "EdgeRefused"]):
             with self.subTest(tail=tail):
                 records = copy.deepcopy(self.observations)
-                for record in records[1:]:
+                for record in records[1:-1]:
                     history = record["state"]["RegistryEvents"].split(",")[:3]
                     history.extend(f"{i}/{event}" for i, event in enumerate(tail, 4))
                     record["state"]["RegistryEvents"] = ",".join(history)
@@ -550,7 +567,7 @@ class PlatformParityAcceptanceTests(unittest.TestCase):
         ):
             with self.subTest(field=field, before=before):
                 records = copy.deepcopy(self.observations)
-                for record in records[1:]:
+                for record in records[1:-1]:
                     state = record["state"]
                     state[field] = state[field].replace(before, after)
                 self.evidence.write_text("".join(json.dumps(record) + "\n" for record in records))

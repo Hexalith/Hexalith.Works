@@ -18,7 +18,7 @@ public sealed class ProjectionPayloadCoverageTests
 
         contractPayloadTypes.ShouldNotBeEmpty("The Contracts-derived payload universe must not pass vacuously.");
 
-        Type[] coordination = [typeof(ChildRequested), typeof(ChildAdmitted), typeof(EdgeReserved),
+        Type[] coordination = [typeof(ChildRequested), typeof(ChildAdmitted), typeof(ChildRequestConflicted), typeof(EdgeReserved),
             typeof(ChildCreateAuthorized), typeof(EdgeAttached), typeof(EdgeRefused)];
         VerifyCatalog(
             "roll-up",

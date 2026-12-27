@@ -32,6 +32,7 @@ public sealed class WorkItemRollUpTenantIsolationTests
         Created(Tenant, LocalChild, 2m, sequence: 2),
         new ChildRequested(LocalChild.Value, 2, Tenant, LocalChild, "request", _request),
         new ChildAdmitted(LocalChild.Value, 2, Tenant, LocalChild, _admission),
+        new ChildRequestConflicted(LocalChild.Value, 3, Tenant, LocalChild, "request", _admission.Digest, ChildAdmission.ComputeDigest("changed", _admission.Request, null)),
         new EdgeReserved(LocalChild.Value, 2, Tenant, LocalChild, _admission, 3),
         new ChildCreateAuthorized(LocalChild.Value, 2, Tenant, LocalChild, _authorization),
         new EdgeAttached(LocalChild.Value, 2, Tenant, LocalChild, _authorization, 1),

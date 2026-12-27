@@ -23,4 +23,9 @@ public sealed partial record EdgeRefused(
     WorkItemId Child,
     string RequestId,
     string RequestDigest,
-    string Reason) : IWorkTreeEvent;
+    string Reason) : IWorkTreeEvent
+{
+    /// <summary>Identifies the first request for a conflict. Historical refusals have no parent effect.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? OriginalDigest { get; init; }
+}

@@ -185,3 +185,7 @@ tests/Hexalith.Works.IntegrationTests/WorksSdkProofIntentRegistry.cs whitespace=
 tests/Hexalith.Works.IntegrationTests/WorksRoutingCatalogTests.cs whitespace=cr-at-eol
 tests/Hexalith.Works.IntegrationTests/WorksRecoveryGatewayRoutingTests.cs whitespace=cr-at-eol
 tests/Hexalith.Works.IntegrationTests/WorksPlatformTrackedEnvironment.cs whitespace=cr-at-eol
+
+# Preserve both SDK gateway fixtures' existing CRLF bytes.
+tests/Hexalith.Works.IntegrationTests/WorksGatewayHttpFixture.cs whitespace=cr-at-eol
+tests/Hexalith.Works.IntegrationTests/WorksSdkPlatformAuthorityFixture.cs whitespace=cr-at-eol

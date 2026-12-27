@@ -23,13 +23,19 @@ public static class WorkTreeAggregate
         EnsureScope(state, request);
         ChildRequested? prior = state.Requests.SingleOrDefault(e =>
             e.Request.Parent == request.Parent && e.RequestId == command.RequestId);
-        if (prior is not null)
-            return prior.Request == request ? DomainResult.NoOp() : Refuse(state, command.RequestId, request, "conflict");
-        if (state.Refusals.Any(e => e.Parent == request.Parent && e.RequestId == command.RequestId))
-            return Refuse(state, command.RequestId, request, "conflict");
+        if (prior?.Request == request) return DomainResult.NoOp();
+        bool reused = prior is not null || state.Refusals.Any(e => e.Parent == request.Parent && e.RequestId == command.RequestId);
+        state.Attached.TryGetValue(request.Child.Value, out EdgeAttached? edge);
+        if (!reused && edge?.Authorization.Admission.Request == request) return DomainResult.NoOp();
+        // An unsupported key cannot be retained even in an initial refusal. A later
+        // change under that key would require an undeliverable parent command.
+        if (!RegistryEffectEvidence.FitsConflict(command.RequestId, request))
+            throw new UnauthorizedAccessException("Unsupported Registry request key.");
+        if (reused) return Refuse(state, command.RequestId, request, "conflict");
         if (!request.IsValid()) return Refuse(state, command.RequestId, request, "inadmissible");
-        if (state.Attached.TryGetValue(request.Child.Value, out EdgeAttached? edge))
-            return edge.Authorization.Admission.Request == request ? DomainResult.NoOp() : Refuse(state, command.RequestId, request, "owner");
+        if (!RegistryEffectEvidence.FitsIntake(command.RequestId, request))
+            return Refuse(state, command.RequestId, request, "size");
+        if (edge is not null) return Refuse(state, command.RequestId, request, "owner");
         return DomainResult.Success([new ChildRequested(_registry.Value, checked(state.Sequence + 1), request.TenantId,
             _registry, command.RequestId, request)]);
     }
@@ -105,7 +111,11 @@ public static class WorkTreeAggregate
         string digest = ChildAdmission.ComputeDigest(requestId, request, null);
         if (state.Refusals.Any(e => e.Parent == request.Parent && e.RequestId == requestId && e.RequestDigest == digest))
             return DomainResult.NoOp();
-        return DomainResult.Success([new EdgeRefused(_registry.Value, checked(state.Sequence + 1), request.TenantId, _registry,
-            request.Parent, request.Child, requestId, digest, reason)]);
+        var refusal = new EdgeRefused(_registry.Value, checked(state.Sequence + 1), request.TenantId, _registry,
+            request.Parent, request.Child, requestId, digest, reason)
+        {
+            OriginalDigest = reason == "conflict" ? state.OriginalDigest(request.Parent, requestId) : null,
+        };
+        return DomainResult.Success([refusal]);
     }
 }

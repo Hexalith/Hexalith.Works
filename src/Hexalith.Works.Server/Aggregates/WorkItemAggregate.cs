@@ -16,8 +16,11 @@ public static class WorkItemAggregate
         ArgumentNullException.ThrowIfNull(command);
         ArgumentNullException.ThrowIfNull(state);
         ChildRequest request = command.Request;
-        if (request?.IsValid() != true || request.Parent != state.WorkItemId || request.TenantId != state.TenantId
-            || string.IsNullOrWhiteSpace(command.RequestId))
+        if (request?.IsValid() != true || string.IsNullOrWhiteSpace(command.RequestId))
+            throw new InvalidOperationException("Invalid child request.");
+        if (state is { TenantId: null, WorkItemId: null, Status: WorkItemStatus.Unknown, Sequence: 0 })
+            return Reject(request.TenantId, request.Parent, state.Status, nameof(AdmitChild));
+        if (request.Parent != state.WorkItemId || request.TenantId != state.TenantId)
             throw new InvalidOperationException("Invalid child request or parent identity.");
         ChildAdmission? existing = state.Admissions.SingleOrDefault(a => a.RequestId == command.RequestId);
         if (existing is not null)
@@ -28,13 +31,32 @@ public static class WorkItemAggregate
         if (state.Status is not (WorkItemStatus.Created or WorkItemStatus.Assigned or WorkItemStatus.Queued
                 or WorkItemStatus.InProgress or WorkItemStatus.Suspended)
             || (request.SuspendParentUntilChildCompletes && state.Status is not (WorkItemStatus.InProgress or WorkItemStatus.Suspended))
-            || (request.Estimated is not null && unit is null))
+            || (request.Estimated is not null && unit is null)
+            || !RegistryEffectEvidence.Fits(command.RequestId, request, unit))
             return Reject(request.TenantId, request.Parent, state.Status, nameof(AdmitChild));
 
         var admission = new ChildAdmission(command.RequestId, request, unit,
             ChildAdmission.ComputeDigest(command.RequestId, request, unit));
         return DomainResult.Success([new ChildAdmitted(request.Parent.Value, NextSequence(state),
             request.TenantId, request.Parent, admission)]);
+    }
+
+    /// <summary>Mirrors a verified Registry conflict once, without re-running admission or topology decisions.</summary>
+    public static DomainResult RecordConflict(RecordChildConflict command, WorkItemState state)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        ArgumentNullException.ThrowIfNull(state);
+        if (state is { TenantId: null, WorkItemId: null, Status: WorkItemStatus.Unknown, Sequence: 0 })
+            return Reject(command.TenantId, command.WorkItemId, state.Status, nameof(RecordChildConflict));
+        if (state.TenantId != command.TenantId || state.WorkItemId != command.WorkItemId)
+            throw new InvalidOperationException("Invalid conflict target.");
+        if (state.ChildConflicts.Any(e => e.RequestId == command.RequestId && e.OriginalDigest == command.OriginalDigest
+            && e.ConflictingDigest == command.ConflictingDigest)) return DomainResult.NoOp();
+
+        var fact = new ChildRequestConflicted(command.WorkItemId.Value, NextSequence(state), command.TenantId,
+            command.WorkItemId, command.RequestId, command.OriginalDigest, command.ConflictingDigest);
+        if (!state.CanRecordConflict(fact)) throw new InvalidOperationException("Invalid conflict evidence.");
+        return DomainResult.Success([fact]);
     }
 
     /// <summary>Creates a child only after the EventStore receipt-miss fence has admitted this exact payload.</summary>

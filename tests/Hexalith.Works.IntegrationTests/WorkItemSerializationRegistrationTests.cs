@@ -223,8 +223,13 @@ public sealed class WorkItemSerializationRegistrationTests
         using var additionsReader = new StreamReader(additions);
         string[] registry = additionsReader.ReadToEnd().Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
         registry.ShouldNotBeEmpty();
+        using Stream conflicts = typeof(WorkItemSerializationRegistrationTests).Assembly
+            .GetManifestResourceStream("ChildConflictV1Discriminators").ShouldNotBeNull();
+        using var conflictsReader = new StreamReader(conflicts);
+        string[] conflict = conflictsReader.ReadToEnd().Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+        conflict.Length.ShouldBe(2);
         registrations.Select(entry => $"{entry.DerivedType.FullName}|{entry.TypeDiscriminator}").Order(StringComparer.Ordinal)
-            .ShouldBe(frozen.Concat(registry).Order(StringComparer.Ordinal).ToArray(), ignoreOrder: false, customMessage: "Preserve frozen wire identities. Add a row only for a new durable type.");
+            .ShouldBe(frozen.Concat(registry).Concat(conflict).Order(StringComparer.Ordinal).ToArray(), ignoreOrder: false, customMessage: "Preserve frozen wire identities. Add a row only for a new durable type.");
     }
 
     /// <summary>Additive witnesses survive the actual polymorphic transport for all six changed durable records.</summary>

@@ -1,0 +1,13 @@
+{
+  "aggregateId": "work-001",
+  "sequence": 17,
+  "tenantId": {
+    "value": "tenant-alpha"
+  },
+  "workItemId": {
+    "value": "work-001"
+  },
+  "requestId": "request-1",
+  "originalDigest": "MQVXJSMTZ90YQ6XCB8TXYHEG48TADZ2ZGNRP6GQFCD8242W8XY4G",
+  "conflictingDigest": "65Z91J0CDSC7C2F92EB8QKYX2R630CXTVET557PF1W4RAMXEVHZG"
+}

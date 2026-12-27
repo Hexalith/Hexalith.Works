@@ -70,6 +70,10 @@ public static class WorksRecoveryExtensions
 
         // Supply defaults before host configurators, without changing their order relative to binding.
         services.Insert(0, _processOptionsDefaults);
+        _ = services.AddOptions<EventStoreProcessOptions>()
+            .Validate(options => !configuration.GetSection("Works:WorkTree:Tenants").Exists()
+                || options.MaxCommandBytesPerEnvelope >= Server.Aggregates.RegistryEffectEvidence.CommandLimit,
+                "Registry recovery requires at least 256 KiB per process command envelope.");
         _ = services.AddOptions<WorksRecoveryOptions>()
             .Bind(configuration.GetSection(WorksRecoveryOptions.SectionName))
             .Validate(static options => options.UseSdkRuntime, "Works requires SDK recovery.")

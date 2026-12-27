@@ -46,7 +46,7 @@ internal sealed class WorksLegacyTreeProofAggregate : EventStoreAggregate<WorkIt
         typeof(CreateWorkItem), typeof(SpawnChild), typeof(AssignWorkItem), typeof(QueueWorkItem),
         typeof(ClaimWorkItem), typeof(SuspendWorkItem), typeof(ResumeWorkItem), typeof(CompleteWorkItem),
         typeof(ReportProgress), typeof(ReEstimate), typeof(RescheduleWorkItem), typeof(LinkConversation),
-        typeof(CancelWorkItem), typeof(RejectWorkItem), typeof(ExpireWorkItem), typeof(AdmitChild),
+        typeof(CancelWorkItem), typeof(RejectWorkItem), typeof(ExpireWorkItem), typeof(AdmitChild), typeof(RecordChildConflict),
     ]);
 
     /// <inheritdoc/>
@@ -75,6 +75,9 @@ internal sealed class WorksLegacyTreeProofAggregate : EventStoreAggregate<WorkIt
 
         return WorkItemEventStoreAggregate.Handle(command, state, envelope);
     }
+
+    public static DomainResult Handle(RecordChildConflict command, WorkItemState? state, CommandEnvelope envelope)
+        => WorkItemEventStoreAggregate.Handle(command, state, envelope);
 
     public static DomainResult Handle(AdmitChild command, WorkItemState? state, CommandEnvelope envelope)
         => WorkItemEventStoreAggregate.Handle(command, state, envelope);

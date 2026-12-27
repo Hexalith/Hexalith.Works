@@ -1253,6 +1253,22 @@ internal static class WorksAppHostSmokeHarness
         return events.Count(streamEvent => SimpleTypeName(streamEvent.EventTypeName) == nameof(WorkItemResumed));
     }
 
+    /// <summary>Requires the scoped gateway's explicit missing-stream response for a never-created target.</summary>
+    internal static async Task RequireMissingStreamAsync(HttpClient client, AggregateIdentity target, CancellationToken token)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/streams/read")
+        {
+            Content = JsonContent.Create(new StreamReadRequest(target.TenantId, target.Domain, target.AggregateId, 0, PageSize: 1)),
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ResolveBearerToken(target.TenantId, target.Domain));
+        using var response = await client.SendAsync(request, token).ConfigureAwait(false);
+        if (response.StatusCode != HttpStatusCode.NotFound)
+            throw new InvalidOperationException("The denied target must have no stream.");
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: token).ConfigureAwait(false);
+        if (!problem.TryGetProperty("reasonCode", out var reason) || reason.GetString() != StreamReplayReasonCodes.MissingStream)
+            throw new InvalidOperationException("Missing stream evidence is unavailable.");
+    }
+
     /// <summary>Reads a complete ordered stream and its observed head without treating partial pages as durable evidence.</summary>
     internal static async Task<(long Head, IReadOnlyList<StreamReadEvent> Events)> ReadStreamAsync(
         HttpClient client,
@@ -1364,13 +1380,11 @@ internal static class WorksAppHostSmokeHarness
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/commands") { Content = JsonContent.Create(submission) };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ResolveBearerToken(target.TenantId, target.Domain));
         using var response = await client.SendAsync(request, token).ConfigureAwait(false);
-        if (response.StatusCode == HttpStatusCode.Forbidden) return;
-        if (response.StatusCode != HttpStatusCode.Accepted)
-            throw new InvalidOperationException($"Unexpected command response {(int)response.StatusCode} during denial proof.");
-        var accepted = await response.Content.ReadFromJsonAsync<SubmitCommandResponse>(cancellationToken: token).ConfigureAwait(false);
-        if (string.IsNullOrWhiteSpace(accepted?.MessageId)
-            || await PollToTerminalAsync(client, target, accepted.MessageId, token).ConfigureAwait(false) != "Rejected")
-            throw new InvalidOperationException("The accepted command did not produce an authenticated refusal.");
+        if (response.StatusCode != HttpStatusCode.Forbidden)
+            throw new InvalidOperationException($"Expected pre-admission denial, got {(int)response.StatusCode}.");
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: token).ConfigureAwait(false);
+        if (!problem.TryGetProperty("code", out var code) || code.GetString() != "authorization_denied")
+            throw new InvalidOperationException("Expected a domain authorization denial.");
     }
 
     /// <summary>Submits the exact caller-supplied request so retries can reuse its message, correlation and idempotency identities.</summary>

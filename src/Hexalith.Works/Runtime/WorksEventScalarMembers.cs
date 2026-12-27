@@ -1,5 +1,6 @@
 using System.Text.Json;
 
+using Hexalith.EventStore.Contracts.Effects;
 using Hexalith.EventStore.Contracts.Events;
 using Hexalith.Works.Contracts.Events;
 using Hexalith.Works.Contracts.State;
@@ -21,6 +22,9 @@ internal static class WorksEventScalarMembers
         => payload switch
         {
             IWorkTreeEvent fact => WorkTreeState.IsValid(fact),
+            ChildRequestConflicted fact => !string.IsNullOrWhiteSpace(fact.RequestId)
+                && fact.OriginalDigest != fact.ConflictingDigest && EffectIdentityCodec.IsMessageId("wrk-" + fact.OriginalDigest)
+                && EffectIdentityCodec.IsMessageId("wrk-" + fact.ConflictingDigest),
             ChildAdmitted fact => fact.Admission?.IsValid() == true && fact.Admission.Request.Parent == fact.WorkItemId
                 && fact.Admission.Request.TenantId == fact.TenantId,
             WorkItemCreated { Authorization: { } proof } fact => proof.Matches(fact),

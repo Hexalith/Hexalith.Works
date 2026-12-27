@@ -23,7 +23,7 @@ public static class WorksCatalogDeclarations
         typeof(CreateWorkItem), typeof(SpawnChild), typeof(AssignWorkItem), typeof(QueueWorkItem),
         typeof(ClaimWorkItem), typeof(SuspendWorkItem), typeof(ResumeWorkItem), typeof(CompleteWorkItem),
         typeof(ReportProgress), typeof(ReEstimate), typeof(RescheduleWorkItem), typeof(LinkConversation),
-        typeof(CancelWorkItem), typeof(RejectWorkItem), typeof(ExpireWorkItem), typeof(AdmitChild),
+        typeof(CancelWorkItem), typeof(RejectWorkItem), typeof(ExpireWorkItem), typeof(AdmitChild), typeof(RecordChildConflict),
         typeof(RequestChild), typeof(ReserveWorkTreeEdge), typeof(AuthorizeChildCreation), typeof(AttachWorkTreeEdge)]);
 
     /// <summary>Ordinary command admission retains its Mutation policy; trusted effects retain their independent SDK receipt lifecycle.</summary>
@@ -61,7 +61,7 @@ public static class WorksCatalogDeclarations
             _ => (typeof(ProjectionDispatchRequest), typeof(ProjectionDispatchResponse)),
         };
         return RouteOperationSchema.Create(route, request, result, route.Kind == "projection"
-            || route.MessageType is nameof(AdmitChild) or nameof(ReserveWorkTreeEdge) or nameof(AuthorizeChildCreation)
+            || route.MessageType is nameof(AdmitChild) or nameof(RecordChildConflict) or nameof(ReserveWorkTreeEdge) or nameof(AuthorizeChildCreation)
                 or nameof(AttachWorkTreeEdge) or nameof(SpawnChild) ? "internal" : "public", "UI-only",
             route.Kind == "query" ? new JsonSerializerOptions(JsonSerializerDefaults.Web) : EventStorePayloadSerialization.Options);
     }).ToArray());

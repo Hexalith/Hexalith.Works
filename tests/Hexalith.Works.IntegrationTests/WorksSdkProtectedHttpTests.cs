@@ -2750,6 +2750,7 @@ public sealed class WorksSdkProtectedHttpTests
             return payload;
         }
 
+        await SendAsync(new RequestChild(new string('x', 262144), request), "registry", null, null, 1, "key-size");
         _ = await ApplyAsync<ChildRequested>(new RequestChild("request", request), "registry", null, null, 1);
         var admit = new AdmitChild("request", request);
         foreach (string negative in new[] { "workload", "purpose", "message" })
@@ -2781,6 +2782,20 @@ public sealed class WorksSdkProtectedHttpTests
         await SendAsync(spawn, parent.Value, item, null, 1, "ordinary");
         var spawned = await ApplyAsync<ChildSpawned>(spawn, parent.Value, item, "registry", 4);
         spawned.Authorization.ShouldBe(authorized.Authorization);
+        item.Apply(spawned);
+        var changed = new RequestChild("request", request with { Obligation = new Obligation("changed") });
+        var refusal = await ApplyAsync<EdgeRefused>(changed, "registry", registry, null, 5);
+        var conflict = new RecordChildConflict(tenant, parent, "request", ChildAdmission.ComputeDigest("request", request, null),
+            ChildAdmission.ComputeDigest("request", changed.Request, null));
+        refusal.OriginalDigest.ShouldBe(conflict.OriginalDigest);
+        await SendAsync(conflict, parent.Value, item, null, 5, "ordinary");
+        await SendAsync(conflict, parent.Value, item, "registry", 4, "unrelated");
+        await SendAsync(conflict with { ConflictingDigest = conflict.OriginalDigest }, parent.Value, item, "registry", 5, "digest");
+        var recorded = await ApplyAsync<ChildRequestConflicted>(conflict, parent.Value, item, "registry", 5);
+        item.Apply(recorded);
+        item.Admissions.Single().ShouldBe(admitted.Admission);
+        item.SpawnedChildWorkItemIds.Single().ShouldBe(child);
+        (await SendAsync(conflict, parent.Value, item, "registry", 5)).ShouldNotBeNull().Events.ShouldBeEmpty();
 
         async Task AssertAuthorizeAsync(object command, string target, HttpStatusCode expected, string caseName)
         {
@@ -2812,6 +2827,7 @@ public sealed class WorksSdkProtectedHttpTests
         await AssertAuthorizeAsync(new CreateWorkItem(tenant, child, request.Obligation.Description) { Authorization = authorized.Authorization },
             child.Value, HttpStatusCode.Forbidden, "ordinary-auth-only-create");
         await AssertAuthorizeAsync(spawn, parent.Value, HttpStatusCode.Forbidden, "ordinary-spawn-child");
+        await AssertAuthorizeAsync(conflict, parent.Value, HttpStatusCode.Forbidden, "ordinary-conflict");
     }
 
     /// <summary>

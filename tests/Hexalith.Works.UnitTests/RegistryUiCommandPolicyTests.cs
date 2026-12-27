@@ -78,7 +78,7 @@ public sealed class RegistryUiCommandPolicyTests
         Should.Throw<ArgumentOutOfRangeException>(() => caller.ForStart(0));
         Should.Throw<ArgumentOutOfRangeException>(() => caller.ForStart(3));
         var all = caller.ForStart(1).Concat(caller.ForStart(2)).ToArray();
-        all.Select(c => c.MessageId).Distinct().Count().ShouldBe(46);
+        all.Select(c => c.MessageId).Distinct().Count().ShouldBe(48);
         foreach (var input in all)
         {
             var envelope = input.Envelope();
@@ -98,11 +98,11 @@ public sealed class RegistryUiCommandPolicyTests
     public void OnlyFourRoundTrippedIntentsReachDispatch(int start)
     {
         var cases = new RegistryUiCallerCases("ordinary").ForStart(start);
-        cases.Count.ShouldBe(23);
-        cases.Select(c => c.Command.GetType()).Distinct().Count().ShouldBe(20);
+        cases.Count.ShouldBe(24);
+        cases.Select(c => c.Command.GetType()).Distinct().Count().ShouldBe(21);
         cases.Where(c => c.ExpectedDispatch).Select(c => c.Command.GetType()).Distinct()
             .ShouldBe([typeof(CreateWorkItem), typeof(AssignWorkItem), typeof(ClaimWorkItem), typeof(RequestChild)]);
-        cases.Where(c => !c.ExpectedAddress).Select(c => c.Command.GetType()).Distinct().Count().ShouldBe(16);
+        cases.Where(c => !c.ExpectedAddress).Select(c => c.Command.GetType()).Distinct().Count().ShouldBe(17);
         var parented = cases.Where(c => c.ExpectedAddress && !c.ExpectedDispatch)
             .Select(c => c.Command.ShouldBeOfType<CreateWorkItem>()).ToArray();
         parented.Length.ShouldBe(2);

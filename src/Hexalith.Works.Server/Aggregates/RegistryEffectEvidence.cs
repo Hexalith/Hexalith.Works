@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 
 using Hexalith.EventStore.Contracts.Effects;
@@ -37,6 +38,7 @@ public static class RegistryEffectEvidence
             if (submission.MessageId != EffectIdentityCodec.ComputeMessageId(identity)) return false;
             Type? type = occurrence.EventTypeName?.Split('.').Last() switch
             {
+                nameof(EdgeRefused) => typeof(EdgeRefused),
                 nameof(ChildRequested) => typeof(ChildRequested),
                 nameof(ChildAdmitted) => typeof(ChildAdmitted),
                 nameof(EdgeReserved) => typeof(EdgeReserved),
@@ -87,30 +89,72 @@ public static class RegistryEffectEvidence
             WorkItemCreated { Authorization: { } proof } created when proof.Matches(created)
                 => [Tree("work-tree", "registry", new AttachWorkTreeEdge(proof, occurrence))],
             EdgeAttached attached => [Bookkeeping(attached.Authorization)],
+            EdgeRefused { Reason: "conflict", OriginalDigest: { } original } conflict =>
+                [Tree("work", conflict.Parent.Value, new RecordChildConflict(conflict.TenantId, conflict.Parent,
+                    conflict.RequestId, original, conflict.RequestDigest))],
             EdgeRefused => [],
             _ => throw new InvalidOperationException("Unsupported work-tree effect source."),
         };
+    }
 
-        static ProcessEffect Tree<T>(string domain, string target, T command)
-            => new(EffectKindCatalog.Registry, domain, target, EffectKindCatalog.PrimaryTargetOrdinal,
-                typeof(T).Name, JsonSerializer.SerializeToUtf8Bytes(command));
+    /// <summary>Maximum command bytes including the command type in the qualified SDK profile.</summary>
+    public const int CommandLimit = 256 * 1024;
 
-        static ProcessEffect Create(ChildAuthorization authorization)
-        {
-            ChildRequest request = authorization.Admission.Request;
-            return Tree("work", request.Child.Value, new CreateWorkItem(request.TenantId, request.Child,
-                request.Obligation.Description, authorization.Admission.InitialEffort(), request.Schedule,
-                new ParentWorkItemReference(request.TenantId, request.Parent), request.ExecutorBinding,
-                request.ConversationCorrelationId) { Authorization = authorization });
-        }
+    // A Registry turn cannot read a held parent. Reserve 256 encoded string bytes for an
+    // unknown inherited Unit. Parent admission repeats the exact check with the captured value.
+    private static readonly Unit _inheritedBudget = new(new string('x', 256));
 
-        static ProcessEffect Bookkeeping(ChildAuthorization authorization)
-        {
-            ChildRequest request = authorization.Admission.Request;
-            return Tree("work", request.Parent.Value, new SpawnChild(request.TenantId, request.Parent,
-                request.Child, request.Obligation.Description, authorization.Admission.InitialEffort(), request.Schedule,
-                request.ExecutorBinding, request.ConversationCorrelationId, request.SuspendParentUntilChildCompletes)
-                { Authorization = authorization });
-        }
+    internal static bool FitsIntake(string requestId, ChildRequest request)
+        => Fits(requestId, request, request.Unit ?? _inheritedBudget);
+
+    internal static bool FitsConflict(string requestId, ChildRequest request)
+    {
+        string digest = ChildAdmission.ComputeDigest(requestId, request, null);
+        return Fits(Tree("work", request.Parent.Value, new RecordChildConflict(request.TenantId,
+            request.Parent, requestId, digest, digest)));
+    }
+
+    /// <summary>Sizes the actual commands, reserving the widest future envelope positions and fence.</summary>
+    public static bool Fits(string requestId, ChildRequest request, Unit? unit)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var admission = new ChildAdmission(requestId, request, unit, ChildAdmission.ComputeDigest(requestId, request, unit));
+        // Reservation IDs use the fixed-width SDK effect digest. The value never leaves this sizing pass.
+        var proof = new ChildAuthorization(admission, admission.Digest, long.MaxValue);
+        return Fits(Tree("work", request.Parent.Value, new AdmitChild(requestId, request)))
+            && Fits(Tree("work-tree", "registry", new ReserveWorkTreeEdge(admission, long.MaxValue)))
+            && Fits(Tree("work-tree", "registry", new AuthorizeChildCreation(admission, long.MaxValue)))
+            && Fits(Create(proof))
+            && Fits(Tree("work-tree", "registry", new AttachWorkTreeEdge(proof, long.MaxValue)))
+            && Fits(Bookkeeping(proof));
+    }
+
+    /// <summary>Uses the same payload plus UTF-8 type accounting as the SDK process runner.</summary>
+    public static bool Fits(ProcessEffect effect)
+    {
+        ArgumentNullException.ThrowIfNull(effect);
+        return effect.CommandPayload.Length <= CommandLimit - Encoding.UTF8.GetByteCount(effect.CommandType);
+    }
+
+    private static ProcessEffect Tree<T>(string domain, string target, T command)
+        => new(EffectKindCatalog.Registry, domain, target, EffectKindCatalog.PrimaryTargetOrdinal,
+            typeof(T).Name, JsonSerializer.SerializeToUtf8Bytes(command));
+
+    private static ProcessEffect Create(ChildAuthorization authorization)
+    {
+        ChildRequest request = authorization.Admission.Request;
+        return Tree("work", request.Child.Value, new CreateWorkItem(request.TenantId, request.Child,
+            request.Obligation.Description, authorization.Admission.InitialEffort(), request.Schedule,
+            new ParentWorkItemReference(request.TenantId, request.Parent), request.ExecutorBinding,
+            request.ConversationCorrelationId) { Authorization = authorization });
+    }
+
+    private static ProcessEffect Bookkeeping(ChildAuthorization authorization)
+    {
+        ChildRequest request = authorization.Admission.Request;
+        return Tree("work", request.Parent.Value, new SpawnChild(request.TenantId, request.Parent,
+            request.Child, request.Obligation.Description, authorization.Admission.InitialEffort(), request.Schedule,
+            request.ExecutorBinding, request.ConversationCorrelationId, request.SuspendParentUntilChildCompletes)
+            { Authorization = authorization });
     }
 }

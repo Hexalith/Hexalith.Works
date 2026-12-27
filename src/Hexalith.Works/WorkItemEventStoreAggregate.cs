@@ -52,6 +52,15 @@ public sealed class WorkItemEventStoreAggregate : EventStoreAggregate<WorkItemSt
         return KernelAggregate.Admit(command, state ?? new());
     }
 
+    /// <summary>Records only an authenticated conflict from the tenant Registry.</summary>
+    public static DomainResult Handle(RecordChildConflict command, WorkItemState? state, CommandEnvelope envelope)
+    {
+        ArgumentNullException.ThrowIfNull(envelope);
+        WorkTreeEventStoreAggregate.RequireOrigin<RecordChildConflict>(envelope);
+        ValidateCommand(command, static value => (value.TenantId, value.WorkItemId), state, envelope);
+        return KernelAggregate.RecordConflict(command, state ?? new());
+    }
+
     /// <summary>Bookkeeping requires an authenticated attachment and the original parent admission.</summary>
     public static DomainResult Handle(SpawnChild command, WorkItemState? state, CommandEnvelope envelope)
     {
@@ -192,7 +201,7 @@ public sealed class WorkItemEventStoreAggregate : EventStoreAggregate<WorkItemSt
         if (TrustedEffectOriginScope.Current is { } origin)
         {
             if (origin.Identity.EffectKind == EffectKindCatalog.Registry
-                && command is AdmitChild or CreateWorkItem or SpawnChild && tenant.Value == envelope.TenantId)
+                && command is AdmitChild or RecordChildConflict or CreateWorkItem or SpawnChild && tenant.Value == envelope.TenantId)
             {
                 WorkTreeEventStoreAggregate.RequireOrigin<TCommand>(envelope);
                 return;

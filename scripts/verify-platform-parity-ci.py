@@ -282,15 +282,17 @@ def require_registry_evidence(path, expected_digest):
     phases = [
         "registry-before-restart", "registry-race-after-restart", "registry-exact-retries",
         "registry-fresh-pair", "registry-consumed-authorization-denied", "registry-ordinary-denials",
+        "child-conflict-replayed",
     ]
     evidence = path.read_bytes()
     if hashlib.sha256(evidence).hexdigest() != expected_digest:
         raise ValueError("Persisted Registry evidence does not match the Platform ledger")
     observations = [record for line in evidence.splitlines()
-                    if line.strip() and (record := json.loads(line)).get("phase", "").startswith("registry-")]
+                    if line.strip() and ((record := json.loads(line)).get("phase", "").startswith("registry-")
+                                         or record.get("phase") == "child-conflict-replayed")]
     if [record["phase"] for record in observations] != phases:
         raise ValueError("Missing or repeated Registry race observations")
-    barrier, settled, *retries = [record["state"] for record in observations]
+    barrier, settled, *retries, conflict = [record["state"] for record in observations]
 
     def history(stream):
         events = settled.get(stream + "Events", "").split(",")
@@ -321,6 +323,9 @@ def require_registry_evidence(path, expected_digest):
         or history("Winner") != [*admission, "ChildSpawned", "WorkItemSuspended"]
         or history("Loser") != admission
         or any(observation != settled for observation in retries)
+        or conflict != {"tenant": settled["Tenant"], "WinnerHead": settled["WinnerHead"] + 1,
+                        "RegistryHead": settled["RegistryHead"] + 1, "LoserHead": settled["LoserHead"],
+                        "ChildHead": settled["ChildHead"], "FencingToken": settled["FencingToken"]}
     ):
         raise ValueError("The four Registry race streams do not agree across restart, retries and denials")
     return settled["Tenant"]

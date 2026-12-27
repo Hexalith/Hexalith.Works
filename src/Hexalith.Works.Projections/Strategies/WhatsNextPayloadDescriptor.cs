@@ -28,6 +28,7 @@ internal sealed class WhatsNextPayloadDescriptor
             }),
         ForIntentionalNoOp<ChildRequested>(static payload => (payload.TenantId, payload.WorkItemId)),
         ForIntentionalNoOp<ChildAdmitted>(static payload => (payload.TenantId, payload.WorkItemId)),
+        ForIntentionalNoOp<ChildRequestConflicted>(static payload => (payload.TenantId, payload.WorkItemId)),
         ForIntentionalNoOp<EdgeReserved>(static payload => (payload.TenantId, payload.WorkItemId)),
         ForIntentionalNoOp<ChildCreateAuthorized>(static payload => (payload.TenantId, payload.WorkItemId)),
         ForIntentionalNoOp<EdgeAttached>(static payload => (payload.TenantId, payload.WorkItemId)),

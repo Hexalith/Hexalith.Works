@@ -13,7 +13,7 @@ public static class WorksCatalogAdapters
         Adapter<CreateWorkItem>(), Adapter<SpawnChild>(), Adapter<AssignWorkItem>(), Adapter<QueueWorkItem>(),
         Adapter<ClaimWorkItem>(), Adapter<SuspendWorkItem>(), Adapter<ResumeWorkItem>(), Adapter<CompleteWorkItem>(),
         Adapter<ReportProgress>(), Adapter<ReEstimate>(), Adapter<RescheduleWorkItem>(), Adapter<LinkConversation>(),
-        Adapter<CancelWorkItem>(), Adapter<RejectWorkItem>(), Adapter<ExpireWorkItem>(), Adapter<AdmitChild>(),
+        Adapter<CancelWorkItem>(), Adapter<RejectWorkItem>(), Adapter<ExpireWorkItem>(), Adapter<AdmitChild>(), Adapter<RecordChildConflict>(),
         Adapter<RequestChild>(), Adapter<ReserveWorkTreeEdge>(), Adapter<AuthorizeChildCreation>(), Adapter<AttachWorkTreeEdge>()]);
 
     private static DeclaredIdempotencyIntentAdapter<T> Adapter<T>() => new(

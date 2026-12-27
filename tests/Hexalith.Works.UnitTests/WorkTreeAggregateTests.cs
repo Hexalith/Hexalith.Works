@@ -152,6 +152,81 @@ public sealed class WorkTreeAggregateTests
         new WorkTreeState().Refusal(foreign, 100).ShouldBeNull();
     }
 
+    [Fact]
+    public void MissingParentRefusesAndDoesNotBlockLaterAdmission()
+    {
+        ChildRequest input = Request("absent", "child");
+        var refusal = WorkItemAggregate.Admit(new("key", input), new());
+        refusal.Events.ShouldHaveSingleItem().ShouldBeOfType<Contracts.Events.Rejections.WorkItemTransitionRejected>()
+            .FromStatus.ShouldBe(WorkItemStatus.Unknown);
+        var valid = Request("valid", "other");
+        Should.Throw<InvalidOperationException>(() => WorkItemAggregate.Admit(new("key", input), Parent(valid)));
+        WorkItemAggregate.Admit(new("next", valid), Parent(valid)).IsSuccess.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void OversizeBookkeepingCannotEnterTheRegistry()
+    {
+        var input = Request("parent", "child") with { Obligation = new(new string(' ', 140 * 1024) + "x") };
+        var registry = new WorkTreeState();
+        var result = WorkTreeAggregate.Request(new("large", input), registry);
+        var refusal = result.Events.Single().ShouldBeOfType<EdgeRefused>();
+        refusal.Reason.ShouldBe("size");
+        registry.Apply(refusal);
+        registry.Requests.ShouldBeEmpty();
+        WorkTreeAggregate.Request(new("small", Request("parent", "other")), registry).Events.Single().ShouldBeOfType<ChildRequested>();
+    }
+
+    [Fact]
+    public void UndeliverableKeyIsDeniedBeforeAnyDisposition()
+    {
+        var tree = new WorkTreeState();
+        string key = new('<', 45000);
+        foreach (var child in new[] { "one", "two" })
+            Should.Throw<UnauthorizedAccessException>(() => WorkTreeAggregate.Request(new(key, Request("parent", child)), tree));
+        tree.Sequence.ShouldBe(0);
+        WorkTreeAggregate.Request(new("key", Request("parent", "two")), tree).Events.Single().ShouldBeOfType<ChildRequested>();
+    }
+
+    [Fact]
+    public void ExactCommandBudgetIncludesEscapingPaddingTypeAndProof()
+    {
+        var input = Request("parent", "child") with { Unit = _unit, Estimated = 4.25m };
+        ChildRequest Padded(int count) => input with { Obligation = new(new string(' ', count) + "é<") };
+        // Size the actual Create and Spawn translations independently of the preflight.
+        int Size(ChildRequest request)
+        {
+            var admission = new ChildAdmission("key", request, _unit, ChildAdmission.ComputeDigest("key", request, _unit));
+            var proof = new ChildAuthorization(admission, new string('A', 52), long.MaxValue);
+            var create = RegistryEffectEvidence.Translate(new ChildCreateAuthorized("registry", 3, _tenant, new("registry"), proof), 3).Single();
+            var spawn = RegistryEffectEvidence.Translate(new EdgeAttached("registry", 4, _tenant, new("registry"), proof, 1), 4).Single();
+            return Math.Max(create.CommandPayload.Length + nameof(CreateWorkItem).Length,
+                spawn.CommandPayload.Length + nameof(SpawnChild).Length);
+        }
+        int padding = (256 * 1024 - Size(Padded(0))) / 2;
+        Size(Padded(padding)).ShouldBeInRange(262143, 262144);
+        Size(Padded(padding + 1)).ShouldBeGreaterThan(262144);
+        var registry = new WorkTreeState();
+        var refused = WorkTreeAggregate.Request(new("key", Padded(padding + 1)), registry).Events.Single().ShouldBeOfType<EdgeRefused>();
+        refused.Reason.ShouldBe("size");
+        registry.Apply(refused);
+        var accepted = WorkTreeAggregate.Request(new("new", Padded(padding)), registry).Events.Single().ShouldBeOfType<ChildRequested>();
+        accepted.Request.Obligation.Description.ShouldBe(new string(' ', padding) + "é<");
+    }
+
+    [Fact]
+    public void ChangedInputProducesOneParentOccurrence()
+    {
+        var input = Request("parent", "child");
+        var registry = new WorkTreeState();
+        registry.Apply(WorkTreeAggregate.Request(new("stable", input), registry).Events.Single().ShouldBeOfType<ChildRequested>());
+        var changed = new RequestChild("stable", input with { Schedule = null });
+        var conflict = WorkTreeAggregate.Request(changed, registry).Events.Single().ShouldBeOfType<EdgeRefused>();
+        registry.Apply(conflict);
+        RegistryEffectEvidence.Translate(conflict, 2).ShouldHaveSingleItem().TargetAggregate.ShouldBe("parent");
+        WorkTreeAggregate.Request(changed, registry).IsNoOp.ShouldBeTrue();
+    }
+
     private static ChildRequest Request(string parent, string child) => new(_tenant, new(parent), new(child),
         new("  child  ", new("expectation")), Schedule: new(Priority.High), ExecutorBinding: _binding,
         ConversationCorrelationId: new("conversation"), SuspendParentUntilChildCompletes: true);

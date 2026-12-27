@@ -21,13 +21,12 @@ using Hexalith.EventStore.Contracts.Security;
 using Hexalith.EventStore.Controllers;
 using Hexalith.EventStore.Server.Actors;
 using Hexalith.EventStore.Server.Identity;
+using Hexalith.EventStore.Server.Pipeline;
 using Hexalith.EventStore.Server.Pipeline.Queries;
 using Hexalith.EventStore.Server.Queries;
 using Hexalith.EventStore.ServiceDefaults.Authentication;
 using Hexalith.Parties.Contracts.Models;
 using Hexalith.Platform.Identity;
-
-using MediatR;
 
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
@@ -139,8 +138,8 @@ internal sealed class WorksSdkPlatformAuthorityFixture(string tenant, string act
             .Returns(call => call.Arg<AggregateIdentity>().TenantId == tenant && failure != "unavailable-custody");
         var partyService = new PartyIdentityQueryService(partyAuthority, TimeProvider.System, source, custody,
             identityOptions: identityOptions);
-        IMediator mediator = Substitute.For<IMediator>();
-        mediator.Send(Arg.Any<IRequest<SubmitQueryResult>>(), Arg.Any<CancellationToken>()).Returns(call =>
+        var mediator = Substitute.For<IRequestDispatcher>();
+        mediator.SendAsync(Arg.Any<IRequest<SubmitQueryResult>>(), Arg.Any<CancellationToken>()).Returns(call =>
         {
             SubmitQuery query = (SubmitQuery)call.Arg<IRequest<SubmitQueryResult>>();
             var scope = new IdentityAdmissionScope(query.Tenant, query.Domain, query.AggregateId, query.QueryType,

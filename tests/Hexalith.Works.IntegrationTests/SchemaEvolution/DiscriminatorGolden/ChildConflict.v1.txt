@@ -1,0 +1,2 @@
+Hexalith.Works.Contracts.Commands.RecordChildConflict|RecordChildConflict
+Hexalith.Works.Contracts.Events.ChildRequestConflicted|ChildRequestConflicted

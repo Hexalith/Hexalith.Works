@@ -27,7 +27,7 @@ REHEARSAL = "bfa7787108f7abf82c518681b70740e893147e99"
 REVIEWED = "dd9e418155152473615bfa30c990529276ba56f0"
 REVIEWED_TREE = "5b26cffe51ce5cbe212add033bb6662989817dec"
 REVIEWED_BUILDS = ("27a6f6b1123fdc961388b149a0145ffa406a9f97", "044ea0ad7a65c57e99a31ce99e988c9dbfda15ab")
-VERSION = "7.6.0"
+VERSION = "8.0.0"
 SERIALIZER_PRODUCER = "1aec95842214d0e165ae403033305478de10c336"
 SERIALIZER = {"Hexalith.PolymorphicSerializations": "6e4d4b5cf7796dd7b066ed358bc5e3d9c3fdc3210cf69f82b2cfb9f7e6b6d9d3"}
 HISTORICAL_GITLINK_TREE = "4a942aafc541e02b91dc706153abdb5e01cafdb9"
@@ -53,11 +53,11 @@ SDK_RELEASES = {
         "ServiceDefaults": "f5a3bf1b4f9e79d83baca3c3f6dc8b8e693a567b0881e763a2bfd0c1b8c27baa",
         "Client": "12c70c64f20f7c98abf2b64a0bcc3f18d1048208a554d2d86ad63873a0bcfeac",
     }),
-    VERSION: ("7642e92e54ded6f5337a0ab8f86929b34c1ce515", {
-        "Contracts": "ef4bf7af6aeedd30962c842bec384e6b67d5d1a147a6a8c008aed89138cc0713",
-        "DomainService": "64f1b77be86c5c5ca0a657d004c1b2a737dd21370dad26f9a935b67a926d0656",
-        "ServiceDefaults": "4a192e06c972b9de51a97ba831e74a8b03203b628aec21d32a70a3de53bb6016",
-        "Client": "a43f6b9a5190f2bfeecd123192ec4dc7d12f494dbb3538a0c7311be7eb965558",
+    VERSION: ("2ecaf16cdea445be8310d0a1666528f8ddfd50a5", {
+        "Contracts": "b3c5ca7785d57a0051fd42d9997bb02d35134bab21c775c8e62cfba3130b3792",
+        "DomainService": "2f790e9bb07d0d742411cb43c425341f4bbaacdf6d17f791ef4104bf013a0e0f",
+        "ServiceDefaults": "49db07ec0928694f080e3901158e5f6a080372639eaaa60655fbfff3b5d3a958",
+        "Client": "609aa35b8e323b758eb59b2929fdaf647d971ac08e86f34f286e83aaede9bde0",
     }),
     "7.4.0": ("713f7c77071133f39b4246d3fc15b7ec63d9880f", {
         "Contracts": "9464a8c0731686c0245b6c22fd5c00a22d0ada02c6a6d0f180a1af09ed6aca18",
@@ -77,20 +77,20 @@ REVIEWED_GRAPHS = {
     COMPOSITION: "6f7a7823879cbb174aa59e7104bd4b122a7322976d95c989727373813a2a39ad",
 }
 TEST_BINARIES = {
-    "Hexalith.EventStore.Admin.Abstractions": "2bee71b1a37d179b9781c06920bcae7bf10d401b5a135d1e0f8834d37cbe874e",
-    "Hexalith.EventStore.Aspire": "a39e84e8177fef53b2ef17f9425b94057a95e9b9ab255e0c19d066afe46d54e6",
-    "Hexalith.EventStore.Gateway": "b8b7abe2b61aeb7095142141303244f20c29aa2be1f18470a04f1147d4229a56",
-    "Hexalith.EventStore.Server": "368aee91889d227ea27757c60fe59f1d2804a281f5696605032d2ef82af76d6a",
-    "Hexalith.EventStore.Testing": "18a23f46140a074e28c033c7c4b35be0d752e110823e17b6875d5f8654abd2a4",
+    "Hexalith.EventStore.Admin.Abstractions": "b089e0aabb8f3874abdbc197c9c74612abe1bc132978c39398e942183f742584",
+    "Hexalith.EventStore.Aspire": "6439c8e071d9a2dd7e723585c1af1770df1e4b0736d628a5595b737accb0b229",
+    "Hexalith.EventStore.Gateway": "39be0bd56d4e2ae286c948bcc4b1ecd69408fe242de57a30e140583779c1ac08",
+    "Hexalith.EventStore.Server": "de5e5c0cf0dca0d8551eeef69ceb3d46c2c3e21b40ac206d7e08feed43084b05",
+    "Hexalith.EventStore.Testing": "75107578be09d2721258294a55d3be16de865546cccb13ab860eb1dfef678196",
     "YamlDotNet": "e8540564580cf8cf319dcfe6273a871e27a1a829067180a2495b9688d5863c18",
 }
 SCHEMA = TESTS / "SchemaEvolution"
 SHAPES = ["CreateWorkItem", "SpawnChild", "WorkItemCreated", "ChildSpawned"]
-COMMANDS = ["AdmitChild", "RequestChild", "ReserveWorkTreeEdge", "AuthorizeChildCreation", "AttachWorkTreeEdge"]
-EVENTS = ["ChildAdmitted", "ChildRequested", "EdgeReserved", "ChildCreateAuthorized", "EdgeAttached", "EdgeRefused"]
+COMMANDS = ["AdmitChild", "RequestChild", "ReserveWorkTreeEdge", "AuthorizeChildCreation", "AttachWorkTreeEdge", "RecordChildConflict"]
+EVENTS = ["ChildAdmitted", "ChildRequested", "EdgeReserved", "ChildCreateAuthorized", "EdgeAttached", "EdgeRefused", "ChildRequestConflicted"]
 FENCES = ["ReservationId", "FencingToken", "Admission", "Digest", "ResolvedUnit", "SuspendParentUntilChildCompletes"]
 LEGS = ["AdmitChild", "ReserveWorkTreeEdge", "AuthorizeChildCreation",
-        "CreateWorkItem", "AttachWorkTreeEdge", "SpawnChild"]
+        "CreateWorkItem", "AttachWorkTreeEdge", "SpawnChild", "RecordChildConflict"]
 MARKERS = ["assembly"] * 7 + ["client", "catalog", "discriminator", "events", "commands", "exchange", *SHAPES,
                              "complete"]
 VECTORS = ["catalog", *SHAPES]
@@ -112,7 +112,7 @@ SUITES = {
         "OrdinaryDispatchCannotAcceptAnEmbeddedProofAndPrivilegedDispatchRequiresOne": 1,
         "FencedBytesRoundTripAndMatchTheOriginalRequest": 1,
         "OnlyCurrentCreatingEvidenceMatchesTheSixFieldCommand": 1,
-        MISSING: 6, "TamperingCannotEnterEitherTheFoldOrTheDeliveryReader": 1, OCCURRENCE: 6,
+        MISSING: 6, "TamperingCannotEnterEitherTheFoldOrTheDeliveryReader": 1, OCCURRENCE: 7,
         "FencedCorpusHasExactlyFourSourceAndCopiedFixtures": 1,
         "CallerCasesExerciseEveryDeclaredAdapter": 2,
         "OrdinarySequenceAndSeparateTrustedReplayAttachOnlyTheRequestedChild": 2,
@@ -135,6 +135,7 @@ OCCURRENCES = [
     ("registry", 3, "child-001", "wrk-TY1EE02Z4DYP1SN03VEPTFERC02GFBKF2CPKYE57TCG48P4XJDC0"),
     ("child-001", 1, "registry", "wrk-TV8JSAN81QPET1GR5WHRN641DPTSS709ZQH2GJ6V52AM2VPH5RNG"),
     ("registry", 4, "work-001", "wrk-N1S8J8678M5Z45EVBKS8Y9XZDKCBAW93YCXRYTMA7CQPD5TQNCR0"),
+    ("registry", 5, "work-001", "wrk-NDGPGQQ9Z5W8AGXCVSH1JNYE6FJH537RYCWQRB7Y2NVDNGKJ6GC0"),
 ]
 THEORIES = {
     "ChecksAddressBeforePayload": [
@@ -186,7 +187,7 @@ def probe_identifier(line):
     phase, _, name = line.partition(".")
     if phase in ("catalog", "commands", "events", "discriminator", "exchange") and name:
         # Never use the candidate's mutable declarations to generate public diagnostics.
-        known = {"get-work-item", "whats-next", "works-runtime-v3"}
+        known = {"get-work-item", "whats-next", "works-runtime-v3", "RecordChildConflict", "ChildRequestConflicted"}
         for corpus in ("Works", "WorkTree"):
             data = git(ROOT, "show", f"{BASE}:{SCHEMA}/DiscriminatorGolden/{corpus}.v1.txt")
             known.update(row.partition("|")[2] for row in data.splitlines())
@@ -250,7 +251,15 @@ def direct(root, owner):
     return root / "references" / ("Hexalith." + owner)
 
 
-def frozen(root):
+CONFLICT_FIXTURES = {
+    "CommandGolden/RecordChildConflict.v1.json": "3a85e979137458bbfd32a68f0fc156ded4885fd9a43bd79ff55c9f245bf61c1b",
+    "DiscriminatorGolden/ChildConflict.v1.txt": "dcb30abb337f4b41b6fd98bdc1b033c060ca005beebedd5bf6ef063dc982d0ec",
+    "EventPersisterGolden/ChildRequestConflicted.v1.json": "d674adef34db9e319e2ea5d24b8edb2881af42b848455c77667013729cd3acbe",
+    "Golden/ChildRequestConflicted.v1.json": "50739daf43ba8c372bf6d3ccce84667d9e90d91c414875c826be330827ca0e3d",
+}
+
+
+def frozen(root, *, historical=False):
     folders = [str(SCHEMA / name) for name in
                ["CommandGolden", "EventPersisterGolden", "Golden", "DiscriminatorGolden", "WorkTreeGolden"]]
     # Only paths from the pinned baseline may enter a diagnostic. Check committed and local drift.
@@ -261,7 +270,12 @@ def frozen(root):
         if changed_known:
             path = Path(min(changed_known))
             raise Refused("frozen." + path.parent.name + "." + path.name)
-        raise Refused("frozen.inventory")
+    additions = {} if historical else CONFLICT_FIXTURES
+    require(set(changed.split("\0")) - {""} == {str(SCHEMA / name) for name in additions}, "frozen.inventory")
+    for name, digest in additions.items():
+        path = root / SCHEMA / name
+        require(not path.is_symlink() and path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == digest,
+                "frozen." + name.replace("/", "."))
 
 
 def selection(root):
@@ -291,7 +305,7 @@ def sources(root, candidate):
     require(re.fullmatch("[0-9a-f]{40}", candidate), "source.revision")
     require(revision(root, OLD + "^{tree}") == OLD_TREE and revision(root, BASE + "^{tree}") == BASE_TREE,
             "source.tree")
-    frozen(root)
+    frozen(root, historical=candidate in (BASE, REVIEWED))
     tree = clean(root, candidate)
     git(root, "merge-base", "--is-ancestor", BASE, candidate)
     direct_map = {}
@@ -697,7 +711,7 @@ def verify(candidate):
         for writer, reader in (("historical", "successor"), ("successor", "historical")):
             require(reads and (writer, reader) in reads, reader + ".read.missing")
         passed, tool_info, tooling_sha256 = suites(job, new, sdk=sdk_version, measured_graphs=measured_graphs)
-        require(passed == {POLICY: 15, GOLDEN: 22, REFUSAL: 4}, "tests.inventory")
+        require(passed == {POLICY: 15, GOLDEN: 23, REFUSAL: 4}, "tests.inventory")
         recheck(old, new, candidate, source_info)
     return {
         "result": "offline-pass", "qualifying": False, "candidate": candidate, "tree": source_info["tree"],
@@ -715,7 +729,7 @@ def verify(candidate):
         "gitlinkEventStore": "7.1.0", "rehearsalBuilds": REHEARSAL, "loadedEventStore": ["7.0.1", VERSION],
         "historicalToSuccessor": {"exactBytesNoAuthorization": SHAPES, "registryEdge": False},
         "successorToHistorical": {"authorizationDropped": SHAPES, "missingCommands": COMMANDS, "missingEvents": EVENTS},
-        "catalogs": [15, 20], "sharedIntents": 15, "newPublicIntent": "RequestChild",
+        "catalogs": [15, 21], "sharedIntents": 15, "newPublicIntent": "RequestChild",
         "newlyInternal": [leg for leg in LEGS if leg != "CreateWorkItem"],
         "validators": ["declarations", "operations", "descriptors", "adapters", "recovery"],
         "corpora": ["CommandGolden", "EventPersisterGolden", "Golden", "DiscriminatorGolden", "WorkTreeGolden"],

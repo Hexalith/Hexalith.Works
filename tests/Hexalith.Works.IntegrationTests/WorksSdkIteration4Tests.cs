@@ -657,6 +657,7 @@ public sealed class WorksSdkIteration4Tests
     [
         new ChildRequested("registry", 0, WorkItemV1Catalog.Tenant, WorkItemV1Catalog.Registry, "request-1", WorkItemV1Catalog.Request),
         new ChildAdmitted("work-001", 0, WorkItemV1Catalog.Tenant, WorkItemV1Catalog.Item, WorkItemV1Catalog.Admission),
+        new ChildRequestConflicted("work-001", 0, WorkItemV1Catalog.Tenant, WorkItemV1Catalog.Item, "request", WorkItemV1Catalog.OriginalDigest, WorkItemV1Catalog.ChangedDigest),
         new EdgeReserved("registry", 0, WorkItemV1Catalog.Tenant, WorkItemV1Catalog.Registry, WorkItemV1Catalog.Admission, 16),
         new ChildCreateAuthorized("registry", 0, WorkItemV1Catalog.Tenant, WorkItemV1Catalog.Registry, WorkItemV1Catalog.Authorization),
         new EdgeAttached("registry", 0, WorkItemV1Catalog.Tenant, WorkItemV1Catalog.Registry, WorkItemV1Catalog.Authorization, 1),

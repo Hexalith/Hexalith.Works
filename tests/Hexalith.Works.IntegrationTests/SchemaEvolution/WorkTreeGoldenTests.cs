@@ -161,6 +161,7 @@ public sealed class WorkTreeGoldenTests
     [InlineData("registry", 3, "child-001", nameof(CreateWorkItem), "wrk-TY1EE02Z4DYP1SN03VEPTFERC02GFBKF2CPKYE57TCG48P4XJDC0")]
     [InlineData("child-001", 1, "registry", nameof(AttachWorkTreeEdge), "wrk-TV8JSAN81QPET1GR5WHRN641DPTSS709ZQH2GJ6V52AM2VPH5RNG")]
     [InlineData("registry", 4, "work-001", nameof(SpawnChild), "wrk-N1S8J8678M5Z45EVBKS8Y9XZDKCBAW93YCXRYTMA7CQPD5TQNCR0")]
+    [InlineData("registry", 5, "work-001", nameof(RecordChildConflict), "wrk-NDGPGQQ9Z5W8AGXCVSH1JNYE6FJH537RYCWQRB7Y2NVDNGKJ6GC0")]
     public async Task VerifiedProcessesBindEveryLegToItsCommittedOccurrence(string source, int position, string target,
         string command, string messageId)
     {
@@ -168,6 +169,11 @@ public sealed class WorkTreeGoldenTests
         string domain = source == "registry" ? "work-tree" : "work";
         StreamReadPage page = source switch
         {
+            "registry" when position == 5 => Story48Streams.Page(tenant, source, [.. History().Select(dto =>
+                WorksRecoveryEventDecoder.Decode(dto.EventTypeName, dto.Payload)),
+                new EdgeRefused(source, 5, WorkItemV1Catalog.Tenant, WorkItemV1Catalog.Registry, WorkItemV1Catalog.Item,
+                    WorkItemV1Catalog.Child, "request-1", WorkItemV1Catalog.ChangedDigest, "conflict")
+                    { OriginalDigest = WorkItemV1Catalog.OriginalDigest }]) with { Domain = domain },
             "registry" => Story48Streams.Page(tenant, source, [.. History().Select(dto =>
                 WorksRecoveryEventDecoder.Decode(dto.EventTypeName, dto.Payload))]) with { Domain = domain },
             "work-001" => Story48Streams.Page(tenant, source,
@@ -259,6 +265,12 @@ public sealed class WorkTreeGoldenTests
         (await provider.CreateAsync(submission, envelope.MessageId!, token)).ShouldBe(
             new TrustedEffectContext("works", expectedRequest.Purpose, envelope.MessageId!, "proof"));
         await authority.Received(1).GetDelegationTokenAsync(expectedRequest, token);
+        if (command == nameof(RecordChildConflict))
+        {
+            WorksEffectPurposes.ForCommand(identity, command).ShouldBe("works.registry-conflict");
+            effect.CommandPayload.ShouldBe(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "SchemaEvolution",
+                "CommandGolden", "RecordChildConflict.v1.json")));
+        }
         if (command == nameof(CreateWorkItem)) effect.CommandPayload.ShouldBe(Bytes<CreateWorkItem>());
         if (command == nameof(SpawnChild)) effect.CommandPayload.ShouldBe(Bytes<SpawnChild>());
         if (command == nameof(ReserveWorkTreeEdge))
@@ -297,8 +309,8 @@ public sealed class WorkTreeGoldenTests
         var cases = new RegistryUiCallerCases("ordinary").ForStart(start);
         var adapters = WorksCatalogAdapters.Create();
         cases.Select(c => c.Command.GetType()).Distinct().ShouldBe(WorksCatalogDeclarations.CommandTypes, ignoreOrder: true);
-        adapters.Count.ShouldBe(20);
-        WorksCatalogDeclarations.Commands.Count.ShouldBe(20);
+        adapters.Count.ShouldBe(21);
+        WorksCatalogDeclarations.Commands.Count.ShouldBe(21);
         foreach (var input in cases)
         {
             CommandEnvelope envelope = input.Envelope();

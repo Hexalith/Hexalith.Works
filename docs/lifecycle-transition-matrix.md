@@ -2,7 +2,8 @@
 
 A Registry-created child can carry a captured Unit before its first estimate. ReEstimate must match that Unit.
 This validation leaves the status transition table unchanged. An omitted estimate creates no effort or artificial zero.
-Parent admission records a unit choice without changing status. Only matching Attached evidence can install a child wait.
+Parent admission records a unit choice without changing status. An absent parent rejects AdmitChild from Unknown.
+RecordChildConflict records a distinct changed input once without changing status, admission, children or waits. Only matching Attached evidence can install a child wait.
 
 The SDK entry point denies ordinary parented CreateWorkItem and SpawnChild before any
 event append. The SpawnChild column below describes the historical kernel policy.

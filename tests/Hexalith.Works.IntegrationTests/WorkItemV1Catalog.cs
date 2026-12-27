@@ -54,6 +54,10 @@ internal static class WorkItemV1Catalog
     internal static ChildAdmission Admission { get; } = new("request-1", Request, new Unit("point"),
         ChildAdmission.ComputeDigest("request-1", Request, new Unit("point")));
 
+    internal static string OriginalDigest => ChildAdmission.ComputeDigest("request-1", Request, null);
+
+    internal static string ChangedDigest => ChildAdmission.ComputeDigest("request-1", Request with { SuspendParentUntilChildCompletes = false }, null);
+
     internal static ChildAuthorization Authorization { get; } = new(Admission, "reservation-1", 1);
 
     /// <summary>The full v1 catalog as base-typed payloads.</summary>
@@ -61,6 +65,8 @@ internal static class WorkItemV1Catalog
     [
         new RequestChild("request-1", Request),
         new AdmitChild("request-1", Request),
+        new RecordChildConflict(Tenant, Item, "request-1", OriginalDigest, ChangedDigest),
+        new ChildRequestConflicted(Item.Value, 17, Tenant, Item, "request-1", OriginalDigest, ChangedDigest),
         new ReserveWorkTreeEdge(Admission, 16),
         new AuthorizeChildCreation(Admission, 2),
         new AttachWorkTreeEdge(Authorization, 1),

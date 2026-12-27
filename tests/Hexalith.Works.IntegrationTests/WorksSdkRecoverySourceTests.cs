@@ -4,7 +4,11 @@ using Hexalith.EventStore.Client.Gateway;
 using Hexalith.EventStore.Client.Processes;
 using Hexalith.EventStore.Client.Reminders;
 using Hexalith.EventStore.Client.Effects;
+using Hexalith.EventStore.Contracts.Effects;
 using Hexalith.EventStore.Contracts.Reminders;
+using Hexalith.Works.Contracts.Commands;
+using Hexalith.Works.Contracts.State;
+using Hexalith.Works.Server.Aggregates;
 using Hexalith.EventStore.Contracts.Queries;
 using Hexalith.Parties.Client.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
@@ -99,6 +103,43 @@ public sealed class WorksSdkRecoverySourceTests
             .IsDegraded.ShouldBeTrue();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task WrongInheritedUnitCannotReachDeliveryOrRetainedDelegation(bool recompute)
+    {
+        var original = WorkItemV1Catalog.Admission;
+        var wrong = new Unit("hour");
+        var admission = original with { ResolvedUnit = wrong,
+            Digest = recompute ? ChildAdmission.ComputeDigest(original.RequestId, original.Request, wrong) : original.Digest };
+        var request = original.Request;
+        var parent = request.Parent.Value;
+        var tenant = request.TenantId.Value;
+        var page = Story48Streams.Page(tenant, parent,
+            new WorkItemCreated(parent, 1, request.TenantId, request.Parent, new Obligation("parent"), new WorkItemEffort(3, new Unit("point"))),
+            new ChildAdmitted(parent, 2, request.TenantId, request.Parent, admission));
+        var gateway = Substitute.For<IEventStoreGatewayClient>();
+        gateway.ReadWorkloadStreamAsync(Arg.Any<StreamReadRequest>(), Arg.Any<CancellationToken>()).Returns(page);
+        var streams = new WorksSourceStreamReader(gateway, Options.Create(new WorksRecoveryOptions()));
+        var translator = new WorksProcessTranslator(streams);
+        var token = TestContext.Current.CancellationToken;
+        await Should.ThrowAsync<InvalidOperationException>(() => translator.TranslateAsync(
+            new ProcessSource(tenant, "work", parent), page.Events[1], token).AsTask());
+        var effect = Server.Aggregates.RegistryEffectEvidence.Translate(
+            new ChildAdmitted(parent, 2, request.TenantId, request.Parent, admission), 2).Single();
+        var identity = new EventStore.Contracts.Effects.EffectIdentity(tenant, "work", parent, 2, effect.Kind, "work-tree", "registry", 0);
+        string key = EventStore.Contracts.Effects.EffectIdentityCodec.ComputeMessageId(identity);
+        var submission = new EventStore.Contracts.Effects.TrustedEffectSubmission(identity, effect.CommandType, effect.CommandPayload, key, key);
+        var policy = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            { [$"Works:WorkTree:Tenants:{tenant}:TopologyQuota"] = "1" }).Build();
+        var environment = Substitute.For<IHostEnvironment>();
+        environment.EnvironmentName.Returns(Environments.Development);
+        var authority = Substitute.For<IReminderDelegationTokenProvider>();
+        var provider = new WorksProcessDelegationProvider(authority, streams, policy, environment);
+        await Should.ThrowAsync<InvalidOperationException>(() => provider.CreateAsync(submission, page.Events[1].MessageId!, token));
+        authority.ReceivedCalls().ShouldBeEmpty();
+    }
+
     /// <summary>The Registry belongs only to process discovery for the exact tenant in the Development preview.</summary>
     [Fact]
     public async Task RegistryDiscoveryRespectsTenantPolicyAndExcludesReminderTargets()
@@ -112,14 +153,109 @@ public sealed class WorksSdkRecoverySourceTests
             { [$"Works:WorkTree:Tenants:{TenantA}:TopologyQuota"] = "1" }).Build();
         var environment = Substitute.For<IHostEnvironment>();
         environment.EnvironmentName.Returns(Environments.Development);
-        var catalog = new WorksProcessSourceCatalog(coordinator, configuration: policy, environment: environment);
+        var gateway = Substitute.For<IEventStoreGatewayClient>();
+        var checkpoints = new ProcessCheckpointStore(store, Options.Create(new EventStoreProcessOptions()), TimeProvider.System);
+        var registry = new ProcessSource(TenantA, "work-tree", "registry");
+        StreamReadPage? page = null;
+        string reason = StreamReplayReasonCodes.MissingStream;
+        gateway.ReadWorkloadStreamAsync(Arg.Is<StreamReadRequest>(r => r.Tenant == TenantA && r.Domain == registry.Domain
+            && r.AggregateId == registry.Aggregate && r.FromSequence == 0 && r.PageSize == 1), Arg.Any<CancellationToken>())
+            .Returns(_ => page is null ? Task.FromException<StreamReadPage>(new EventStoreGatewayException(404, "missing",
+                reasonCode: reason)) : Task.FromResult(page));
+        var catalog = new WorksProcessSourceCatalog(coordinator, configuration: policy, environment: environment,
+            gateway: gateway, checkpoints: checkpoints);
         ProcessSource[] items = [new(TenantA, "work", "member"), new(TenantB, "work", "member")];
+        for (int attempt = 0; attempt <= 10; attempt++)
+        {
+            var idle = await catalog.ListAsync(null, 256, token);
+            idle.IsIncomplete.ShouldBeFalse();
+            idle.Sources.ShouldBe(items);
+        }
+        reason = StreamReplayReasonCodes.MissingEvent;
+        var failed = await catalog.ListAsync(null, 256, token);
+        failed.IsIncomplete.ShouldBeTrue();
+        failed.Sources.ShouldBe(items);
+        var input = WorkItemV1Catalog.Request with { TenantId = new(TenantA), Parent = new("member") };
+        page = Story48Streams.Page(TenantA, registry.Aggregate, new ChildRequested("registry", 1, input.TenantId,
+            new("registry"), "key", input)) with { Domain = registry.Domain };
         var processes = await catalog.ListAsync(null, 256, token);
         processes.IsIncomplete.ShouldBeFalse();
-        processes.Sources.ShouldBe([items[0], new ProcessSource(TenantA, "work-tree", "registry"), items[1]]);
+        processes.Sources.ShouldBe([items[0], registry, items[1]]);
+        await checkpoints.EnsureCandidateAsync(registry, token);
+        var owned = (await checkpoints.AcquireAsync(registry, token)).ShouldNotBeNull();
+        await checkpoints.ReleaseAsync(owned, token);
+        page = null;
+        reason = StreamReplayReasonCodes.MissingStream;
+        (await catalog.ListAsync(null, 256, token)).Sources.ShouldContain(registry);
         (await ((IReminderTargetCatalog)catalog).ListAsync(null, 256, token)).Sources.ShouldBe(items);
         environment.EnvironmentName.Returns(Environments.Production);
         (await catalog.ListAsync(null, 256, token)).Sources.ShouldBe(items);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FirstRegistryDrainsPastMissingParentWithOrWithoutCallback(bool callback)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var store = new InMemoryReadModelStore();
+        var options = Options.Create(new EventStoreProcessOptions { RetryLimit = 10 });
+        var checkpoints = new ProcessCheckpointStore(store, options, TimeProvider.System);
+        var source = new ProcessSource(TenantA, "work-tree", "registry");
+        var policy = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            { [$"Works:WorkTree:Tenants:{TenantA}:TopologyQuota"] = "1" }).Build();
+        var environment = Substitute.For<IHostEnvironment>();
+        environment.EnvironmentName.Returns(Environments.Development);
+        var gateway = Substitute.For<IEventStoreGatewayClient>();
+        StreamReadPage? page = null;
+        gateway.ReadWorkloadStreamAsync(Arg.Any<StreamReadRequest>(), Arg.Any<CancellationToken>()).Returns(call =>
+        {
+            if (page is null) throw new EventStoreGatewayException(404, "missing", reasonCode: StreamReplayReasonCodes.MissingStream);
+            var request = call.Arg<StreamReadRequest>();
+            StreamReadEvent[] tail = [.. page.Events.Where(e => e.SequenceNumber > request.FromSequence).Take(request.PageSize)];
+            return Task.FromResult(page with { Events = tail, Metadata = page.Metadata with
+            { FromSequence = request.FromSequence, EventCount = tail.Length, LastSequenceReturned = tail.LastOrDefault()?.SequenceNumber,
+                IsTruncated = tail.Length > 0 && tail[^1].SequenceNumber < page.Metadata.LatestSequence } });
+        });
+        var catalog = new WorksProcessSourceCatalog(new SharedProjectionEpochCoordinator(store, store),
+            configuration: policy, environment: environment, gateway: gateway, checkpoints: checkpoints);
+        for (int attempt = 0; attempt <= 10; attempt++)
+            (await catalog.ListAsync(null, 256, token)).Sources.ShouldBeEmpty();
+        (await checkpoints.GetAsync(source, token)).Fence.ShouldBe(0);
+        var input = WorkItemV1Catalog.Request with { TenantId = new(TenantA), SuspendParentUntilChildCompletes = false };
+        page = Story48Streams.Page(TenantA, "registry",
+            new ChildRequested("registry", 1, input.TenantId, new("registry"), "missing", input with { Parent = new("absent") }),
+            new ChildRequested("registry", 2, input.TenantId, new("registry"), "valid", input)) with { Domain = "work-tree" };
+        if (callback) await checkpoints.EnsureCandidateAsync(source, token);
+        (await catalog.ListAsync(null, 256, token)).Sources.ShouldHaveSingleItem().ShouldBe(source);
+        var streams = new WorksSourceStreamReader(gateway, Options.Create(new WorksRecoveryOptions()));
+        var authority = Substitute.For<IReminderDelegationTokenProvider>();
+        authority.GetDelegationTokenAsync(Arg.Any<ReminderDelegationRequest>(), Arg.Any<CancellationToken>()).Returns("synthetic");
+        var delegation = new WorksProcessDelegationProvider(authority, streams, policy, environment);
+        var submitter = Substitute.For<ITrustedEffectSubmitter>();
+        var outcomes = new List<TrustedEffectDisposition>();
+        submitter.SubmitAsync(Arg.Any<TrustedEffectSubmission>(), Arg.Any<TrustedEffectContext>(), Arg.Any<CancellationToken>()).Returns(call =>
+        {
+            var effect = call.Arg<TrustedEffectSubmission>();
+            var command = JsonSerializer.Deserialize<AdmitChild>(effect.CommandPayload).ShouldNotBeNull();
+            var state = new WorkItemState();
+            if (effect.Identity.TargetAggregate == input.Parent.Value)
+                state.Apply(new WorkItemCreated(input.Parent.Value, 1, input.TenantId, input.Parent, new("parent")));
+            var result = WorkItemAggregate.Admit(command, state);
+            var disposition = result.IsRejection ? TrustedEffectDisposition.Rejection : TrustedEffectDisposition.Success;
+            outcomes.Add(disposition);
+            return Task.FromResult(new TrustedEffectResult(EffectIdentityCodec.ComputeEffectId(effect.Identity), disposition, false, null));
+        });
+        for (int restart = 0; restart < 2; restart++)
+        {
+            var runner = new CheckpointedProcessRunner(gateway, new WorksProcessTranslator(streams), delegation, submitter,
+                new ProcessCheckpointStore(store, options, TimeProvider.System), options);
+            var run = await runner.RunAsync(source, token);
+            run.Status.ShouldBe(ProcessSourceStatus.Active);
+            run.Checkpoint.ShouldBe(2);
+            (await checkpoints.GetAsync(source, token)).PendingPlan.ShouldBeNull();
+        }
+        outcomes.ShouldBe([TrustedEffectDisposition.Rejection, TrustedEffectDisposition.Success]);
     }
 
     /// <summary>All SDK members remain discoverable, including terminal and expiry-only sources with no date awaits.</summary>
@@ -166,6 +302,40 @@ public sealed class WorksSdkRecoverySourceTests
         page.IsIncomplete.ShouldBeFalse();
         (await new SharedProjectionEpochCoordinator(store, store).GetStatusAsync(handler.CreateScope(TenantA), TestContext.Current.CancellationToken))
             .IsOffboarded.ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DiscoveryExcludesOffboardedRegistryAndBoundsSlowProbe(bool offboarded)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var store = new InMemoryReadModelStore();
+        var coordinator = new SharedProjectionEpochCoordinator(store, store);
+        await SeedAsync(coordinator, TenantA, "member", Suspended(TenantA, "member"));
+        await SeedAsync(coordinator, TenantB, "healthy", Suspended(TenantB, "healthy"));
+        if (offboarded)
+            await coordinator.OffboardTenantAsync(new WorkItemSharedProjectionRebuildHandler(s_sdkOptions).CreateScope(TenantA),
+                "synthetic-audit", token);
+        var policy = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            { [$"Works:WorkTree:Tenants:{TenantA}:TopologyQuota"] = "1" }).Build();
+        var environment = Substitute.For<IHostEnvironment>();
+        environment.EnvironmentName.Returns(Environments.Development);
+        var gateway = Substitute.For<IEventStoreGatewayClient>();
+        var pending = new TaskCompletionSource<StreamReadPage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        gateway.ReadWorkloadStreamAsync(Arg.Any<StreamReadRequest>(), Arg.Any<CancellationToken>()).Returns(pending.Task);
+        var checkpoints = new ProcessCheckpointStore(store, Options.Create(new EventStoreProcessOptions()), TimeProvider.System);
+        var catalog = new WorksProcessSourceCatalog(coordinator, configuration: policy, environment: environment,
+            gateway: gateway, checkpoints: checkpoints, options: Options.Create(new WorksRecoveryOptions { ContextReadTimeout = TimeSpan.FromSeconds(3) }));
+        try
+        {
+            var result = await catalog.ListAsync(null, 256, token).WaitAsync(TimeSpan.FromMilliseconds(500), token);
+            result.IsIncomplete.ShouldBe(!offboarded);
+            result.Sources.ShouldContain(new ProcessSource(TenantB, "work", "healthy"));
+            result.Sources.Any(s => s.Domain == "work-tree").ShouldBeFalse();
+            if (offboarded) gateway.ReceivedCalls().ShouldBeEmpty();
+        }
+        finally { pending.TrySetCanceled(token); }
     }
 
     /// <summary>A tenant-local tombstone outage retains SDK incomplete evidence while a healthy later tenant progresses across restart.</summary>

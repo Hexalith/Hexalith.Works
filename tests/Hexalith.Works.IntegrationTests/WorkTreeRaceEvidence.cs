@@ -50,6 +50,38 @@ internal sealed record WorkTreeRaceEvidence(string Tenant, string Child, string 
         return fact.Admission;
     }
 
+    /// <summary>Checks only a matched conflict was appended, preserving the original admitted request and wait.</summary>
+    internal static void VerifyConflict(IReadOnlyList<StreamReadEvent> before, IReadOnlyList<StreamReadEvent> after,
+        IReadOnlyList<StreamReadEvent> treeBefore, IReadOnlyList<StreamReadEvent> tree, RequestChild winner, RequestChild changed)
+    {
+        static void Prefix(IReadOnlyList<StreamReadEvent> prior, IReadOnlyList<StreamReadEvent> current)
+        {
+            Require(current.Count == prior.Count + 1);
+            for (int i = 0; i < prior.Count; i++)
+                Require(prior[i].SequenceNumber == current[i].SequenceNumber && prior[i].EventTypeName == current[i].EventTypeName
+                    && prior[i].Payload.AsSpan().SequenceEqual(current[i].Payload));
+        }
+
+        Prefix(before, after);
+        Prefix(treeBefore, tree);
+        var registry = new WorkTreeState();
+        foreach (var item in tree)
+            registry.Replay((IWorkTreeEvent)WorksRecoveryEventDecoder.Decode(item.EventTypeName, item.Payload));
+        var state = ReplayParent([.. before.Select(item => new WorksCommittedEvent(item,
+            WorksRecoveryEventDecoder.Decode(item.EventTypeName, item.Payload)))], winner).State;
+        var conflict = (ChildRequestConflicted)WorksRecoveryEventDecoder.Decode(after[^1].EventTypeName, after[^1].Payload);
+        state.Apply(conflict);
+        var refused = registry.Refusals.Single(e => e.Reason == "conflict");
+        Require(refused.RequestId == winner.RequestId && refused.Parent == winner.Request.Parent
+            && refused.OriginalDigest == ChildAdmission.ComputeDigest(winner.RequestId, winner.Request, null)
+            && refused.RequestDigest == ChildAdmission.ComputeDigest(changed.RequestId, changed.Request, null)
+            && conflict.RequestId == winner.RequestId && conflict.OriginalDigest == refused.OriginalDigest
+            && conflict.ConflictingDigest == refused.RequestDigest && state.ChildConflicts.Count == 1
+            && state.Admissions.Single() == registry.Attached.Single().Value.Authorization.Admission
+            && state.SpawnedChildWorkItemIds.Single() == winner.Request.Child && state.Status == WorkItemStatus.Suspended
+            && state.AwaitConditions.Single() == new AwaitCondition(winner.Request.Child));
+    }
+
     /// <summary>Every process must have consumed the observed head without a retained effect or failure.</summary>
     internal async Task VerifyDrainAsync(ProcessCheckpointStore checkpoints, CancellationToken token)
     {
@@ -99,10 +131,17 @@ internal sealed record WorkTreeRaceEvidence(string Tenant, string Child, string 
             && refusal.Reason == "owner" && refusal.Parent == lost.Request.Parent && refusal.Child == request.Child
             && refusal.RequestId == lost.RequestId && refusal.RequestDigest == ChildAdmission.ComputeDigest(lost.RequestId, lost.Request, null));
         Require(creation.Single() is { Payload: WorkItemCreated created } && proof.Matches(created)
+            && created.Obligation == proof.Admission.Request.Obligation && created.InitialEffort is null
+            && created.Schedule == proof.Admission.Request.Schedule && created.ExecutorBinding == proof.Admission.Request.ExecutorBinding
+            && created.ConversationCorrelationId == proof.Admission.Request.ConversationCorrelationId
             && attached.ChildCreationSequence == creation.Single().Envelope.SequenceNumber);
         Require(winner.State.Admissions.Single() == proof.Admission
             && registry.Reservations[child].ParentAdmissionSequence == winner.Position
-            && winner.Spawn?.Authorization == proof && winner.State.Status == WorkItemStatus.Suspended
+            && winner.Spawn?.Authorization == proof && winner.Spawn.Obligation == proof.Admission.Request.Obligation
+            && winner.Spawn.InitialEffort is null && winner.Spawn.Schedule == proof.Admission.Request.Schedule
+            && winner.Spawn.ExecutorBinding == proof.Admission.Request.ExecutorBinding
+            && winner.Spawn.ConversationCorrelationId == proof.Admission.Request.ConversationCorrelationId
+            && winner.Spawn.SuspendParentUntilChildCompletes && winner.State.Status == WorkItemStatus.Suspended
             && winner.State.SpawnedChildWorkItemIds.Single() == request.Child
             && winner.State.AwaitConditions.Single() == new AwaitCondition(request.Child));
         Require(loser.Spawn is null && loser.State.Status == WorkItemStatus.InProgress

@@ -24,6 +24,7 @@ using Hexalith.EventStore.DomainService;
 using Hexalith.EventStore.Server.Actors;
 using Hexalith.Works.Contracts.Commands;
 using Hexalith.Works.Contracts.Events;
+using Hexalith.Works.Contracts.Ports;
 using Hexalith.Works.Contracts.ValueObjects;
 using Hexalith.Works.Projections;
 
@@ -266,7 +267,9 @@ public sealed class WorksSdkRecoveryPipelineSmokeTests
         var binding = new ExecutorBinding(new PartyId(WorksPlatformIdentityFixture.SyntheticExecutorParty), Channel.Cli, AuthorityLevel.Contribute);
         RequestChild Request(string side) => new("request-" + side + "-" + suffix,
             new ChildRequest(scope, new WorkItemId("work-sdk415-" + side + "-" + suffix), child,
-                new Obligation("Synthetic child"), SuspendParentUntilChildCompletes: true));
+                new Obligation("  Synthetic child  ", new ExpectationReference("expectation-" + suffix)),
+                Schedule: new WorkItemSchedule(Priority.High, new DateOnly(2031, 7, 15)), ExecutorBinding: binding,
+                ConversationCorrelationId: new ConversationCorrelationId("conversation-" + suffix), SuspendParentUntilChildCompletes: true));
         RequestChild[] requests = [Request("left"), Request("right")];
         ProcessSource[] parents = [.. requests.Select(r => new ProcessSource(tenant, "work", r.Request.Parent.Value))];
         ProcessSource[] sources = [.. parents, new(tenant, "work", child.Value), new(tenant, "work-tree", "registry")];
@@ -274,7 +277,7 @@ public sealed class WorksSdkRecoveryPipelineSmokeTests
         {
             string id = Guid.NewGuid().ToString();
             return new(id, tenant, registry.Domain, registry.AggregateId, nameof(RequestChild),
-                JsonSerializer.SerializeToElement(request), id, IdempotencyKey: request.RequestId);
+                JsonSerializer.SerializeToElement(request), id, IdempotencyKey: id);
         }
 
         SubmitCommandRequest[] submissions = [.. requests.Select(Submission)];
@@ -380,6 +383,7 @@ public sealed class WorksSdkRecoveryPipelineSmokeTests
 
             var baseline = await ObserveAsync("registry-race-after-restart").ConfigureAwait(false);
             foreach (var command in submissions) await SubmitAsync(client, command, token).ConfigureAwait(false);
+            foreach (var request in requests) await SubmitAsync(client, Submission(request), token).ConfigureAwait(false);
             (await ObserveAsync("registry-exact-retries").ConfigureAwait(false)).ShouldBe(baseline);
             RequestChild winner = requests.Single(r => r.Request.Parent.Value == baseline.Winner);
             await SubmitAsync(client, Submission(winner with { RequestId = "fresh-" + suffix }), token).ConfigureAwait(false);
@@ -405,7 +409,38 @@ public sealed class WorksSdkRecoveryPipelineSmokeTests
                 new CreateWorkItem(scope, child, "Synthetic child", Parent: new(scope, loser)), token).ConfigureAwait(false);
             await WorksAppHostSmokeHarness.RequireDeniedAsync(client, new AggregateIdentity(tenant, "work", loser.Value),
                 new SpawnChild(scope, loser, child, "Synthetic child", SuspendParentUntilChildCompletes: true), token).ConfigureAwait(false);
+            var unused = new WorkItemId("work-sdk415-unused-" + suffix);
+            var unusedAddress = new AggregateIdentity(tenant, "work", unused.Value);
+            await WorksAppHostSmokeHarness.RequireMissingStreamAsync(client, unusedAddress, token).ConfigureAwait(false);
+            await WorksAppHostSmokeHarness.RequireDeniedAsync(client, unusedAddress,
+                new CreateWorkItem(scope, unused, "Synthetic child", Parent: new(scope, loser)), token).ConfigureAwait(false);
+            await WorksAppHostSmokeHarness.RequireMissingStreamAsync(client, unusedAddress, token).ConfigureAwait(false);
             (await ObserveAsync("registry-ordinary-denials").ConfigureAwait(false)).ShouldBe(baseline);
+
+            // Preserve all six original observations before intentionally extending the settled histories.
+            var changed = winner with { Request = winner.Request with { SuspendParentUntilChildCompletes = false } };
+            var winnerAddress = new AggregateIdentity(tenant, "work", baseline.Winner);
+            var before = (await WorksAppHostSmokeHarness.ReadStreamAsync(client, winnerAddress, token).ConfigureAwait(false)).Events;
+            var treeBefore = (await WorksAppHostSmokeHarness.ReadStreamAsync(client, registry, token).ConfigureAwait(false)).Events;
+            var extended = baseline with { RegistryHead = baseline.RegistryHead + 1, WinnerHead = baseline.WinnerHead + 1 };
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                await SubmitAsync(client, Submission(changed), token).ConfigureAwait(false);
+                await WaitAsync(async () =>
+                    (await checkpoints.GetAsync(sources[^1], token).ConfigureAwait(false)).Checkpoint >= extended.RegistryHead
+                    && (await checkpoints.GetAsync(parents.Single(p => p.Aggregate == baseline.Winner), token)
+                        .ConfigureAwait(false)).Checkpoint >= extended.WinnerHead, token).ConfigureAwait(false);
+                await extended.VerifyDrainAsync(checkpoints, token).ConfigureAwait(false);
+                var after = (await WorksAppHostSmokeHarness.ReadStreamAsync(client, winnerAddress, token).ConfigureAwait(false)).Events;
+                var tree = (await WorksAppHostSmokeHarness.ReadStreamAsync(client, registry, token).ConfigureAwait(false)).Events;
+                WorkTreeRaceEvidence.VerifyConflict(before, after, treeBefore, tree, winner, changed);
+                (await WorksAppHostSmokeHarness.ReadStreamAsync(client, childAddress, token).ConfigureAwait(false))
+                    .Events.Single().Payload.ShouldBe(childEnvelope.Payload);
+                (await WorksAppHostSmokeHarness.ReadStreamAsync(client, new AggregateIdentity(tenant, "work", baseline.Loser),
+                    token).ConfigureAwait(false)).Head.ShouldBe(baseline.LoserHead);
+            }
+            await EvidenceAsync("child-conflict-replayed", new { tenant, extended.RegistryHead, extended.WinnerHead,
+                extended.LoserHead, extended.ChildHead, extended.FencingToken }, token).ConfigureAwait(false);
         }, beforeWorksHealthy: async (app, client, token) =>
         {
             // While the parent leases remain held across restart, process recovery intentionally stays degraded.

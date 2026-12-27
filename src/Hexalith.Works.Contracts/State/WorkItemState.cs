@@ -1,3 +1,4 @@
+using Hexalith.EventStore.Contracts.Effects;
 using Hexalith.EventStore.Contracts.Identity;
 using Hexalith.Works.Contracts.Events;
 using Hexalith.Works.Contracts.Events.Rejections;
@@ -35,6 +36,31 @@ public sealed class WorkItemState
 
     /// <summary>Gets stable parent admissions retained across snapshot restoration.</summary>
     public IReadOnlyList<ChildAdmission> Admissions { get; private set; } = [];
+
+    /// <summary>Gets the distinct conflicting inputs seen for each original request.</summary>
+    public IReadOnlyList<ChildRequestConflicted> ChildConflicts { get; private set; } = [];
+
+    /// <summary>Checks conflict evidence without granting an admission or changing lifecycle state.</summary>
+    public bool CanRecordConflict(ChildRequestConflicted fact)
+    {
+        ArgumentNullException.ThrowIfNull(fact);
+        ChildAdmission? admission = Admissions.SingleOrDefault(a => a.RequestId == fact.RequestId);
+        return fact.TenantId == TenantId && fact.WorkItemId == WorkItemId && fact.AggregateId == WorkItemId?.Value
+            && !string.IsNullOrWhiteSpace(fact.RequestId) && fact.OriginalDigest != fact.ConflictingDigest
+            && EffectIdentityCodec.IsMessageId("wrk-" + fact.OriginalDigest)
+            && EffectIdentityCodec.IsMessageId("wrk-" + fact.ConflictingDigest)
+            && (admission is null || ChildAdmission.ComputeDigest(fact.RequestId, admission.Request, null) == fact.OriginalDigest)
+            && !ChildConflicts.Any(e => e.RequestId == fact.RequestId
+                && (e.OriginalDigest != fact.OriginalDigest || e.ConflictingDigest == fact.ConflictingDigest));
+    }
+
+    /// <summary>Restores the parent conflict independently of attachment and wait state.</summary>
+    public void Apply(ChildRequestConflicted fact)
+    {
+        if (!CanRecordConflict(fact)) throw new InvalidOperationException("Invalid child conflict evidence.");
+        ChildConflicts = [.. ChildConflicts, fact];
+        Sequence = fact.Sequence;
+    }
 
     /// <summary>Folds verified parent evidence before any edge can be reserved.</summary>
     public void Apply(ChildAdmitted e)

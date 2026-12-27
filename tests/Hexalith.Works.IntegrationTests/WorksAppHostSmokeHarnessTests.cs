@@ -151,8 +151,10 @@ public sealed class WorksAppHostSmokeHarnessTests
     }
 
     [Theory]
-    [InlineData(HttpStatusCode.Forbidden, null, true)]
-    [InlineData(HttpStatusCode.Accepted, "Rejected", true)]
+    [InlineData(HttpStatusCode.Forbidden, "authorization_denied", true)]
+    [InlineData(HttpStatusCode.Forbidden, "unrelated", false)]
+    [InlineData(HttpStatusCode.Forbidden, null, false)]
+    [InlineData(HttpStatusCode.Accepted, "Rejected", false)]
     [InlineData(HttpStatusCode.Accepted, "Completed", false)]
     [InlineData(HttpStatusCode.Unauthorized, null, false)]
     [InlineData(HttpStatusCode.NotFound, null, false)]
@@ -166,13 +168,34 @@ public sealed class WorksAppHostSmokeHarnessTests
             AssertTokenScope(message, target);
             if (message.Method == HttpMethod.Post)
                 return Task.FromResult(new HttpResponseMessage(response)
-                    { Content = JsonContent.Create(new SubmitCommandResponse("correlation", MessageId: "accepted")) });
+                    { Content = response == HttpStatusCode.Forbidden ? JsonContent.Create(new { code = status })
+                        : JsonContent.Create(new SubmitCommandResponse("correlation", MessageId: "accepted")) });
             message.RequestUri!.AbsolutePath.ShouldBe("/api/v1/commands/status/accepted");
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
                 { Content = JsonContent.Create(new { status, target.TenantId, target.Domain, target.AggregateId }) });
         });
         using var client = new HttpClient(handler) { BaseAddress = new Uri("http://127.0.0.1/") };
         Task CheckAsync() => WorksAppHostSmokeHarness.RequireDeniedAsync(client, target, command, TestContext.Current.CancellationToken);
+        if (valid) await CheckAsync().ConfigureAwait(true);
+        else await Should.ThrowAsync<InvalidOperationException>(CheckAsync).ConfigureAwait(true);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound, StreamReplayReasonCodes.MissingStream, true)]
+    [InlineData(HttpStatusCode.NotFound, StreamReplayReasonCodes.MissingEvent, false)]
+    [InlineData(HttpStatusCode.OK, null, false)]
+    [InlineData(HttpStatusCode.Forbidden, null, false)]
+    public async Task MissingControlRequiresScopedMissingStream(HttpStatusCode status, string? reasonCode, bool valid)
+    {
+        var target = new AggregateIdentity("proof-tenant", "work", "unused");
+        using var handler = new WorksSdkHttpEvidenceHandler((message, _) =>
+        {
+            AssertTokenScope(message, target);
+            message.RequestUri!.AbsolutePath.ShouldBe("/api/v1/streams/read");
+            return Task.FromResult(new HttpResponseMessage(status) { Content = JsonContent.Create(new { reasonCode }) });
+        });
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("http://127.0.0.1/") };
+        Task CheckAsync() => WorksAppHostSmokeHarness.RequireMissingStreamAsync(client, target, TestContext.Current.CancellationToken);
         if (valid) await CheckAsync().ConfigureAwait(true);
         else await Should.ThrowAsync<InvalidOperationException>(CheckAsync).ConfigureAwait(true);
     }

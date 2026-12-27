@@ -19,6 +19,7 @@ The SDK dispatches these transitions in order.
 | ChildCreateAuthorized | CreateWorkItem | Current Creating state plus all six creation fields, checked in EventStore |
 | WorkItemCreated | AttachWorkTreeEdge | Exact committed child bytes with the current authorization |
 | EdgeAttached | SpawnChild | Exact request admitted by the parent and the authenticated attachment |
+| EdgeRefused with conflict and original digest | RecordChildConflict | Both caller digests, original parent and stable request key |
 
 Each process effect uses the EventStore Registry family and primary ordinal zero. The SDK
 binds it to the source envelope position, target and committed message. The translator
@@ -28,8 +29,25 @@ JSON object containing Version, RequestId, Request and ResolvedUnit in that orde
 SHA-256 and EventStore EffectIdentityCodec.RenderDigest. Exact retries reuse the captured
 decision and a fresh identical Attached pair needs no parent admission. A changed input under
 the original key records a refusal without copying obligation text into the refusal.
+The new conflict leg uses `works.registry-conflict`. Both digests use a null
+resolved Unit to compare caller inputs. The parent records `ChildRequestConflicted`
+once per distinct conflict, preserving the original admission, lifecycle and waits.
+An old refusal without an original digest produces no effect. Ownership refusals
+stay in the Registry. A missing parent returns a durable transition rejection
+from Unknown. Neither case reserves an edge.
 
-The live owner catalog declares RequestChild on work-tree. The six trusted legs use
+Works measures the serialized effects including their UTF-8 command names against
+the 256 KiB process limit. It reserves full-width positions, reservation ID and
+fence. A request key that cannot fit a conflict command is denied before storage.
+Oversized caller input produces a `size` refusal before `ChildRequested`.
+For omitted Units, intake reserves 256 JSON-encoded string bytes for inheritance.
+The parent repeats sizing with its actual Unit before admission, including larger
+Units when the complete effects still fit. If they exceed the ceiling, it records a
+terminal rejection without reservation. The reader folds creation and re-estimation in envelope order to check
+the Unit at admission on delivery and retained retries. Later estimates cannot
+rewrite that choice.
+
+The Works catalog declares RequestChild on work-tree. The seven trusted legs use
 the same typed intent adapters as the receiving gateway. Only RequestChild and
 parentless CreateWorkItem accept ordinary input in this protocol. The Works provider
 reconstructs every retained effect before requesting delegation. Its checks bind the
@@ -39,21 +57,50 @@ message and idempotency keys. Platform supplies tenant depth and quota through
 
 The SDK's authenticated origin check binds each command to the target, payload
 digest and workload. Works checks the matching purpose and ordinal. Parent admission
-requires `works.registry-admit` for `work/AdmitChild`. Before either parent operation,
+requires `works.registry-admit` for `work/AdmitChild`. Before each parent operation,
 the Works admission stage also reads the committed Registry occurrence. No Registry
 handler calls its own actor. Discovery includes the Registry for enrolled tenants
-with retained work members. Reminder discovery still returns only work items.
+once a scoped first-page probe finds the stream, even before the first work
+projection or callback.
+Only an explicit missing-stream response for an unused source means idle.
+A missing control-index member must pass an offboarding check. A missing epoch
+can precede the first parent. An incomplete index cannot establish that absence.
+Probes run in batches of at most 16 with a shared deadline capped at half the
+remaining SDK operation time. Failed probes retain incomplete discovery while
+healthy members remain visible.
+Discovery retains previously processed sources through loss of history.
+Reminder discovery still returns only work items.
 
-**Deployment remains closed.** The offline selection uses EventStore 7.6.0 to subscribe to
+**Deployment remains closed.** The offline selection uses EventStore 8.0.0 to subscribe to
 `work.events` at `/work/events` and `work-tree.events` at `/work-tree/events`.
 The SDK checks each CloudEvent against its subscription and scopes delivery
 markers by subscription. Both callbacks use `WorksRecoveryWakeupHandler`.
 Registry events wake the process without scheduling work item reminders.
 
-Platform must pin the reviewed Works commit, provide all six purposes and install
+Platform must pin the reviewed Works commit, provide all seven purposes and install
 the Works evidence adapter in the remote EventStore process. The Development host
 requires a single writer, an exact clean Works gitlink and no proof runtime.
 Keep competing writers disabled pending joint qualification and tenant migration.
+
+### Hosted parity prerequisite
+
+The integration owner must provision an isolated Linux Development runner for
+`scripts/verify-platform-parity-ci.sh`. The checked-in invocation alone supplies
+none of the following inputs.
+
+- Set `WORKS_REGISTRY_SYNTHETIC_CALLER=1` and a unique permitted synthetic
+  `WORKS_REGISTRY_TENANT` matching `sdk415-tree-*` for this run only.
+- Set `WORKS_REGISTRY_BEARER_FILE` to an absolute private path outside source,
+  runtime and evidence trees. Use a runner-owned physical 0700 directory and
+  a single-link regular file, 0400 or 0600, 1 to 32768 bytes. Preserve the
+  canonical issuer, owner and path checks. Never print or archive the token.
+- Prove canonical startup on a fresh runner, standalone denial, complete rollback
+  and cleanup on success, failure and cancellation. Remove the private path and
+  clear all three variables. Refer centrally managed workflow changes to Hexalith.CiCd.
+
+The December 26 local proof did not qualify hosted provisioning. The live gate
+requires the six original observations and a separate `child-conflict-replayed`
+observation with one new Registry refusal and one parent conflict.
 
 ### Platform race proof
 
@@ -70,6 +117,10 @@ replays the Registry, the child and both parents, and checks all four SDK checkp
 The retained evidence contains envelope positions and event names, owner, fence
 and stream heads. Exact retries, a fresh identical pair, an ordinary caller presenting
 the consumed authorization and other ordinary denials must reproduce that observation.
+The gateway must deny ordinary writes with HTTP 403 and `authorization_denied`.
+A fresh target must still report `missing-stream`. After the six original observations,
+two fresh submissions of one changed request must add one refusal and one parent
+conflict. Re-read all four streams and check checkpoint drain.
 A signed first delivery after attachment with no receipt needs separate EventStore
 qualification. A genuine retry with its existing receipt must replay that receipt. The proof needs the recovery XML and the phase
 records from the same run. Test discovery alone gives no acceptance credit.
@@ -78,8 +129,8 @@ records from the same run. Test discovery alone gives no acceptance credit.
 
 Use [the offline G5 driver](../scripts/verify-registry-g5.py) against a clean
 committed Works revision and its direct `Builds`, `Platform`, and `Parties`
-submodule checkouts (for the current synchronized baseline, Builds `v6.24.3`
-supplying EventStore `7.6.0` and YamlDotNet `18.1.2`). The historical Works
+submodule checkouts (for the current synchronized baseline, Builds `v6.25.0`
+supplying EventStore `8.0.0` and YamlDotNet `18.1.2`). The historical Works
 gitlink selects `7.1.0`. For the historical rehearsal only, G5 places the
 separate Builds export pinned for `7.0.1` in the historical copy's direct
 Builds path to reproduce `7.0.1`. It checks the loaded Works revisions and SDK
@@ -89,7 +140,7 @@ command or event bytes belong in the retained report.
 | Writer | Reader | Expected result |
 | --- | --- | --- |
 | N | N+1 | Historical CreateWorkItem, SpawnChild, WorkItemCreated and ChildSpawned retain their bytes. Missing Authorization defaults to null. No edge is inferred. |
-| N+1 | N | The old reader preserves previous fields and ignores Authorization. It lacks the five new commands and six new events. Exclude these readers from Registry operations before producing new bytes. |
+| N+1 | N | The old reader preserves previous fields and ignores Authorization. It lacks the six new commands and seven new events. Exclude these readers from Registry operations before producing new bytes. |
 | N+1 | N+1 | Accept unknown metadata on known facts. Require complete evidence for fenced operations, including the suspend choice and an explicit, possibly null, resolved Unit. |
 | Unknown state transition or enum | N+1 | Stop the fold or delivery. Never substitute a default status, priority or topology decision. |
 
@@ -99,10 +150,10 @@ command intents and four historical shapes inside scratch. Both cross-reads must
 succeed. Each probe checks the discovery client alongside the host and SDK assemblies,
 joins each operation to its route by the full SDK identity, and checks route and payload
 validators, declared adapters, exact writer bytes, Web samples and discriminators. The
-successor also checks the five new declarations and operations against reviewed digests.
+successor also checks the six new declarations and operations against reviewed digests.
 Review a change to those contracts independently before updating the digests.
-All 15 prior intent declarations must survive in the 20-intent catalog.
-`RequestChild` is public. `SpawnChild` joins four new internal commands. Fenced
+All 15 prior intent declarations must survive in the 21-intent catalog.
+`RequestChild` is public. `SpawnChild` joins five new internal commands. Fenced
 `CreateWorkItem` shares a public type, so address checks alone cannot admit it.
 
 #### Reproduce the offline check
@@ -141,8 +192,8 @@ digests only.
 public steps use its party ID with the existing Cli and Contribute binding. This
 binding confers no caller authority. The steps leave each independent task InProgress and its separate parent
 Created. Only the trusted replay attaches the requested child. G5 requires
-15 policy, 22 golden and four harness-refusal rows with zero skips, including
-six missing-field refusals, six occurrence identities and protected ingress.
+15 policy, 23 golden and four harness-refusal rows with zero skips, including
+six missing-field refusals, seven occurrence identities and protected ingress.
 Any discrepancy fails the rehearsal. The driver rechecks both build copies, their
 selected direct inputs and the initiating checkout. A report of incompatible readers
 requires exclusion before enabling Registry writes, and successor readers remain
@@ -151,7 +202,10 @@ during rollback. The offline check cannot establish which versions a fleet is ru
 **Repeat G5 on the final released inputs before any new writer.** An offline pass
 leaves writer clearance withheld. Package rehearsal (13.11), caller execution
 (13.12), CI and live acceptance remain separate. Story 6.1 stays in progress,
-6.2 and 13.2 stay on hold and Step 5b remains NO-GO.
+6.2 and 13.2 stay on hold. The December 26 synthetic race and rollback passed
+on the historical pair. The separate Step 5b signed actor diagnostic used
+different Works and Platform revisions. Repeat both proofs on the synchronized
+candidate before claiming deployment qualification.
 
 #### Earlier source comparison
 

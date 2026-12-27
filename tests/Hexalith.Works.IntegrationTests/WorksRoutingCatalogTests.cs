@@ -76,7 +76,7 @@ public sealed class WorksRoutingCatalogTests
     public void CompiledOperationsPreserveExistingUiIngressAndInternalProjection()
     {
         var declarations = CompiledRouteCatalogDeclarations.Read([typeof(WorkItemEventStoreAggregate).Assembly]);
-        declarations.Count.ShouldBe(23);
+        declarations.Count.ShouldBe(24);
         declarations.Select(route => route.RouteId).Distinct(StringComparer.Ordinal).Count().ShouldBe(declarations.Count);
         WorksCatalogDeclarations.Queries.Select(route => route.MessageType).Order(StringComparer.Ordinal).ShouldBe(
             new[] { GetWorkItemQueryHandler.GetWorkItemQueryType, WhatsNextQueryHandler.WhatsNextQueryType }.Order(StringComparer.Ordinal));
@@ -97,7 +97,7 @@ public sealed class WorksRoutingCatalogTests
         foreach (var operation in operations)
         {
             operation.Ingress.ShouldBe(operation.Kind == "projection"
-                || declarations.Single(route => route.RouteId == operation.RouteId).MessageType is nameof(AdmitChild)
+                || declarations.Single(route => route.RouteId == operation.RouteId).MessageType is nameof(AdmitChild) or nameof(RecordChildConflict)
                     or nameof(ReserveWorkTreeEdge) or nameof(AuthorizeChildCreation) or nameof(AttachWorkTreeEdge)
                     or nameof(SpawnChild) ? "internal" : "public");
             operation.Eligibility.ShouldBe("UI-only");

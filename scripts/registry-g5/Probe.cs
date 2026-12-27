@@ -25,10 +25,10 @@ using Microsoft.Extensions.DependencyInjection;
 // No host entry point or transport. Payloads, canonical intents and catalog metadata stay in scratch.
 string mode = args[0], revision = args[1], corpus = args[2], exchange = args[3];
 string[] shapes = ["CreateWorkItem", "SpawnChild", "WorkItemCreated", "ChildSpawned"];
-string[] commands = ["AdmitChild", "RequestChild", "ReserveWorkTreeEdge", "AuthorizeChildCreation", "AttachWorkTreeEdge"];
-string[] events = ["ChildAdmitted", "ChildRequested", "EdgeReserved", "ChildCreateAuthorized", "EdgeAttached", "EdgeRefused"];
+string[] commands = ["AdmitChild", "RequestChild", "ReserveWorkTreeEdge", "AuthorizeChildCreation", "AttachWorkTreeEdge", "RecordChildConflict"];
+string[] events = ["ChildAdmitted", "ChildRequested", "EdgeReserved", "ChildCreateAuthorized", "EdgeAttached", "EdgeRefused", "ChildRequestConflicted"];
 #if SUCCESSOR
-const string sdk = "7.6.0+7642e92e54ded6f5337a0ab8f86929b34c1ce515";
+const string sdk = "8.0.0+2ecaf16cdea445be8310d0a1666528f8ddfd50a5";
 const bool next = true;
 #else
 const string sdk = "7.0.1+d05f325e690e2a597da658d3c2d6955ee2e1b131";
@@ -257,6 +257,8 @@ static bool Reviewed(CommandIntentDeclaration declaration, RouteOperationContrac
     // SHA-256 of the entire serialized declaration (including policy and descriptor), then SDK operation digest.
     var expected = declaration.Route.MessageType switch
     {
+        "RecordChildConflict" => ("89923a5587b5199eea3f3db488e91232812a3f5eae62392058e2e8b0592bf064",
+            "4ef9cfb24e02c4720b77339b12c3dc034bf672929af6eb9ac423c1479b7d865c"),
         "AdmitChild" => ("34e605a98cc92fe34f96fd186d30fe026478ed4fc57f728165328124713e6083",
             "16551bdc1d5dac058820d8372e0207a9dcd924b6c526dd276e718f6acc0af588"),
         "RequestChild" => ("9645d95a8f2bd8fa4d2be917a892dd62b6907dec9e06efcaed4ba599a67f23e1",
@@ -294,7 +296,7 @@ void CheckCatalog()
         }
     }
     var types = WorksCatalogDeclarations.CommandTypes;
-    Require(types.Count == (next ? 20 : 15) && types.Count == adapters.Length
+    Require(types.Count == (next ? 21 : 15) && types.Count == adapters.Length
         && types.Count == WorksCatalogDeclarations.Commands.Count
         && routes.Count == types.Count + 3 && routes.Count == operations.Count);
     Require(samples.Values.Where(x => x is not IEventPayload).Select(x => x.GetType()).ToHashSet().SetEquals(types));
@@ -306,7 +308,7 @@ void CheckCatalog()
         RouteCatalogValidator.ValidateOperationContract(operation);
         Require(Joined(route, operation) && operation.Digest == RouteCatalogCodec.ComputeOperationContractDigest(operation));
         bool restricted = route.Kind == "projection" || next && route.MessageType is
-            "AdmitChild" or "ReserveWorkTreeEdge" or "AuthorizeChildCreation" or "AttachWorkTreeEdge" or "SpawnChild";
+            "AdmitChild" or "RecordChildConflict" or "ReserveWorkTreeEdge" or "AuthorizeChildCreation" or "AttachWorkTreeEdge" or "SpawnChild";
         Require(operation.Ingress == (restricted ? "internal" : "public") && operation.Eligibility == "UI-only");
         if (route.Kind != "command")
             continue;
@@ -357,7 +359,7 @@ void CheckCorpora()
     using var services = new ServiceCollection().AddHexalithWorksContractsPolymorphicMappers().BuildServiceProvider();
     var actual = services.GetServices<IPolymorphicSerializationMapper>().Select(m => m.JsonDerivedType)
         .Select(d => $"{d.DerivedType.FullName}|{d.TypeDiscriminator}").Order(StringComparer.Ordinal);
-    string[] manifests = next ? ["Works", "WorkTree"] : ["Works"];
+    string[] manifests = next ? ["Works", "WorkTree", "ChildConflict"] : ["Works"];
     var frozen = manifests.SelectMany(m => File.ReadAllLines(Path.Combine(corpus, "DiscriminatorGolden", m + ".v1.txt")))
         .Order(StringComparer.Ordinal).ToArray();
     var mapped = actual.ToArray();

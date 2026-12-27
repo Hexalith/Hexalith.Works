@@ -48,10 +48,12 @@ internal sealed class WorksRegistryAdmission(WorksSourceStreamReader streams, IC
         }
 
         // Never read a held Registry turn. EventStore separately fences child creation on receipt misses.
-        if (command.Domain == "work" && command.CommandType is nameof(AdmitChild) or nameof(SpawnChild))
+        if (command.Domain == "work" && command.CommandType is nameof(AdmitChild) or nameof(RecordChildConflict) or nameof(SpawnChild))
         {
             if (command.CommandType == nameof(AdmitChild))
                 WorkTreeEventStoreAggregate.RequireOrigin<AdmitChild>(command);
+            else if (command.CommandType == nameof(RecordChildConflict))
+                WorkTreeEventStoreAggregate.RequireOrigin<RecordChildConflict>(command);
             else
                 WorkTreeEventStoreAggregate.RequireOrigin<SpawnChild>(command);
             if (origin is null

@@ -87,6 +87,7 @@ internal static class WorksDomainAdapters
         _ = services.AddEventStoreDomainEventHandler<WorkItemRejected, WorksRecoveryWakeupHandler<WorkItemRejected>>();
         _ = services.AddEventStoreDomainEventHandler<ChildRequested, WorksRecoveryWakeupHandler<ChildRequested>>();
         _ = services.AddEventStoreDomainEventHandler<ChildAdmitted, WorksRecoveryWakeupHandler<ChildAdmitted>>();
+        _ = services.AddEventStoreDomainEventHandler<ChildRequestConflicted, WorksRecoveryWakeupHandler<ChildRequestConflicted>>();
         _ = services.AddEventStoreDomainEventHandler<EdgeReserved, WorksRecoveryWakeupHandler<EdgeReserved>>();
         _ = services.AddEventStoreDomainEventHandler<ChildCreateAuthorized, WorksRecoveryWakeupHandler<ChildCreateAuthorized>>();
         _ = services.AddEventStoreDomainEventHandler<EdgeAttached, WorksRecoveryWakeupHandler<EdgeAttached>>();

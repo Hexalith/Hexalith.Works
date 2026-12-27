@@ -15,7 +15,7 @@ internal static class WorksEffectPurposes
         if (identity.EffectKind != EffectKindCatalog.Registry)
         {
             if (identity.SourceDomain == "work-tree" || identity.TargetDomain == "work-tree"
-                || commandType is nameof(AdmitChild) or nameof(CreateWorkItem) or nameof(SpawnChild))
+                || commandType is nameof(AdmitChild) or nameof(RecordChildConflict) or nameof(CreateWorkItem) or nameof(SpawnChild))
                 throw new InvalidOperationException("Registry commands require the Registry effect family.");
             return ForKind(identity.EffectKind);
         }
@@ -28,6 +28,7 @@ internal static class WorksEffectPurposes
             ("work-tree", "registry", "work", _, nameof(CreateWorkItem)) => "works.registry-child-create",
             ("work", _, "work-tree", "registry", nameof(AttachWorkTreeEdge)) => "works.registry-attach",
             ("work-tree", "registry", "work", _, nameof(SpawnChild)) => "works.registry-bookkeeping",
+            ("work-tree", "registry", "work", _, nameof(RecordChildConflict)) => "works.registry-conflict",
             ("work-tree", "registry", "work", _, nameof(AdmitChild)) => "works.registry-admit",
             _ => throw new InvalidOperationException("Registry command has no authorized Platform purpose."),
         };

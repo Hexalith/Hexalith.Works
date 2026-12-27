@@ -2689,3 +2689,21 @@ reason: The pinned Platform revision records Builds gitlink `222c9fbdc12a2380583
 status: done 2026-12-07
 follow-up: Platform `c07b962dca92c3faa8413bbf484235d0e990b8ec` clears the published-tool provenance check and passes all 193 Platform Release tests. The canonical Works parity rerun then fails `platform-file-host-release` with `NU1605` because the AppHost's direct Aspire Kubernetes, Redis, and Keycloak pins are below the versions resolved from Works' Builds `v6.15.1`. Align the host pins with the selected catalog and rerun full parity.
 resolution: On Platform `2320407e9791e029edfca3c8fd72a168b22d46c1`, published Builds `6.15.3` preparation passed with its recorded package and source tuple. The canonical Release verifier passed the file-host lane, all 11 matrix rows and 44 proofs, and complete-fleet rollback. The [Story 5.5 build record](tickets/epic-stabilize-the-work-item-contract-and-planning-record/tickets/story-enforce-the-obligation-bound-without-rewriting-history-plan.md#build-closure-2026-12-07) records the qualification.
+
+### DW-103: Use only Attached edges in live and rebuilt Roll-Up
+
+origin: Story 6.1 review F8, 2026-12-27
+location: `WorkItemRollUpProjection.cs` and `WorkItemSharedRebuildManifestBuilder.cs`
+severity: high
+reason: Both can count a fenced creation while its Registry edge is still Creating. Keep cutover closed.
+status: deferred to Epic 6 shared reader in 6.2 and consumer migration in 6.3
+follow-up: Pause after child creation. Prove neither read exposes the edge until the exact attachment, then prove one edge after replay. Keep legacy histories separate.
+
+### DW-104: Bound Registry replay independently of edge quota
+
+origin: Story 6.1 review F9, 2026-12-27
+location: `WorksProcessTranslator.cs` and `WorksSourceStreamReader.cs`
+severity: high
+reason: Requests and refusals consume the cumulative evidence budget even at quota one. Repeated reads from origin can park the tenant.
+status: deferred to Epic 6 bounded rehydration, saturation and backpressure qualification before cutover
+follow-up: Qualify verified replay checkpoints or a budget reserving space for outstanding effects. Test repeated refusals and continued progress under a small limit, restart, readiness and production-shaped G8 load.

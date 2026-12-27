@@ -78,6 +78,8 @@ public sealed class RegistryUiCallerCases
             Work(task, new RejectWorkItem(tenant, task)),
             Work(task, new ExpireWorkItem(tenant, task)),
             Work(parent, new AdmitChild(key, request)),
+            Work(parent, new RecordChildConflict(tenant, parent, key, ChildAdmission.ComputeDigest(key, request, null),
+                ChildAdmission.ComputeDigest(key, request with { Unit = unit }, null))),
             Tree(new ReserveWorkTreeEdge(admission, 2)),
             Tree(new AuthorizeChildCreation(admission, 2)),
             Tree(new AttachWorkTreeEdge(proof, 1)),

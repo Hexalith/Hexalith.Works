@@ -78,6 +78,7 @@ internal sealed class WorksSourceStreamReader(
         var events = new List<WorksCommittedEvent>();
         var expiryEvidence = new WorksExpiryEvidence();
         var registry = new Contracts.State.WorkTreeState();
+        var parent = new Contracts.State.WorkItemState();
         long bytes = 0;
         long from = 0;
         long observedHead = 0;
@@ -130,7 +131,27 @@ internal sealed class WorksSourceStreamReader(
                 }
 
                 if (payload is Contracts.Events.IWorkTreeEvent fact) registry.Replay(fact);
-                else expiryEvidence.Apply(payload, tenant, aggregate);
+                else
+                {
+                    expiryEvidence.Apply(payload, tenant, aggregate);
+                    // Reconstruct only the facts that determine the Unit at each admission, in envelope order.
+                    switch (payload)
+                    {
+                        case Contracts.Events.WorkItemCreated created:
+                            if (parent.WorkItemId is not null) throw new InvalidOperationException("Duplicate work item creation.");
+                            parent.Apply(created);
+                            break;
+                        case Contracts.Events.ReEstimated estimated:
+                            parent.Apply(estimated);
+                            break;
+                        case Contracts.Events.ChildAdmitted admitted:
+                            parent.Apply(admitted);
+                            break;
+                        case Contracts.Events.ChildRequestConflicted conflict:
+                            parent.Apply(conflict);
+                            break;
+                    }
+                }
                 events.Add(new WorksCommittedEvent(envelope, payload));
                 from = envelope.SequenceNumber;
             }

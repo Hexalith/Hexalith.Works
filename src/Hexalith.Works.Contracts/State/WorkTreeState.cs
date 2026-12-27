@@ -52,7 +52,9 @@ public sealed class WorkTreeState
                 && e.Authorization.Admission.Request.TenantId == e.TenantId,
             EdgeRefused e => e.Parent is not null && e.Child is not null && !string.IsNullOrWhiteSpace(e.RequestId)
                 && EffectIdentityCodec.IsMessageId("wrk-" + e.RequestDigest)
-                && e.Reason is "conflict" or "owner" or "cycle" or "depth" or "quota" or "inadmissible",
+                && e.Reason is "conflict" or "owner" or "cycle" or "depth" or "quota" or "inadmissible" or "size"
+                && (e.OriginalDigest is null || (e.Reason == "conflict" && e.OriginalDigest != e.RequestDigest
+                    && EffectIdentityCodec.IsMessageId("wrk-" + e.OriginalDigest))),
             _ => false,
         };
 
@@ -154,9 +156,20 @@ public sealed class WorkTreeState
     {
         ArgumentNullException.ThrowIfNull(fact);
         Validate(fact);
+        if (fact.OriginalDigest is not null)
+        {
+            Ensure(OriginalDigest(fact.Parent, fact.RequestId) == fact.OriginalDigest
+                && !Refusals.Any(e => e.Parent == fact.Parent && e.RequestId == fact.RequestId && e.RequestDigest == fact.RequestDigest));
+        }
         Refusals = [.. Refusals, fact];
         Advance(fact);
     }
+
+    /// <summary>Looks up the original caller input without resolving the parent Unit again.</summary>
+    public string? OriginalDigest(WorkItemId parent, string requestId)
+        => Requests.SingleOrDefault(e => e.Request.Parent == parent && e.RequestId == requestId) is { } original
+            ? ChildAdmission.ComputeDigest(requestId, original.Request, null)
+            : Refusals.FirstOrDefault(e => e.Parent == parent && e.RequestId == requestId)?.RequestDigest;
 
     private void Validate(IWorkTreeEvent fact) => Ensure(IsValid(fact)
         && (TenantId is null || TenantId == fact.TenantId) && fact.Sequence == checked(Sequence + 1));
