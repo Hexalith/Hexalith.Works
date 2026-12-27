@@ -34,14 +34,14 @@ jobs:
       name: Install the isolated Works parity SDK
       uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
       with:
-        dotnet-version: 11.0.100
+        dotnet-version: 11.0.101
         skip-lts-prepass: true
     - env:
-        EXPECTED_SDK: 11.0.100
+        EXPECTED_SDK: 11.0.101
       name: Verify the Works parity SDK in the checkout and scratch directory
       run: 'set -euo pipefail
 
-        test "$(jq -er ''.sdk.version'' global.json)" = "$EXPECTED_SDK"
+        jq -e ''.sdk.version == "11.0.100" and .sdk.rollForward == "latestPatch"'' global.json >/dev/null
 
         test "$DOTNET_ROOT" = "$RUNNER_TEMP/works-parity-dotnet"
 
