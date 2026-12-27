@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   ci:
-    uses: "Hexalith/Hexalith.Builds/.github/workflows/ci.yml@v6.24.5"
+    uses: "Hexalith/Hexalith.Builds/.github/workflows/ci.yml@v6.25.0"
     permissions: {"actions": "write", "contents": "write"}
     with:
       job-timeout-minutes: 30
@@ -26,7 +26,7 @@ jobs:
       contents: read
     runs-on: ubuntu-latest
     steps:
-    - uses: Hexalith/Hexalith.Builds/Github/prepare@v6.24.5
+    - uses: Hexalith/Hexalith.Builds/Github/prepare@v6.25.0
       with:
         job-name: platform-parity
     - env:
