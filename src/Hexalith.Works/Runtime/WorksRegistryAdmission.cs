@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 using Hexalith.EventStore.Client.Effects;
 using Hexalith.EventStore.Contracts.Effects;
 using Hexalith.EventStore.DomainService;
@@ -22,6 +24,28 @@ internal sealed class WorksRegistryAdmission(WorksSourceStreamReader streams, IC
         if ((command.Domain == "work-tree" || origin?.Identity.EffectKind == EffectKindCatalog.Registry)
             && WorkTreeEventStoreAggregate.Limits(configuration, environment, command.TenantId).Quota is null)
             throw new UnauthorizedAccessException("Registry admission is unavailable.");
+
+        if (command.Domain == "work" && command.CommandType == nameof(CreateWorkItem) && origin is null)
+        {
+            try
+            {
+                using JsonDocument payload = JsonDocument.Parse(command.Payload);
+                if (payload.RootElement.ValueKind == JsonValueKind.Object)
+                {
+                    foreach (JsonProperty property in payload.RootElement.EnumerateObject())
+                    {
+                        if ((property.Name.Equals(nameof(CreateWorkItem.Parent), StringComparison.OrdinalIgnoreCase)
+                                || property.Name.Equals(nameof(CreateWorkItem.Authorization), StringComparison.OrdinalIgnoreCase))
+                            && property.Value.ValueKind != JsonValueKind.Null)
+                            throw new UnauthorizedAccessException("Registry creation authorization denied.");
+                    }
+                }
+            }
+            catch (JsonException)
+            {
+                // Preserve the domain processor's existing error contract for malformed JSON payloads.
+            }
+        }
 
         // Never read a held Registry turn. EventStore separately fences child creation on receipt misses.
         if (command.Domain == "work" && command.CommandType is nameof(AdmitChild) or nameof(SpawnChild))

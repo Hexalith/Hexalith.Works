@@ -1,6 +1,6 @@
 # EventStore API Surface Constraints
 
-<!-- EventStore-current-source: 71be95f1e2af344a770671b4b475c2dd3f43377f -->
+<!-- EventStore-current-source: 062e2d883c616e4ac04f3b6b30ece28e7c869020 -->
 
 Current source characterization follows the EventStore revision in the marker above and its consumed checkout.
 The architecture lane verifies this binding. Published package producers and historical proof revisions below retain their separate scope.

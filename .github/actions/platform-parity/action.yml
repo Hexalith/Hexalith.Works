@@ -50,3 +50,4 @@ runs:
           ${{ runner.temp }}/works-platform-parity/gate/agents-full/**/*.md
           ${{ runner.temp }}/works-platform-parity/gate/isolated-daprd*/binding.json
           ${{ runner.temp }}/works-platform-parity/gate/isolated-daprd*/launches.jsonl
+          ${{ runner.temp }}/works-platform-parity/gate/registry-callbacks/*.json

@@ -105,6 +105,14 @@ public sealed class WorksSdkProofHostingStartup : IHostingStartup
                 services.AddHostedService<WorksReminderProofService>();
             if (context.Configuration[WorksTrustedEffectProofProtocol.DirectoryKey] is not null)
                 services.AddHostedService<WorksTrustedEffectProofService>();
+            if (context.Configuration[WorksLegacyTreeProofService.FlagKey] == "1"
+                && !string.Equals(context.Configuration["Platform:Works:RegistryAdmission"], "true", StringComparison.OrdinalIgnoreCase))
+            {
+                services.AddScoped<WorksLegacyTreeProofAggregate>();
+                services.AddSingleton<IStartupFilter, WorksLegacyTreeProofStartupFilter>();
+                if (context.Configuration[WorksLegacyTreeProofService.DirectoryKey] is not null)
+                    services.AddHostedService<WorksLegacyTreeProofService>();
+            }
             if (context.Configuration[WorksProofRuntimeInventoryService.PathKey] is not null)
                 services.AddHostedService<WorksProofRuntimeInventoryService>();
             if (Environment.GetEnvironmentVariable(WorksPlatformReminderCallbackProbe.ActorEnvironment) is { Length: > 0 })

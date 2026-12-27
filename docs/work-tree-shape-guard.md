@@ -76,14 +76,15 @@ records from the same run. Test discovery alone gives no acceptance credit.
 
 ### G5 compatibility matrix for Story 6.1
 
-Use [the offline G5 driver](../scripts/verify-registry-g5.py) with the exact
-product and direct references pinned in the driver. The selected Builds
-6.23.4 catalog supplies EventStore 7.6.0 and YamlDotNet 18.1.2. The historical
-Works gitlink selects 7.1.0. For the historical rehearsal only, G5 places
-the separate Builds export pinned for 7.0.1
-in the historical copy's direct Builds path to reproduce 7.0.1. It checks the
-loaded Works revisions and SDK versions in separate Release processes. Neither
-host starts. No subject, command or event bytes belong in the retained report.
+Use [the offline G5 driver](../scripts/verify-registry-g5.py) against a clean
+committed Works revision and its direct `Builds`, `Platform`, and `Parties`
+submodule checkouts (for the current synchronized baseline, Builds `v6.24.3`
+supplying EventStore `7.6.0` and YamlDotNet `18.1.2`). The historical Works
+gitlink selects `7.1.0`. For the historical rehearsal only, G5 places the
+separate Builds export pinned for `7.0.1` in the historical copy's direct
+Builds path to reproduce `7.0.1`. It checks the loaded Works revisions and SDK
+versions in separate Release processes. Neither host starts. No subject,
+command or event bytes belong in the retained report.
 
 | Writer | Reader | Expected result |
 | --- | --- | --- |
@@ -122,16 +123,18 @@ run-with-temp unshare -Urnpf --mount-proc --kill-child=KILL bash -eu scripts/reg
 ```
 
 Supply the NuGet.org vulnerability index, base and update pages in the Linux
-HTTP cache and the cached 11.0.100 summary with a current SDK refresh marker.
-The driver checks all four file hashes, the YamlDotNet advisory and the cache
-hits for each restore. A refreshed snapshot needs independent review. The
-driver verifies the package graph for each probe, UnitTests, IntegrationTests
-and Platform.Composition. It extracts Platform's locked 6.23.2 Builds tool
-only after verifying the archive. Every probe checks the loaded EventStore
-libraries and serializer against the package producer and DLL hashes. The
-2.0.7 serializer package has a distinct producer from the debug gitlink.
-A same-label replacement of the loaded discovery client must fail the digest
-check on both sides. Retain the sanitized report and source digests only.
+HTTP cache and the cached `11.0.1xx` summary with a current SDK refresh marker.
+The driver measures all four audit cache file hashes, verifies the YamlDotNet
+advisory and cache hits for each restore, and records the package graph digests
+for each probe, UnitTests, IntegrationTests and Platform.Composition in
+`report.json`. It extracts Platform's locked `eng/builds-tool.lock.json`
+`Hexalith.Builds.Module.Cli` archive only after verifying its SHA-512 hash and
+binds `Hexalith.Builds.Tooling.dll` against that extracted archive. Every probe
+checks the loaded EventStore libraries and serializer against the package
+producer and DLL hashes. The 2.0.7 serializer package has a distinct producer
+from the debug gitlink. A same-label replacement of the loaded discovery client
+must fail the digest check on both sides. Retain the sanitized report and source
+digests only.
 
 `RegistryUiCallerCases` binds one ordinary subject to two isolated starts in
 `sdk415-tree-q131-01`. Use `ForStart(1)` and `ForStart(2)` in memory. The five

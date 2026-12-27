@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
 using System.Security.Cryptography;
@@ -119,8 +120,12 @@ internal static class WorksManagedRuntimeEvidence
     private static JsonElement ProcessRecord(int pid, string core, string json)
     {
         object FileRecord(string path) => new { path, sha256 = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path))) };
-        Version coreVersion = AssemblyName.GetAssemblyName(core).Version
-            ?? throw new InvalidOperationException("The loaded CoreLib has no assembly version.");
+        string? productVersion = FileVersionInfo.GetVersionInfo(core).ProductVersion;
+        string? productPrefix = productVersion?.Split(['-', '+'], 2)[0];
+        Version coreVersion = Version.TryParse(productPrefix, out Version? parsed)
+            ? parsed
+            : AssemblyName.GetAssemblyName(core).Version
+                ?? throw new InvalidOperationException("The loaded CoreLib has no assembly version.");
         return JsonSerializer.SerializeToElement(new
         {
             pid,

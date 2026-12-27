@@ -253,7 +253,7 @@ public sealed class WorksSdkRecoveryPipelineSmokeTests
     [Fact(Explicit = true)]
     public async Task TwoParentsRaceThroughRegistryAndPersistOneChildAndAttachedEdge()
     {
-        WorksAppHostSmokeHarness.RequireRegistryServer();
+        WorksAppHostSmokeHarness.RequireRegistryCallerAuthority();
         CancellationToken ct = TestContext.Current.CancellationToken;
         WorksAppHostSelection.IsPlatform.ShouldBeTrue("This proof requires the qualified Platform host.");
         (await WorksAppHostSmokeHarness.PrerequisiteGapAsync(ct).ConfigureAwait(true)).ShouldBeNull();
@@ -281,7 +281,7 @@ public sealed class WorksSdkRecoveryPipelineSmokeTests
         var isolation = await WorksSdkProofRedis.StartAsync(ct, activateSdkWriter: true).ConfigureAwait(true);
         await using var cleanup = isolation.ConfigureAwait(false);
         // Only catalog custody is run-local. Platform owns signing, identities, channels and callbacks.
-        await isolation.CaptureDevelopmentCatalogProfileAsync(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)), ct)
+        await isolation.CaptureDevelopmentCatalogProfileAsync(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)), ct, enableQuiescence: true)
             .ConfigureAwait(true);
 
         async Task SubmitAsync(HttpClient client, SubmitCommandRequest request, CancellationToken token)
@@ -291,10 +291,12 @@ public sealed class WorksSdkRecoveryPipelineSmokeTests
                 .ShouldBe("Completed");
         }
 
-        Task StartAsync(Func<DistributedApplication, HttpClient, HttpClient, CancellationToken, Task> body)
-            => WorksAppHostSmokeHarness.WithAppHostAsync(ct, body,
+        Task StartAsync(Func<DistributedApplication, HttpClient, HttpClient, CancellationToken, Task> body,
+            Func<DistributedApplication, HttpClient, CancellationToken, Task>? beforeWorksHealthy = null)
+            => WorksAppHostSmokeHarness.WithAppHostCoreAsync(ct, body,
                 schedulerVolumeName: isolation.SchedulerVolumeName, certificateDirectory: isolation.CertificateDirectory,
-                developmentCatalogProfilePath: isolation.DevelopmentCatalogProfilePath, registryTenant: tenant);
+                developmentCatalogProfilePath: isolation.DevelopmentCatalogProfilePath, registryTenant: tenant,
+                beforeWorksHealthy: beforeWorksHealthy);
 
         static ProcessCheckpointStore Checkpoints(DaprClient dapr) => new(new OpenCircuitRetryStore(new DaprReadModelStore(dapr)),
             Microsoft.Extensions.Options.Options.Create(new EventStoreProcessOptions { LeaseDuration = TimeSpan.FromMinutes(10) }),
@@ -350,10 +352,6 @@ public sealed class WorksSdkRecoveryPipelineSmokeTests
         {
             using DaprClient dapr = await DaprAsync(app, token).ConfigureAwait(false);
             var checkpoints = Checkpoints(dapr);
-            foreach (ProcessSourceState lease in held)
-                await checkpoints.RenewAsync(lease, token).ConfigureAwait(false);
-            (await WorksAppHostSmokeHarness.ReadStreamAsync(client, registry, token).ConfigureAwait(false)).Head.ShouldBe(2);
-            await Task.WhenAll(held.Select(lease => checkpoints.ReleaseAsync(lease, token))).ConfigureAwait(false);
 
             async Task<WorkTreeRaceEvidence> ObserveAsync(string phase)
             {
@@ -408,6 +406,17 @@ public sealed class WorksSdkRecoveryPipelineSmokeTests
             await WorksAppHostSmokeHarness.RequireDeniedAsync(client, new AggregateIdentity(tenant, "work", loser.Value),
                 new SpawnChild(scope, loser, child, "Synthetic child", SuspendParentUntilChildCompletes: true), token).ConfigureAwait(false);
             (await ObserveAsync("registry-ordinary-denials").ConfigureAwait(false)).ShouldBe(baseline);
+        }, beforeWorksHealthy: async (app, client, token) =>
+        {
+            // While the parent leases remain held across restart, process recovery intentionally stays degraded.
+            // Verify both leases survived and the Registry head is still 2, then release both parents to race
+            // before awaiting healthy Works readiness.
+            using DaprClient dapr = await DaprAsync(app, token, allowDegraded: true).ConfigureAwait(false);
+            var checkpoints = Checkpoints(dapr);
+            foreach (ProcessSourceState lease in held)
+                await checkpoints.RenewAsync(lease, token).ConfigureAwait(false);
+            (await WorksAppHostSmokeHarness.ReadStreamAsync(client, registry, token).ConfigureAwait(false)).Head.ShouldBe(2);
+            await Task.WhenAll(held.Select(lease => checkpoints.ReleaseAsync(lease, token))).ConfigureAwait(false);
         }).ConfigureAwait(true);
     }
 
@@ -459,7 +468,7 @@ public sealed class WorksSdkRecoveryPipelineSmokeTests
         Action<IDistributedApplicationTestingBuilder> configure = builder =>
         {
             Configure(builder, key, digestKey, isolation.ComponentPath, isolation.RedisEndpoint,
-                recoveryGrants, WorksAppHostSelection.IsPlatform ? telemetry.Endpoint : null, identity);
+                recoveryGrants, WorksAppHostSelection.IsPlatform ? telemetry.Endpoint : null, identity, allowLegacyTreeSetup: true);
             if (WorksAppHostSelection.IsPlatform)
             {
                 builder.CreateResourceBuilder(builder.Resources.OfType<ProjectResource>().Single(resource => resource.Name == "works"))
@@ -507,7 +516,7 @@ public sealed class WorksSdkRecoveryPipelineSmokeTests
                 new CreateWorkItem(tenantId, expiryParent, "Rescheduled expiry parent", Expiry: Schedule(oldDue, 1)), token).ConfigureAwait(false);
             await WorksAppHostSmokeHarness.SubmitToTerminalAsync(client, tenant, rescheduled, nameof(RescheduleWorkItem),
                 new RescheduleWorkItem(tenantId, expiryParent, new WorkItemSchedule(), Expiry: Schedule(currentDue, 2)), token).ConfigureAwait(false);
-            await WorksAppHostSmokeHarness.SubmitToTerminalAsync(client, tenant, rescheduled, nameof(SpawnChild),
+            await WorksLegacyTreeProofRequests.SubmitSpawnChildToTerminalAsync(app, client, tenant, rescheduled,
                 new SpawnChild(tenantId, expiryParent, expiryChild, "Cascade expiry child"), token).ConfigureAwait(false);
             DateTimeOffset childDue = currentDue.AddHours(1);
             childScheduledExpiry = new WorkItemExpirySchedule(childDue,
@@ -645,7 +654,7 @@ public sealed class WorksSdkRecoveryPipelineSmokeTests
             for (int ordinal = 0; ordinal < 5; ordinal++)
             {
                 var target = new WorkItemId(ordinal == 0 ? childId : childId + "-" + ordinal);
-                await WorksAppHostSmokeHarness.SubmitToTerminalAsync(client, tenant, parentId, nameof(SpawnChild),
+                await WorksLegacyTreeProofRequests.SubmitSpawnChildToTerminalAsync(app, client, tenant, parentId,
                     new SpawnChild(tenantId, parent, target, "Synthetic five-child cascade"), token).ConfigureAwait(false);
                 if (ordinal != 0)
                     await WorksAppHostSmokeHarness.SubmitToTerminalAsync(client, tenant, target.Value, nameof(CreateWorkItem),
@@ -777,7 +786,7 @@ public sealed class WorksSdkRecoveryPipelineSmokeTests
             var child = new WorkItemId(resumeChild);
             var binding = new ExecutorBinding(new PartyId("synthetic-worker"), Channel.Cli, AuthorityLevel.Contribute);
             await WorksAppHostSmokeHarness.SubmitToTerminalAsync(client, tenant, resumeParent, nameof(CreateWorkItem), new CreateWorkItem(tenantId, parent, "Awaiting parent"), token).ConfigureAwait(false);
-            await WorksAppHostSmokeHarness.SubmitToTerminalAsync(client, tenant, resumeParent, nameof(SpawnChild), new SpawnChild(tenantId, parent, child, "Completing child"), token).ConfigureAwait(false);
+            await WorksLegacyTreeProofRequests.SubmitSpawnChildToTerminalAsync(app, client, tenant, resumeParent, new SpawnChild(tenantId, parent, child, "Completing child"), token).ConfigureAwait(false);
             await WorksAppHostSmokeHarness.SubmitToTerminalAsync(client, tenant, resumeChild, nameof(CreateWorkItem), new CreateWorkItem(tenantId, child, "Completing child", Parent: new ParentWorkItemReference(tenantId, parent)), token).ConfigureAwait(false);
             foreach ((string item, WorkItemId id) in new[] { (resumeParent, parent), (resumeChild, child) })
             {
@@ -948,7 +957,8 @@ public sealed class WorksSdkRecoveryPipelineSmokeTests
     internal const int SupportedCandidates = 12;
 
     internal static void Configure(IDistributedApplicationTestingBuilder builder, string key, string digestKey, string componentPath, string redisEndpoint,
-        IReadOnlyList<ProcessSource> recoveryGrants, Uri? telemetryEndpoint = null, WorksPlatformIdentityFixture? identity = null)
+        IReadOnlyList<ProcessSource> recoveryGrants, Uri? telemetryEndpoint = null, WorksPlatformIdentityFixture? identity = null,
+        bool allowLegacyTreeSetup = false)
     {
         bool retainedRollback = WorksAppHostSelection.IsPlatform && Environment.GetEnvironmentVariable("WORKS_PLATFORM_ROOT") is { Length: > 0 } selectedPlatform
             && Path.GetFullPath(builder.AppHostDirectory) != Path.GetFullPath(selectedPlatform);
@@ -1133,11 +1143,33 @@ public sealed class WorksSdkRecoveryPipelineSmokeTests
                         else Directory.CreateDirectory(effectsDirectory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
                         target.WithEnvironment(WorksTrustedEffectProofProtocol.DirectoryKey, effectsDirectory)
                             .WithEnvironment(WorksTrustedEffectProofProtocol.SessionKey, callerSession);
+                        if (allowLegacyTreeSetup && !retainedRollback)
+                        {
+                            string legacyDirectory = Path.Combine(callerDirectory, "legacy-tree");
+                            if (OperatingSystem.IsWindows()) Directory.CreateDirectory(legacyDirectory);
+                            else Directory.CreateDirectory(legacyDirectory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                            target.WithEnvironment(WorksLegacyTreeProofService.DirectoryKey, legacyDirectory)
+                                .WithEnvironment(WorksLegacyTreeProofService.SessionKey, callerSession);
+                        }
                     }
                 }
             }
             if (resource.Name is "works" or "works-ha")
             {
+                if (allowLegacyTreeSetup && !retainedRollback)
+                {
+                    target.WithEnvironment(WorksLegacyTreeProofService.FlagKey, "1");
+                    if (!WorksAppHostSelection.IsPlatform && resource.Name == "works")
+                    {
+                        if (OperatingSystem.IsWindows()) Directory.CreateDirectory(callerRoot);
+                        else Directory.CreateDirectory(callerRoot, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                        string legacyDirectory = Path.Combine(callerRoot, "legacy-tree-" + callerSession);
+                        if (OperatingSystem.IsWindows()) Directory.CreateDirectory(legacyDirectory);
+                        else Directory.CreateDirectory(legacyDirectory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                        target.WithEnvironment(WorksLegacyTreeProofService.DirectoryKey, legacyDirectory)
+                            .WithEnvironment(WorksLegacyTreeProofService.SessionKey, callerSession);
+                    }
+                }
                 if (WorksAppHostSelection.IsPlatform)
                 {
                     // No coordinator query authority: the live queries are delegated Executor queries under the host's

@@ -2781,11 +2781,112 @@ public sealed class WorksSdkProtectedHttpTests
         await SendAsync(spawn, parent.Value, item, null, 1, "ordinary");
         var spawned = await ApplyAsync<ChildSpawned>(spawn, parent.Value, item, "registry", 4);
         spawned.Authorization.ShouldBe(authorized.Authorization);
+
+        async Task AssertAuthorizeAsync(object command, string target, HttpStatusCode expected, string caseName)
+        {
+            string type = command.GetType().Name;
+            byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(command, command.GetType());
+            var envelope = new CommandEnvelope("auth-" + caseName, Tenant, "work", target, type, bytes, "auth-" + caseName, null, "works", null);
+            using HttpResponseMessage response = await client.SendAsync(
+                Request("/process/authorize", new DomainServiceRequest(envelope, null), channel: true,
+                    assertion: Assertion("domain-service:process")), token).ConfigureAwait(true);
+            response.StatusCode.ShouldBe(expected, caseName);
+            if (expected == HttpStatusCode.Forbidden)
+            {
+                response.Headers.TryGetValues(CommandPreAdmissionAuthorizationContract.DenialHeaderName, out IEnumerable<string>? denial).ShouldBeTrue(caseName);
+                denial.ShouldBe([CommandPreAdmissionAuthorizationContract.DenialHeaderValue]);
+                (await response.Content.ReadAsByteArrayAsync(token).ConfigureAwait(false)).ShouldBeEmpty(caseName);
+            }
+            else
+            {
+                response.Headers.TryGetValues(CommandPreAdmissionAuthorizationContract.DecisionHeaderName, out IEnumerable<string>? decision).ShouldBeTrue(caseName);
+                decision.ShouldBe([CommandPreAdmissionAuthorizationContract.AllowedDecisionValue]);
+            }
+        }
+
+        await AssertAuthorizeAsync(new CreateWorkItem(tenant, new WorkItemId("root-item"), "Root obligation"),
+            "root-item", HttpStatusCode.NoContent, "ordinary-root-create");
+        await AssertAuthorizeAsync(create, child.Value, HttpStatusCode.Forbidden, "ordinary-consumed-auth-create");
+        await AssertAuthorizeAsync(new CreateWorkItem(tenant, child, request.Obligation.Description, Parent: new(tenant, parent)),
+            child.Value, HttpStatusCode.Forbidden, "ordinary-parented-create");
+        await AssertAuthorizeAsync(new CreateWorkItem(tenant, child, request.Obligation.Description) { Authorization = authorized.Authorization },
+            child.Value, HttpStatusCode.Forbidden, "ordinary-auth-only-create");
+        await AssertAuthorizeAsync(spawn, parent.Value, HttpStatusCode.Forbidden, "ordinary-spawn-child");
+    }
+
+    /// <summary>
+    /// Verifies the request-scoped legacy-tree startup filter admits pre-cutover SpawnChild and parented
+    /// CreateWorkItem only for non-Registry Development proof hosts, even though hosting startups execute
+    /// before WorksHost registers WorksRegistryAdmission and WorkItemEventStoreAggregate.
+    /// </summary>
+    [Theory]
+    [InlineData(true, false, HttpStatusCode.OK)]
+    [InlineData(false, false, HttpStatusCode.Forbidden)]
+    [InlineData(true, true, HttpStatusCode.Forbidden)]
+    public async Task LegacyTreeProofStartupFilterAllowsPreCutoverSetupOnlyInNonRegistryDevelopmentProofAsync(
+        bool legacyFlag, bool registryAdmission, HttpStatusCode expected)
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        string[] settings =
+        [
+            "--WORKS_SDK_PROOF=1",
+            "--WORKS_SDK_PROOF_ROLE=works",
+            $"--{WorksLegacyTreeProofService.FlagKey}={(legacyFlag ? "1" : "0")}",
+            $"--Platform:Works:RegistryAdmission={(registryAdmission ? "true" : "false")}",
+            $"--Platform:Works:WorkTree:Tenants:{Tenant}:TopologyQuota=1",
+        ];
+        await using WebApplication app = BuildProtectedHost(
+            new InMemoryReadModelStore(),
+            "http://127.0.0.1:8999",
+            settings: settings,
+            configureWebHost: web => web.ConfigureServices(static services =>
+            {
+                services.AddScoped<WorksLegacyTreeProofAggregate>();
+                services.AddSingleton<IStartupFilter, WorksLegacyTreeProofStartupFilter>();
+            }));
+        await app.StartAsync(ct).ConfigureAwait(true);
+        using var client = WorksHttpCatalogFixture.Client(app, Address(app));
+
+        var tenant = new TenantId(Tenant);
+        var parent = new WorkItemId("legacy-parent");
+        var child = new WorkItemId("legacy-child");
+        var parentState = new WorkItemState();
+        parentState.Apply(new WorkItemCreated(parent.Value, 1, tenant, parent, new Obligation("Legacy parent")));
+
+        var spawn = new SpawnChild(tenant, parent, child, "Legacy child");
+        var spawnEnvelope = new CommandEnvelope("legacy-spawn", Tenant, "work", parent.Value, nameof(SpawnChild),
+            JsonSerializer.SerializeToUtf8Bytes(spawn), "legacy-spawn", null, "works", null);
+        using HttpResponseMessage spawnResponse = await client.SendAsync(
+            Request("/process", new DomainServiceRequest(spawnEnvelope, parentState), channel: true,
+                assertion: Assertion("domain-service:process")), ct).ConfigureAwait(true);
+        spawnResponse.StatusCode.ShouldBe(expected, "SpawnChild");
+        if (expected == HttpStatusCode.OK)
+        {
+            DomainServiceWireResult spawnWire = (await spawnResponse.Content.ReadFromJsonAsync<DomainServiceWireResult>(
+                EventStorePayloadSerialization.Options, ct).ConfigureAwait(true)).ShouldNotBeNull();
+            spawnWire.Events.ShouldContain(e => e.EventTypeName.EndsWith(nameof(ChildSpawned), StringComparison.Ordinal));
+        }
+
+        var createChild = new CreateWorkItem(tenant, child, "Legacy child", Parent: new(tenant, parent));
+        var createEnvelope = new CommandEnvelope("legacy-create", Tenant, "work", child.Value, nameof(CreateWorkItem),
+            JsonSerializer.SerializeToUtf8Bytes(createChild), "legacy-create", null, "works", null);
+        using HttpResponseMessage createResponse = await client.SendAsync(
+            Request("/process", new DomainServiceRequest(createEnvelope, null), channel: true,
+                assertion: Assertion("domain-service:process")), ct).ConfigureAwait(true);
+        createResponse.StatusCode.ShouldBe(expected, "Parented CreateWorkItem");
+        if (expected == HttpStatusCode.OK)
+        {
+            DomainServiceWireResult createWire = (await createResponse.Content.ReadFromJsonAsync<DomainServiceWireResult>(
+                EventStorePayloadSerialization.Options, ct).ConfigureAwait(true)).ShouldNotBeNull();
+            createWire.Events.ShouldContain(e => e.EventTypeName.EndsWith(nameof(WorkItemCreated), StringComparison.Ordinal));
+        }
+
+        await app.StopAsync(ct).ConfigureAwait(true);
     }
 
     private static WebApplication BuildProtectedHost(IReadModelStore store, string partiesAddress,
         SharedProjectionEpochCoordinator? coordinator = null, string[]? settings = null, Action<IServiceCollection>? configure = null,
-        IConfiguration? queryConfiguration = null)
+        IConfiguration? queryConfiguration = null, Action<IWebHostBuilder>? configureWebHost = null)
         => WorksHost.Build([
             "--environment=Development",
             "--Logging:LogLevel:Default=Error",
@@ -2802,6 +2903,7 @@ public sealed class WorksSdkProtectedHttpTests
             .. settings ?? [],
         ], webHost =>
         {
+            configureWebHost?.Invoke(webHost);
             webHost.UseUrls("http://127.0.0.1:0");
             if (queryConfiguration is not null)
                 webHost.ConfigureAppConfiguration((_, configuration) => configuration.AddConfiguration(queryConfiguration));

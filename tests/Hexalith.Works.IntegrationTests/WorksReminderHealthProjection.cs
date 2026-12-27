@@ -56,10 +56,17 @@ internal static class WorksReminderHealthProjection
         client.MaxResponseContentBufferSize = 64 * 1024;
         using HttpResponseMessage response = await client.GetAsync("/ready", token).ConfigureAwait(false);
         JsonElement body = await response.Content.ReadFromJsonAsync<JsonElement>(token).ConfigureAwait(false);
+        JsonElement? status = body.TryGetProperty("status", out JsonElement statusEl) ? statusEl : null;
+        JsonElement? reminder = null;
+        JsonElement? process = null;
+        if (body.TryGetProperty("results", out JsonElement results) && results.ValueKind == JsonValueKind.Object)
+        {
+            if (results.TryGetProperty(Reminder, out JsonElement reminderEl)) reminder = reminderEl;
+            if (results.TryGetProperty(Process, out JsonElement processEl)) process = processEl;
+        }
+        JsonElement? reminderPasses = body.TryGetProperty("reminderPasses", out JsonElement passesEl) ? passesEl : null;
         return JsonSerializer.Serialize(new { observedAt = DateTimeOffset.UtcNow, httpStatus = (int)response.StatusCode,
-            status = body.GetProperty("status"), reminder = body.GetProperty("results").GetProperty(Reminder),
-            process = body.GetProperty("results").TryGetProperty(Process, out JsonElement process) ? process : (JsonElement?)null,
-            reminderPasses = body.GetProperty("reminderPasses") });
+            status, reminder, process, reminderPasses });
     }
 
     internal static async Task CapturePostRepairFailureAsync(DistributedApplication app, CancellationToken original)
