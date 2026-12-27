@@ -5,9 +5,12 @@ using Hexalith.EventStore.Client.Projections;
 using Hexalith.EventStore.DomainService;
 using Hexalith.EventStore.ServiceDefaults.Authentication;
 
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 
 using NSubstitute;
@@ -18,6 +21,41 @@ namespace Hexalith.Works.IntegrationTests;
 
 public sealed class WorksSdkProofWorkloadAssertionIssuerTests
 {
+    [Fact]
+    public async Task ProofAuthorityPassesSdkInventoryWithoutWideningWorkloadAudience()
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Authentication:JwtBearer:Issuer"] = "hexalith-dev",
+            ["Authentication:JwtBearer:Audience"] = "hexalith-eventstore",
+            ["Authentication:JwtBearer:SigningKey"] = WorksAppHostSmokeHarness.DevSigningKey,
+            ["Authentication:JwtBearer:AllowedAlgorithms:0"] = "HS256",
+            ["Authentication:Workload:Audience"] = "works",
+            ["Authentication:Workload:AllowedCallers:0"] = "eventstore",
+        });
+        using RSA rsa = RSA.Create(2048);
+        var context = new WebHostBuilderContext { Configuration = builder.Configuration, HostingEnvironment = builder.Environment };
+        WorksSdkProofHostingStartup.ConfigureProofServices(context, builder.Services, "operations",
+            Convert.ToBase64String(rsa.ExportPkcs8PrivateKey()));
+        builder.Services.AddEventStoreHumanBearer();
+        builder.Services.AddAuthentication().AddEventStoreWorkloadScheme("Workload", "Authentication:Workload");
+        await using WebApplication host = builder.Build();
+        var inventory = host.Services.GetRequiredService<JwtHostInventory>();
+        await inventory.StartAsync(TestContext.Current.CancellationToken).ConfigureAwait(true);
+        inventory.Report.Count.ShouldBeGreaterThanOrEqualTo(2);
+        var options = host.Services.GetRequiredService<IOptionsMonitor<JwtBearerOptions>>();
+        var receiver = options.Get("Workload");
+        ConfigureWorkloadJwtBearerOptions.IsConfigured(receiver).ShouldBeTrue();
+        receiver.TokenValidationParameters.ValidAudiences.ShouldBe(["works"]);
+        foreach (var scheme in new[] { receiver, options.Get(JwtBearerDefaults.AuthenticationScheme) })
+        {
+            scheme.TokenValidationParameters.ValidIssuer.ShouldBe(WorksSdkProofDelegationProvider.Issuer);
+            scheme.TokenValidationParameters.ValidAlgorithms.ShouldBe(["RS256"]);
+            scheme.TokenValidationParameters.IssuerSigningKey.ShouldBeNull();
+        }
+    }
+
     [Fact]
     public async Task ProofHostingIssuesBoundStreamReadAssertionsForTheGatewayAudience()
     {

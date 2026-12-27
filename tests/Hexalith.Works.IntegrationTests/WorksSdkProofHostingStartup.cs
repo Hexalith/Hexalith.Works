@@ -176,48 +176,33 @@ public sealed class WorksSdkProofHostingStartup : IHostingStartup
     private static void ConfigureProofJwtBearer(IServiceCollection services, RSA rsa, RsaSecurityKey key)
     {
         var signingKey = new RsaSecurityKey(rsa.ExportParameters(includePrivateParameters: false)) { KeyId = key.KeyId };
-        // Gateway stream reads authenticate on DaprInternal, not the human Bearer scheme. Install the
-        // proof authority on every JWT scheme while preserving each scheme's own audience.
-        services.PostConfigureAll<JwtBearerOptions>(options => InstallProofAuthority(options, signingKey));
-        services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
+        // Keep optional receivers and their policies untouched. Workload receivers must already
+        // have passed the SDK's own configuration checks and retain their exact audience.
+        services.PostConfigureAll<JwtBearerOptions>(options =>
         {
-            var audiences = new HashSet<string>(StringComparer.Ordinal);
-            if (options.TokenValidationParameters.ValidAudience is { Length: > 0 } audience)
-                audiences.Add(audience);
-            if (options.TokenValidationParameters.ValidAudiences is not null)
-                foreach (string valid in options.TokenValidationParameters.ValidAudiences)
-                    if (valid is { Length: > 0 }) audiences.Add(valid);
-            audiences.Add("hexalith-eventstore");
-            options.TokenValidationParameters.ValidAudience = "hexalith-eventstore";
-            options.TokenValidationParameters.ValidAudiences = audiences;
+            if (ConfigureWorkloadJwtBearerOptions.IsConfigured(options))
+                InstallProofAuthority(options, signingKey, workload: true);
         });
+        services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme,
+            options => InstallProofAuthority(options, signingKey, workload: false));
     }
 
-    private static void InstallProofAuthority(JwtBearerOptions options, RsaSecurityKey signingKey)
+    private static void InstallProofAuthority(JwtBearerOptions options, RsaSecurityKey signingKey, bool workload)
     {
-        var metadata = new OpenIdConnectConfiguration { Issuer = WorksSdkProofDelegationProvider.Issuer };
+        const string issuer = WorksSdkProofDelegationProvider.Issuer;
+        var metadata = new OpenIdConnectConfiguration { Issuer = issuer };
         metadata.SigningKeys.Add(signingKey);
-        options.Authority = string.Empty;
-        options.MetadataAddress = string.Empty;
-        options.RequireHttpsMetadata = false;
+        TokenValidationParameters original = options.TokenValidationParameters;
+        JwtBearerAuthenticationContract.Configure(options, new JwtBearerAuthenticationOptions
+        {
+            Authority = issuer,
+            Issuer = issuer,
+            Audience = workload ? original.ValidAudiences.Single() : "hexalith-eventstore",
+            ValidAudiences = workload ? [] : [.. original.ValidAudiences ?? []],
+            AllowedAlgorithms = [SecurityAlgorithms.RsaSha256],
+        });
+        options.TokenValidationParameters.PropertyBag = original.PropertyBag;
         options.ConfigurationManager = new StaticConfigurationManager<OpenIdConnectConfiguration>(metadata);
-        var issuers = new HashSet<string>(StringComparer.Ordinal) { WorksSdkProofDelegationProvider.Issuer };
-        if (options.TokenValidationParameters.ValidIssuer is { Length: > 0 } issuer)
-            issuers.Add(issuer);
-        if (options.TokenValidationParameters.ValidIssuers is not null)
-            foreach (string valid in options.TokenValidationParameters.ValidIssuers)
-                if (valid is { Length: > 0 }) issuers.Add(valid);
-        options.TokenValidationParameters.ValidIssuer = WorksSdkProofDelegationProvider.Issuer;
-        options.TokenValidationParameters.ValidIssuers = issuers;
-        options.TokenValidationParameters.IssuerSigningKey = signingKey;
-        options.TokenValidationParameters.ValidateIssuer = true;
-        options.TokenValidationParameters.ValidateAudience = true;
-        options.TokenValidationParameters.ValidateIssuerSigningKey = true;
-        var algorithms = options.TokenValidationParameters.ValidAlgorithms is { } existing
-            ? existing.ToHashSet(StringComparer.Ordinal)
-            : new HashSet<string>(StringComparer.Ordinal);
-        _ = algorithms.Add(SecurityAlgorithms.RsaSha256);
-        options.TokenValidationParameters.ValidAlgorithms = algorithms;
     }
 
     private static void InstallProofProcessOptions(IServiceCollection services)
