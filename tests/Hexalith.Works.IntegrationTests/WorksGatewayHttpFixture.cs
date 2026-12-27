@@ -50,6 +50,7 @@ internal static class WorksGatewayHttpFixture
         {
             ["Authentication:JwtBearer:Issuer"] = issuer, ["Authentication:JwtBearer:Audience"] = Audience,
             ["Authentication:JwtBearer:SigningKey"] = signingKey,
+            ["Authentication:JwtBearer:AllowedAlgorithms:0"] = SecurityAlgorithms.HmacSha256,
         });
         if (settings is not null) builder.Configuration.AddInMemoryCollection(settings);
         builder.Services.AddEventStore();

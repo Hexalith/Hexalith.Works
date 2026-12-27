@@ -138,6 +138,7 @@ public sealed class WorksAdminProofTests
             ["Authentication:JwtBearer:Issuer"] = "hexalith-dev",
             ["Authentication:JwtBearer:Audience"] = "hexalith-eventstore",
             ["Authentication:JwtBearer:SigningKey"] = WorksAppHostSmokeHarness.DevSigningKey,
+            ["Authentication:JwtBearer:AllowedAlgorithms:0"] = "HS256",
             ["Authentication:JwtBearer:RequireHttpsMetadata"] = "false",
             ["Authentication:WorkloadIssuer:Workload"] = conflicting ? "eventstore" : null,
         }).Build();
