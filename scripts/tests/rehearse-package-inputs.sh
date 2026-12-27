@@ -71,7 +71,7 @@ for f in "${files[@]}"; do
     install -m 644 "$builds_repo/$f" "$STAGING_BUILDS/$f"
 done
 (cd "$STAGING_BUILDS"; sha256sum "${files[@]}" | sha256sum |
-    grep -qx '7e701729d18dff3d7658b4383bf62cf82a93762f7b16e8ad7a443eb9d97d2387  -')
+    grep -x '7e701729d18dff3d7658b4383bf62cf82a93762f7b16e8ad7a443eb9d97d2387  -' >/dev/null)
 coordinator="$TMPDIR/coordinator"
 checkout "$PWD" "$coordinator" 7a67fca5c272e42ad7f328f51ccf1c94e219cfa5
 checkout "$platform_repo" "$coordinator/references/Hexalith.Platform" 068262f9be09673440c01917004329a2f98aab35

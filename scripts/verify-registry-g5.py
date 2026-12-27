@@ -86,8 +86,10 @@ TEST_BINARIES = {
 }
 SCHEMA = TESTS / "SchemaEvolution"
 SHAPES = ["CreateWorkItem", "SpawnChild", "WorkItemCreated", "ChildSpawned"]
-COMMANDS = ["AdmitChild", "RequestChild", "ReserveWorkTreeEdge", "AuthorizeChildCreation", "AttachWorkTreeEdge", "RecordChildConflict"]
-EVENTS = ["ChildAdmitted", "ChildRequested", "EdgeReserved", "ChildCreateAuthorized", "EdgeAttached", "EdgeRefused", "ChildRequestConflicted"]
+COMMANDS = ["AdmitChild", "RequestChild", "ReserveWorkTreeEdge", "AuthorizeChildCreation",
+            "AttachWorkTreeEdge", "RecordChildConflict"]
+EVENTS = ["ChildAdmitted", "ChildRequested", "EdgeReserved", "ChildCreateAuthorized",
+          "EdgeAttached", "EdgeRefused", "ChildRequestConflicted"]
 FENCES = ["ReservationId", "FencingToken", "Admission", "Digest", "ResolvedUnit", "SuspendParentUntilChildCompletes"]
 LEGS = ["AdmitChild", "ReserveWorkTreeEdge", "AuthorizeChildCreation",
         "CreateWorkItem", "AttachWorkTreeEdge", "SpawnChild", "RecordChildConflict"]
@@ -254,7 +256,8 @@ def direct(root, owner):
 CONFLICT_FIXTURES = {
     "CommandGolden/RecordChildConflict.v1.json": "3a85e979137458bbfd32a68f0fc156ded4885fd9a43bd79ff55c9f245bf61c1b",
     "DiscriminatorGolden/ChildConflict.v1.txt": "dcb30abb337f4b41b6fd98bdc1b033c060ca005beebedd5bf6ef063dc982d0ec",
-    "EventPersisterGolden/ChildRequestConflicted.v1.json": "d674adef34db9e319e2ea5d24b8edb2881af42b848455c77667013729cd3acbe",
+    "EventPersisterGolden/ChildRequestConflicted.v1.json":
+        "d674adef34db9e319e2ea5d24b8edb2881af42b848455c77667013729cd3acbe",
     "Golden/ChildRequestConflicted.v1.json": "50739daf43ba8c372bf6d3ccce84667d9e90d91c414875c826be330827ca0e3d",
 }
 

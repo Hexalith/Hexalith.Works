@@ -413,7 +413,8 @@ class PlatformParityAcceptanceTests(unittest.TestCase):
         self.observations = [{"phase": phase, "state": (settled.copy() if index else barrier)}
                              for index, phase in enumerate(phases)]
         self.observations.append({"phase": "child-conflict-replayed", "state": {
-            "tenant": "fixture", "WinnerHead": 7, "RegistryHead": 7, "LoserHead": 4, "ChildHead": 1, "FencingToken": 1}})
+            "tenant": "fixture", "WinnerHead": 7, "RegistryHead": 7, "LoserHead": 4,
+            "ChildHead": 1, "FencingToken": 1}})
         self.evidence = self.gate / "persisted-states.jsonl"
         self.evidence.write_text("".join(json.dumps(record) + "\n" for record in self.observations))
         callbacks = {"pid": 42, "tenant": "fixture", "topics": ["work.events", "work-tree.events"],

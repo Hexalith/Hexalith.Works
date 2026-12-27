@@ -365,8 +365,10 @@ class RegistryG5Tests(unittest.TestCase):
             g5.clean(g5.ROOT, g5.BASE)
 
     def test_dirty_direct_dependency_refuses_before_build(self):
-        with (mock.patch.object(g5, "frozen"), mock.patch.object(g5, "clean", side_effect=[g5.BASE_TREE, g5.Refused("source.dirty")]),
-              mock.patch.object(g5, "selection", return_value={"EventStore": "a" * 40, "PolymorphicSerializations": "b" * 40}),
+        with (mock.patch.object(g5, "frozen"),
+              mock.patch.object(g5, "clean", side_effect=[g5.BASE_TREE, g5.Refused("source.dirty")]),
+              mock.patch.object(g5, "selection", return_value={
+                  "EventStore": "a" * 40, "PolymorphicSerializations": "b" * 40}),
               mock.patch.object(g5, "revision", side_effect=[g5.OLD_TREE, g5.BASE_TREE, "c" * 40]),
               mock.patch.object(g5, "git", return_value=""),
               self.assertRaisesRegex(g5.Refused, "source.dirty")):
