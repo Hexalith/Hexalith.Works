@@ -87,6 +87,52 @@ def bootstrap_fixture(directory):
     return works, sdk, platform
 
 
+class RegistryCallerTests(unittest.TestCase):
+    job = {"GITHUB_ACTIONS": "true", "GITHUB_REPOSITORY": "Hexalith/Hexalith.Works",
+           "HEXALITH_JOB_NAME": "platform-parity"}
+
+    def test_private_marker_is_scoped_to_one_verifier_run(self):
+        tenants = set()
+        markers = []
+
+        def verify(command, *, env, check):
+            self.assertTrue(check)
+            self.assertEqual(command[2:], ["--profile", "ci"])
+            self.assertEqual(env["WORKS_REGISTRY_SYNTHETIC_CALLER"], "1")
+            tenant = env["WORKS_REGISTRY_TENANT"]
+            self.assertRegex(tenant, r"^sdk415-tree-[a-f0-9]{32}$")
+            tenants.add(tenant)
+            marker = Path(env["WORKS_REGISTRY_BEARER_FILE"])
+            markers.append(marker)
+            self.assertEqual(marker.parent.parent, Path(directory))
+            self.assertEqual(marker.parent.stat().st_mode & 0o777, 0o700)
+            self.assertEqual(marker.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(marker.read_bytes(), b"inert")
+            if len(markers) == 2:
+                raise subprocess.CalledProcessError(1, command)
+
+        with tempfile.TemporaryDirectory() as directory, patch.object(PARITY.subprocess, "run", side_effect=verify):
+            environment = self.job | {"RUNNER_TEMP": directory}
+            PARITY.run_canonical_gate(ROOT, ["--profile", "ci"], environment)
+            with self.assertRaises(subprocess.CalledProcessError):
+                PARITY.run_canonical_gate(ROOT, ["--profile", "ci"], environment)
+            self.assertEqual(len(tenants), 2)
+            self.assertFalse(any(marker.parent.exists() for marker in markers))
+            self.assertEqual(environment, self.job | {"RUNNER_TEMP": directory})
+
+    def test_no_implicit_caller_outside_ci_job_or_with_explicit_inputs(self):
+        for args, changes in [
+            (["--help"], {}), (["--profile", "full"], {}),
+            (["--profile", "ci"], {"GITHUB_ACTIONS": "false"}),
+            (["--profile", "ci"], {"GITHUB_REPOSITORY": "another/repo"}),
+            (["--profile", "ci"], {"HEXALITH_JOB_NAME": "other"}),
+            (["--profile", "ci"], {"WORKS_REGISTRY_TENANT": "explicit"}),
+        ]:
+            with self.subTest(args=args, changes=changes), patch.object(PARITY.subprocess, "run") as run:
+                PARITY.run_canonical_gate(ROOT, args, self.job | changes)
+                self.assertEqual(run.call_args.kwargs["env"], self.job | changes)
+
+
 class PlatformParityBootstrapTests(unittest.TestCase):
     def test_registry_requires_clean_coordinator_with_the_deployed_product(self):
         with tempfile.TemporaryDirectory() as directory:

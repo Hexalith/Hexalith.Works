@@ -12,6 +12,8 @@ import re
 import shutil
 import subprocess
 import tarfile
+import tempfile
+import uuid
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -226,8 +228,26 @@ def bootstrap(works, artifacts, runtime_sdk_root=None, *, registry=False):
 
 def run_canonical_gate(platform, arguments, environment):
     """Run the fixed verifier from the sealed Platform export."""
-    subprocess.run(["bash", str(platform / "eng/verify-works-host.sh"), *arguments],
-                   env=environment, check=True)
+    command = ["bash", str(platform / "eng/verify-works-host.sh"), *arguments]
+    if (arguments[:2] != ["--profile", "ci"]
+            or environment.get("GITHUB_ACTIONS") != "true"
+            or environment.get("GITHUB_REPOSITORY") != "Hexalith/Hexalith.Works"
+            or environment.get("HEXALITH_JOB_NAME") != "platform-parity"
+            or any(key.upper().startswith("WORKS_REGISTRY_") for key in environment)):
+        subprocess.run(command, env=environment, check=True)
+        return
+
+    # Development parity obtains the ordinary caller's actual token through Keycloak.
+    # Platform checks only the ownership and mode of this private marker.
+    with tempfile.TemporaryDirectory(dir=environment["RUNNER_TEMP"]) as directory:
+        marker = Path(directory) / "access"
+        with os.fdopen(os.open(marker, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as stream:
+            stream.write(b"inert")
+        subprocess.run(command, env=environment | {
+            "WORKS_REGISTRY_TENANT": "sdk415-tree-" + uuid.uuid4().hex,
+            "WORKS_REGISTRY_SYNTHETIC_CALLER": "1",
+            "WORKS_REGISTRY_BEARER_FILE": str(marker),
+        }, check=True)
 
 
 def toolchain_runtime_sha256(platform, builds=None):
