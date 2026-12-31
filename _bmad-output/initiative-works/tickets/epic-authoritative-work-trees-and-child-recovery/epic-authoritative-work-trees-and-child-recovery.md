@@ -85,6 +85,8 @@ All three stories bind INV-1–3. The supporting FR-10 cascade, FR-12 Unit, and 
 
 ## Notes
 
+- Decision: 2026-12-27 — Keep **6.1 One Parent Wins the Child** in progress, blocked at owner qualification. Use the [ordered handoffs](#story-61-cross-repository-qualification) below for the next attempt. They supersede the earlier prompts. Preserve the [approved plan](tickets/story-one-parent-wins-the-child-plan.md), [story matrix](tickets/story-one-parent-wins-the-child.md#verification) and [December 27 results](tickets/story-one-parent-wins-the-child-result.md) including all passing evidence, limits, F1–F14 and deferrals. No change to requirements, companions, completed stories or order. Stay at 37/40. Independent high-depth code review follows successful qualification. Hold 6.2 termination drain and then 6.3 recovery. Keep competing writers, Registry UI, standalone access, production and cutover closed.
+
 - [December 27 remediation, owner handoffs and qualification matrix](tickets/story-one-parent-wins-the-child-result.md) updates the earlier prompts. Preserve the six original race observations and require a subsequent `child-conflict-replayed` record. Keep Story 6.1 in progress through owner fixes, synchronized requalification and independent review.
 - [Current Story 6.1 owner handoffs and live qualification gate](#story-61-owner-handoffs-after-verification) supersede the earlier assignments below.
 
@@ -93,6 +95,221 @@ All three stories bind INV-1–3. The supporting FR-10 cascade, FR-12 Unit, and 
 - Decision: 2026-12-08 — 6.2 first uses the shared Registry topology reader for its cascade and closes incomplete admissions. 6.3 reuses that reader for child recovery and proves consumer migration, attach replay and occurrence-bound Resume.
 - Delivery gap — current parent-stream bookkeeping and recovery are not the target authority. Preserve the trusted single-writer restriction where stale facts could corrupt a tree until the tenant passes migration and competing-writer qualification.
 - Risk is high because two independent writers or a stale internal effect could persist an invalid tree or discharge the wrong wait. Additional check after cutover qualification: restore a production-shaped synthetic fixture at the configured quota and confirm pre-cutover unresolved evidence is still tracked.
+
+### Story 6.1 cross-repository qualification
+
+**Select EventStore 8.1.0 at `9a7bdde3d0a35aca1f08101754628cdf54eaeacf` for qualification.** Use this exact producer for EventStore evidence, both consumers’ direct source pins and every EventStore package. Selection grants no deployment credit.
+
+| December 27 check | Consequence |
+| --- | --- |
+| [Works main](https://github.com/Hexalith/Hexalith.Works/commit/cb256c99c4d2cadc7c3fe92eca02196061f8ebb5) and all five [Works 2.3.0 packages](https://github.com/Hexalith/Hexalith.Works/releases/tag/v2.3.0) identify `cb256c99`. [CI 52143044025](https://github.com/Hexalith/Hexalith.Works/actions/runs/52143044025) passed on Platform `c067b42d`, deployed Works `ca557c76`, EventStore sources `9a7bdde3` / `4b57d948` and Release 8.0.0 from `2ecaf16c`. | C stays closed on that binding. Preserve the quota-one race, restart, conflict, rollback, component checks and offline G5 with their original scopes. P, E, H and W remain partial. |
+| [Platform main](https://github.com/Hexalith/Hexalith.Platform/commit/0765fc3d40b62c146fce2268a9d6a51e8a44877b) pins Works `cb256c99`, EventStore `b9ab1f7f9c5b21c565eba68f4f5e9f8033eec2f1`, Builds 6.25.1 and CiCd `fb7e972d`. Its eight EventStore locks still select 8.0.0. Works and the selected CiCd render use Builds 6.25.0. | Moving only the Platform pin would leave three delivery mismatches involving the render and both Works gitlinks for Builds and EventStore. Check the gateway fixture correction on the new candidate. |
+| [EventStore 8.1.0](https://github.com/Hexalith/Hexalith.EventStore/releases/tag/v8.1.0) has a matching stable tag, [successful release](https://github.com/Hexalith/Hexalith.EventStore/actions/runs/52123890191) and [NuGet packages](https://www.nuget.org/packages/Hexalith.EventStore.Server/8.1.0). All 14 embedded producer IDs and signatures verified. All 129 payload files matched the publication inventory, SHA-256 `caa62baf7159eae89050d30d4250d73f82edba59ba9a127d733681faa5377c26`. | [Producer CI](https://github.com/Hexalith/Hexalith.EventStore/actions/runs/52120616177/artifacts/17981681790) passed 3/3 trusted persistence cases. [Expanded CI](https://github.com/Hexalith/Hexalith.EventStore/actions/runs/52135241348/artifacts/17988111300) passed 4/4 at `4b57d948`. Both have `src` tree `7f287269841bc81f5a51b51ced072057a3ce1bf5`. The diff contains five test files and planning documents. Qualify those tests against 8.1.0 explicitly. |
+| All 14 [8.1.1 packages](https://www.nuget.org/packages/Hexalith.EventStore.Server/8.1.1) now identify `a2cc7830bd9d850006f9a18f0fae25cb36e6e5b4`. The [publish job](https://github.com/Hexalith/Hexalith.EventStore/actions/runs/52135193423/job/161234235624) reported seven incomplete packages. GitHub still showed a draft and no official tag. [EventStore main](https://github.com/Hexalith/Hexalith.EventStore/commit/bc45a64fec0dfa7cf2330331adc5b58e789517df) had [failed CI](https://github.com/Hexalith/Hexalith.EventStore/actions/runs/52165574189). | Platform requires the official tag. Neither a feed listing nor a later checkout satisfies it. Keep 8.0.0 as historical evidence. Do not advance to a different producer silently. |
+
+**Order and authority.** Start 1 now. In parallel, reconcile owner policy and catalog delivery, prepare Works test cases and investigate local cleanup in 4. Finish Works-side harness changes before freezing the product. Platform can assess inputs now but its held work needs explicit clearance. Freeze the Works product first, then Platform pinning that product, then the Works coordinator pinning Platform. Recheck affected proofs on any drift. Require 4 before live acceptance and G5 plus actual reader exclusion **before the first new Registry write**, including Platform trials. Never use an automatic parity run to obtain a prerequisite.
+
+These prompts describe separately authorized work. They grant no dependency edits, commits, pushes, releases, workflow dispatches or access. Use clean physical snapshots of committed direct dependencies, preserve dirty worktrees and indexes, and use `run-with-temp` with disposable copies, feeds and outputs beneath `$TMPDIR`. Keep sanitized commands, exits, revisions, hashes and immutable evidence links outside scratch. Stop at a missing prerequisite and return the exact refusal to its owner.
+
+#### 1. Hexalith.EventStore — qualify the published producer
+
+```text
+Qualify EventStore 8.1.0 at 9a7bdde3d0a35aca1f08101754628cdf54eaeacf
+for Works 6.1. Use isolated run-with-temp copies. Leave dependencies,
+shared files, Git state and releases untouched. Verify v8.1.0, release
+52123890191, all 14 NuGet signatures, nuspec commits and file hashes.
+Compare git diff --name-only 9a7bdde3 4b57d948 and both src tree IDs.
+
+Use .NET 11, Docker, the qualified Dapr sidecar and the recorded Builds input.
+Run native G1 first. In a second copy use only the five changed test files from
+4b57d94809536f9158393936cd1400ddcf9e5d53 against the unchanged producer.
+Save each XML separately before cleanup. In each copy run
+  t=Hexalith.EventStore.Server.LiveSidecar.Tests
+  dotnet build "tests/$t/$t.csproj" -c Release -m:1
+  dotnet "tests/$t/bin/Release/net11.0/$t.dll" -class "$t.Events.TrustedEffectPersistenceTests" -result-xml "$TMPDIR/g1.xml"
+Require 3/3 native and 4/4 expanded including RegistryWireContractsAndMissingParentRecovery.
+Repeat the 125-case protocol inventory including TrustedEffectReceiptTests.
+Distinguish source builds from actual package binaries and prove package
+identity and behavior on the consumed path. Never relabel a test overlay as a release.
+
+Start with Works cb256c99 and Platform 0765fc3d for contract comparison only.
+Compare WorksEffectPurposes, WorksCatalogAdapters, RegistryChildCreationEvidenceAdapter
+and Platform WorksTrustedEffectPolicy, WorksDelegationChannel and WorksDelegationSource
+for AdmitChild, ReserveWorkTreeEdge, AuthorizeChildCreation, CreateWorkItem,
+AttachWorkTreeEdge, SpawnChild and RecordChildConflict. Verify works.registry.v1,
+ordinal zero, committed envelope sequence, causation, target, purpose, versioned
+canonical bytes, both digests, message and idempotency keys, retained retries and
+original versus changed caller digests. Prove atomic receipt/events/metadata,
+success, refusal, rejection and no-op replay after lost ack and restart, missing
+parent then progress, floor refusal and same-key tuple or digest quarantine with
+prior receipt and target intact. Prove current Creating immediately before dispatch
+on a miss. Vary tenant, parent, child, reservation ID, fence and reserved digest
+independently. Reserved-only, released, superseded and post-attachment misses
+must never invoke or append. Require retryable 503 without a terminal receipt
+on unavailable evidence and receipt-first replay on exact hits.
+Check absent-epoch behavior with Works. Return redacted XML, hashes, commands,
+runtime identity and a seven-leg review packet for all three owners. If package
+proof fails, identify the gap and stop adoption. If a fix or tests in the
+producer are required, qualify a successor containing the expanded tests via
+central release. Wait for successful publication, tag and package provenance
+before selecting a new version and full SHA. Report release pipeline issues
+to CiCd with the run link. Do not retry publication or change dependencies.
+```
+
+#### 2. Hexalith.Works — align and freeze the deployable product
+
+**Parallel owner decisions.** [Platform Epic 13](https://github.com/Hexalith/Hexalith.Platform/blob/0765fc3d40b62c146fce2268a9d6a51e8a44877b/_bmad-output/initiative-platform/tickets/epic-qualify-the-works-registry/epic-qualify-the-works-registry.md#reassess-1318) remains parked at package eligibility. [Builds 6.25.2 candidate](https://github.com/Hexalith/Hexalith.Builds/actions/runs/52168780171) at `96db0e89c6733fbc920c36e3dd36e2fdbd9d2939` selects 8.1.0 and Memories 4.5.0. Publication was in progress at inspection.
+
+```text
+Works, Builds and CiCd owners — reconcile Platform 13.18 with Works 2.3.0
+and current delivery. Obtain separate authenticated decisions on the applicable
+1B/2B/3B pre-parity rules. Reject stale 13.27 worksheets. Preserve all holds
+until explicitly resolved. Require 13.13 readiness and separate authorization
+for 13.14 owner releases. Keep automatic writes held through reader clearance.
+Builds — verify an officially released catalog selecting 8.1.0, tag, signed
+tools, archives, per-consumer digests and changed sibling dependencies.
+CiCd — verify the accepted render, delivery and rollback for that release.
+Return immutable owner revisions, matching Builds gitlinks and byte-identical
+rendered/delivered Works configuration. Preserve C and revalidate the new binding.
+```
+
+```text
+Hexalith.Works — after EventStore qualification, released Builds, authorized
+delivery and policy clearance, align Release to 8.1.0. Keep the existing source
+9a7bdde3d0a35aca1f08101754628cdf54eaeacf. Verify both EventStore-current-source
+markers, tools/source-debug-dependencies.json, Directory.Build.props,
+Directory.Packages.props, eng/published-builds.json and effective catalog.
+Remeasure successor graphs, tools, DLLs and producer pins in scripts/verify-registry-g5.py,
+scripts/registry-g5/Probe.cs, tests and guides. Preserve historical controls,
+frozen fixtures, audits and HXW0003. No overrides or local feeds. Check the
+exact absent-epoch exception only on a complete index and fail closed otherwise.
+Include the Works changes from 4 and the missing live profiles from 5 before
+freeze. Run the checks in 5 and offline G5 without live dispatch. Return an
+independently resolvable immutable product SHA/tree, all direct inputs, five
+package and consumer results, catalog and Works.Server hashes. Any required
+five-package publication needs its own approved release and verified bytes.
+Keep the existing Platform test reference until the coordinator step.
+```
+
+#### 3. Hexalith.Platform — align inputs and prove signed A1–C3
+
+```text
+Follow the Epic 13 holds. After explicit 13.18 resolution and 13.13–14
+readiness and releases, follow 13.15–17 in order. Use the immutable Works
+product, accepted CiCd delivery and Builds release. Pin EventStore source
+9a7bdde3d0a35aca1f08101754628cdf54eaeacf and all eight packages at 8.1.0.
+Follow eng/tuple-source-preparation.md. Verify tool lock, tuple and catalog.
+Once the owner supplies committed pin inputs, regenerate eng/owner-packages.lock.json, declarations,
+candidate-consumer inventory and current-tuple-source.json from exact Git objects.
+Run python3 -B eng/prepare_builds_artifacts.py --require-recorded --output "$TMPDIR/b",
+python3 eng/owner_packages_lock.py --check, python3 eng/verify-platform-pins.py
+and python3 -B eng/run_tuple_ci.py --audit-only --suite current --evidence "$TMPDIR/audit".
+Require clean direct owners, pinned_sources agreement, zero works_delivery and
+owner gaps, published SDK preparation, gateway fixture, catalog and full hosted
+tuple CI. Return the immutable Platform SHA pinning Works for final G5.
+
+Pause here for step 5 coordinator preflight, G5, reader exclusion and step 4
+cleanup controls. Require all before live writes. Require protected two-start
+access and cleanup, separate 13.1 completion, explicit 13.2
+hold lift, approved fault controls and authenticated pending decision. Keep
+--registry-access refused. Implement the missing official evidence check in
+eng/verify_works_registry.py. Keep deployment-unqualified on any gap. Run on the approved hosted runner
+  python3 -B eng/verify_works_registry.py --scope deployment --eventstore-version 8.1.0 --eventstore-commit 9a7bdde3d0a35aca1f08101754628cdf54eaeacf --artifacts-path "$TMPDIR/deployment"
+Use a fresh destination. No race in this prerequisite. Use one attempt,
+two retained Release starts, real authority and remote EventStoreHost. Verify
+21 intents, seven grants, one matching adapter, retention, no injected startup,
+matching loaded binaries and both real callbacks in each writer PID. Check
+work.events → /work/events and work-tree.events → /work-tree/events per tenant.
+A1/A2 — require one addressed ChildAdmitted, fresh signed retained retries,
+all issuance and ingress negatives including another valid parent and bad
+occurrence, no unauthorized facts. Repeat both 55-row caller matrices.
+Preserve 24 inputs, first parented index 22, 19 denied and conflict replay.
+C1 — atomic valid creation once. Delay signed first delivery past attachment
+on a proven miss. Deny stale states and each tuple mismatch before invocation.
+C2 — refuse invalid startup. Separately prove retryable 503 with absent,
+duplicate or unreadable evidence, no terminal receipt or append, then recovery.
+C3 — lose ack, attach, restart and renew. Replay the original receipt with
+unchanged hashes and one creation. Prove conflict replay and collision quarantine.
+Include isolation, depth and quota. Return signed redacted transcript, policy,
+XML, deployments, hashes, independent cleanup and ledger. Reject substituted
+binaries, fixture-only GH88 and --live-diagnostic. Require three-owner review
+on final inputs covering all seven legs, admission, identity, receipts, attachment
+and wait occurrence, and separate 13.3 GO before the Works race.
+```
+
+#### 4. Hosted cancellation and cleanup — parallel preparation
+
+```text
+Hexalith.Works — reproduce SIGTERM residue in run_canonical_gate and add
+process termination, child shutdown and cleanup checks to RegistryCallerTests.
+Hexalith.Platform — verify Keycloak credential disposal and stopped fleet.
+Hexalith.CiCd — own any workflow changes and an independent hosted observer
+that survives cancellation. Keep the exact CI-only synthetic opt-in, unique
+tenant, child-only environment, inert 0600 marker in 0700, all path checks
+and standalone denial. Use inert controls now. For authorized hosted trials
+require success, failed startup and genuine cancellation including mid-restart.
+Cover SIGINT and SIGTERM. After exit and before outer teardown prove absence
+of directory, marker, credentials, descendants, active writer, reusable pass
+and WORKS_REGISTRY_TENANT, WORKS_REGISTRY_SYNTHETIC_CALLER and
+WORKS_REGISTRY_BEARER_FILE. Retain separate redacted run IDs, exit status,
+timings and observer evidence. No cleanup credit from runner disposal.
+```
+
+#### 5. Hexalith.Works — synchronized live requalification
+
+```text
+For preflight, after Platform pins the reviewed product, bind the clean Works coordinator
+to that immutable Platform SHA. Run registry_revision. Require zero deployed
+product or other gitlink drift. Record all three SHAs, trees, archives, locks,
+effective policy and loaded hashes. No circular pins. Recheck C and repeat
+G5 before Platform writes and again on final inputs before Works writes.
+
+In each isolated clean Works copy export HexalithBuildsRoot="$PWD/references/Hexalith.Builds"
+and unset HEXALITH_SOURCE_MAPPING_HASH HexalithSourceMappingMode. Run
+  python3 references/Hexalith.Builds/check.py
+  python3 scripts/verify-source-debug.py --artifacts-path "$TMPDIR/debug"
+  dotnet restore Hexalith.Works.slnx -p:Configuration=Release
+  dotnet build Hexalith.Works.slnx --configuration Release --no-restore -warnaserror -m:1
+  for s in Unit Architecture Property Integration
+  do
+    dotnet test --project "tests/Hexalith.Works.${s}Tests" --configuration Release --no-build || exit 1
+  done
+Repeat all script, lint, packaging and isolated consumer commands from the
+December 27 result. Account for explicit tests separately. From the clean root run
+  export EVIDENCE="$(mktemp -d "$HOME/.local/state/works-g5.XXXXXXXX")"
+  run-with-temp unshare -Urnpf --mount-proc --kill-child=KILL bash -eu scripts/registry-g5/rehearse.sh
+Require N↔N+1, validators, catalog, all four exchanges, seven identities,
+15+23+4 passing with no skips and all refusals. Record actual old-reader
+exclusion, retained successor readers on rollback and G5-before-write ordering.
+
+After E, P, H and joint approval, run the authorized canonical hosted gate
+  bash scripts/verify-platform-parity-ci.sh --artifacts-path "$TMPDIR/proof"
+Require signed actor evidence on this deployment too. Follow the full approved
+matrix. Keep quota one, two concurrent public requests, both admitted leases
+held through restart, renewed then released together. Drain all four checkpoints.
+Page all four histories gap-free by envelope SequenceNumber with exclusive
+LastSequenceReturned. Independently fold both parents and rebuild the Registry.
+Require one reservation, authorization, creation, exact attachment and winning
+spawn/suspension with one child wait, one Registry refusal and no losing effects.
+Require the named TwoParentsRaceThroughRegistryAndPersistOneChildAndAttachedEdge
+exactly once in gate/platform-recovery.xml. Check gate/ledger.json binds XML,
+gate/persisted-states.jsonl and rollback by SHA-256. Verify both callback starts,
+all 11 suites with zero skips, R1–R11, 44 proofs, four cross-checks and complete
+fleet rollback. Verify the seven ordered observations in the result exactly
+once after binary preflight. Require stable prefixes, owner, fence and heads
+6/1/6/4 until child-conflict-replayed gives 7/1/7/4 with unchanged fence.
+
+Add owner-approved isolated profiles for idle and lost callback, absent parent
+rejection then checkpoint drain, actual serialized 262144-byte boundaries,
+explicit/inherited/absent Unit across re-estimation, two authorizations with
+increasing fences, all shape and quota cases, independent six-field dispatch
+and attachment negatives, altered or missing committed occurrences, inconsistent
+bookkeeping and unchanged prior receipts/facts. Preserve root control, strict
+403 authorization_denied and scoped missing-stream checks. Bind each profile
+to its own complete evidence on the same inputs. Never splice attempts.
+Return criterion-by-criterion proof or exact blockers. Only after every gate
+passes hand off for independent review. Leave 6.1 open and 6.2 on hold.
+```
 
 ### Story 6.1 upstream qualification, 2026-12-17
 
